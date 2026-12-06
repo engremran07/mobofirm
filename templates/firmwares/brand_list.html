@@ -2,24 +2,45 @@
 {% block title %}Device brands | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block meta_description %}Browse device manufacturers and open a brand for its models, chipsets, flashing tools and approved firmware.{% endblock %}
 {% block content %}
-<div class="site-container cat-page">
-  {% include "components/breadcrumbs.html" with current="Brands" %}
-  <header class="hero-panel cat-head">
-    <div class="cat-head__main">
-      <p class="section-eyebrow"><i class="icon" data-lucide="building-2" aria-hidden="true"></i> Device catalogue</p>
-      <h1 class="cat-head__title">Browse by <span class="text-gradient">brand</span></h1>
-      <p class="cat-head__text">{{ total_models }} active models across {{ total_brands }} brands. Firmware totals include only records eligible for public discovery.</p>
+    <div class="site-container cat-page">
+        {% include "components/breadcrumbs.html" with current="Brands" %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__main">
+                <p class="section-eyebrow"><i class="icon"
+                                              data-lucide="building-2"
+                                              aria-hidden="true"></i> Device catalogue</p>
+                <h1 class="cat-head__title">Browse by <span class="text-gradient">brand</span></h1>
+                <p class="cat-head__text">{{ total_models }} active models across {{ total_brands }} brands. Firmware totals include only records eligible for public discovery.</p>
+            </div>
+            <dl class="cat-head__stats">
+                <div class="cat-stat">
+                    <dt>Brands</dt>
+                    <dd>
+                        {{ total_brands }}
+                    </dd>
+                </div>
+                <div class="cat-stat">
+                    <dt>Models</dt>
+                    <dd>
+                        {{ total_models }}
+                    </dd>
+                </div>
+                <div class="cat-stat">
+                    <dt>Firmware</dt>
+                    <dd>
+                        {{ total_firmwares }}
+                    </dd>
+                </div>
+            </dl>
+        </header>
+        {% url 'firmwares:brand_list' as brand_list_url %}
+        <div class="filter-bar cat-filters">
+            <div class="w-100">
+                {% include "components/search_box.html" with action=brand_list_url input_id="brand-query" label="Search brands" value=search_query placeholder="Samsung, Xiaomi, Motorola…" hx_target="#brand-results" %}
+            </div>
+        </div>
+        <div id="brand-results" class="skeleton-host" aria-live="polite">
+            {% include "firmwares/fragments/brand_groups.html" %}
+        </div>
     </div>
-    <dl class="cat-head__stats">
-      <div class="cat-stat"><dt>Brands</dt><dd>{{ total_brands }}</dd></div>
-      <div class="cat-stat"><dt>Models</dt><dd>{{ total_models }}</dd></div>
-      <div class="cat-stat"><dt>Firmware</dt><dd>{{ total_firmwares }}</dd></div>
-    </dl>
-  </header>
-  {% url 'firmwares:brand_list' as brand_list_url %}
-  <div class="filter-bar cat-filters">
-    <div class="w-100">{% include "components/search_box.html" with action=brand_list_url input_id="brand-query" label="Search brands" value=search_query placeholder="Samsung, Xiaomi, Motorola…" hx_target="#brand-results" %}</div>
-  </div>
-  <div id="brand-results" class="skeleton-host" aria-live="polite">{% include "firmwares/fragments/brand_groups.html" %}</div>
-</div>
 {% endblock %}

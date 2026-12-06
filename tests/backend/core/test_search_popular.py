@@ -7,7 +7,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.db import connection
@@ -27,6 +26,8 @@ from apps.firmwares.models import (
     OfficialFirmware,
 )
 from apps.firmwares.tracking_models import FirmwareView
+from apps.users.models import CustomUser
+from tests.backend.html_helpers import tags_normalized
 
 pytestmark = pytest.mark.django_db
 
@@ -219,7 +220,7 @@ def test_popular_query_count_does_not_grow_with_data(world: dict[str, Any]) -> N
 
 
 def _publish(title: str, views: int, brand: Brand | None = None) -> Post:
-    author = get_user_model().objects.create_user(
+    author = CustomUser.objects.create_user(
         username=title.lower().replace(" ", "-"), email=f"{len(title)}{views}@x.test"
     )
     post = Post.objects.create(
@@ -260,7 +261,7 @@ def test_popular_blocks_load_lazily_on_catalogue_blog_and_search_pages() -> None
     ]
     for url in pages:
         with CaptureQueriesContext(connection) as queries:
-            html = client.get(url).content.decode()
+            html = tags_normalized(client.get(url).content.decode())
         match = re.search(r'data-popular-slot hx-get="([^"]+)"', html)
         assert match, url
         assert "data-popular-blocks" not in html, url

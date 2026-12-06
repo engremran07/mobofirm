@@ -34,12 +34,14 @@ EVENT = "test.contribution"
 
 
 def fund(user: Any, amount: int, key: str = "fund") -> None:
+    """Return fund."""
     services.credit(user, amount, reason=LedgerReason.TOPUP, key=key)
 
 
 def test_a_replayed_spend_returns_the_first_charge_even_after_a_price_change(
     user: Any,
 ) -> None:
+    """A replayed spend returns the first charge even after a price change."""
     fund(user, 200)
     first = services.spend(user, SINK, key="shop:package:u:1", reference="pkg:1")
     CreditPrice.objects.filter(sink_key=SINK).update(credits=99)
@@ -58,6 +60,7 @@ def test_a_replayed_spend_returns_the_first_charge_even_after_a_price_change(
 def test_a_replayed_spend_still_answers_when_the_sink_was_switched_off(
     user: Any,
 ) -> None:
+    """A replayed spend still answers when the sink was switched off."""
     fund(user, 100)
     first = services.spend(user, SINK, key="shop:package:u:2")
     CreditPrice.objects.filter(sink_key=SINK).update(enabled=False)
@@ -69,6 +72,7 @@ def test_a_replayed_spend_still_answers_when_the_sink_was_switched_off(
 def test_a_spend_key_cannot_be_reused_for_another_sink_user_or_reason(
     user: Any, other: Any
 ) -> None:
+    """A spend key cannot be reused for another sink user or reason."""
     fund(user, 100)
     fund(other, 100, key="fund:other")
     services.spend(user, SINK, key="shop:k:1")
@@ -85,6 +89,7 @@ def test_a_spend_key_cannot_be_reused_for_another_sink_user_or_reason(
 def test_a_replayed_reward_returns_the_first_payment_after_the_rule_changed(
     user: Any, rule: RewardRule
 ) -> None:
+    """A replayed reward returns the first payment after the rule changed."""
     first = services.grant_reward(user, EVENT, key="ads:rewarded:1", reference="v:1")
     rule.enabled = False
     rule.credits = 500
@@ -99,6 +104,7 @@ def test_a_replayed_reward_returns_the_first_payment_after_the_rule_changed(
 def test_a_replayed_refund_and_escrow_settlement_do_not_pay_twice(
     user: Any, other: Any
 ) -> None:
+    """A replayed refund and escrow settlement do not pay twice."""
     fund(user, 100)
     services.spend(user, SINK, key="shop:refund:1")
     services.refund("shop:refund:1", reason="Cancelled")
@@ -121,6 +127,7 @@ def test_a_replayed_refund_and_escrow_settlement_do_not_pay_twice(
 
 
 def test_debits_beyond_the_balance_stop_exactly_at_the_balance(user: Any) -> None:
+    """Debits beyond the balance stop exactly at the balance."""
     fund(user, 100)
 
     outcomes = []
@@ -140,6 +147,7 @@ def test_debits_beyond_the_balance_stop_exactly_at_the_balance(user: Any) -> Non
 def test_the_lock_returns_fresh_rows_so_a_stale_copy_cannot_overdraw(
     user: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The lock returns fresh rows so a stale copy cannot overdraw."""
     fund(user, 100)
     stale = Wallet.objects.get(user=user)
     services.debit(user, 90, reason=LedgerReason.SPEND, key="fresh:1")
@@ -153,6 +161,7 @@ def test_the_lock_returns_fresh_rows_so_a_stale_copy_cannot_overdraw(
 
 
 def test_wallets_are_always_locked_in_primary_key_order(user: Any, other: Any) -> None:
+    """Wallets are always locked in primary key order."""
     first = services.get_wallet(user)
     second = services.get_wallet(other)
     low, high = sorted((first.pk, second.pk))
@@ -164,6 +173,7 @@ def test_wallets_are_always_locked_in_primary_key_order(user: Any, other: Any) -
 def test_escrow_released_in_opposite_directions_locks_in_the_same_order(
     user: Any, other: Any
 ) -> None:
+    """Escrow released in opposite directions locks in the same order."""
     fund(user, 100)
     fund(other, 100, key="fund:other")
     services.sync_registry()
@@ -188,6 +198,7 @@ def test_escrow_released_in_opposite_directions_locks_in_the_same_order(
 def test_only_per_object_rewards_take_the_rule_lock(
     user: Any, other: Any, rule: RewardRule
 ) -> None:
+    """Only per object rewards take the rule lock."""
     with patch.object(services, "lock_rule", wraps=services.lock_rule) as locker:
         services.grant_reward(user, EVENT, key="rl:1", reference="obj:1")
         services.grant_reward(user, EVENT, key="rl:2")
@@ -201,6 +212,7 @@ def test_only_per_object_rewards_take_the_rule_lock(
 def test_two_recipients_cannot_both_be_paid_for_the_same_object(
     user: Any, other: Any, rule: RewardRule
 ) -> None:
+    """Two recipients cannot both be paid for the same object."""
     assert rule.per_object_once
     first = services.grant_reward(user, EVENT, key="obj:a", reference="firmware:9")
     second = services.grant_reward(other, EVENT, key="obj:b", reference="firmware:9")

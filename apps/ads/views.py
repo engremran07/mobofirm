@@ -1,3 +1,5 @@
+"""Public ad endpoints and staff-facing dashboard views."""
+
 from __future__ import annotations
 
 import logging
@@ -31,6 +33,7 @@ from apps.ads.services.targeting.engine import campaign_allowed
 from apps.consent.constants import ADVERTISING
 from apps.consent.services import has_consent
 from apps.core.admin_pages import render_admin_page
+from apps.core.permissions import user_has_perm
 from apps.core.utils.ip import get_client_ip
 from apps.users.services.consent import hash_ip, hash_ua
 from apps.users.services.rate_limit import allow_action
@@ -82,6 +85,7 @@ def _is_rate_limited(key: str, limit: int) -> bool:
 
 @require_GET
 def list_placements(request: HttpRequest) -> JsonResponse:
+    """Return placements currently enabled for public ad rendering."""
     if not _ads_enabled():
         return JsonResponse({"items": []})
     placements = AdPlacement.objects.filter(
@@ -106,6 +110,7 @@ def list_placements(request: HttpRequest) -> JsonResponse:
 @csrf_protect
 @require_POST
 def record_event(request: HttpRequest) -> JsonResponse:
+    """Validate and record a consent-authorized ad event."""
     if not _ads_enabled():
         return JsonResponse({"ok": False, "error": "ads_disabled"}, status=403)
     if not _has_ads_consent(request):
@@ -300,6 +305,7 @@ def fill_ad(request: HttpRequest) -> JsonResponse:
 @csrf_protect
 @require_POST
 def record_click(request: HttpRequest) -> JsonResponse:
+    """Validate and record a consent-authorized ad click."""
     if not _ads_enabled():
         return JsonResponse({"ok": False, "error": "ads_disabled"}, status=403)
     if not _has_ads_consent(request):
@@ -410,7 +416,7 @@ def click_redirect(
 
 
 def _rewarded_overview() -> dict[str, Any]:
-    """Rewarded-ads status for the dashboard: configured or an honest 'not configured'."""
+    """Return rewarded-ad readiness and status for the dashboard."""
     settings_row = AdsSettings.get_solo()
     configs = list(
         RewardedAdConfig.objects.filter(is_deleted=False).select_related("placement")
@@ -434,6 +440,7 @@ def _rewarded_overview() -> dict[str, Any]:
 
 @user_passes_test(_can_manage_ads)
 def dashboard(request: HttpRequest) -> HttpResponse:
+    """Render the staff dashboard with ad delivery and configuration summaries."""
     # Basic CTR stats
     impressions = AdEvent.objects.filter(event_type="impression").count()
     clicks = AdEvent.objects.filter(event_type="click").count()
@@ -540,10 +547,12 @@ def dashboard(request: HttpRequest) -> HttpResponse:
             "ctr": round(ctr, 2),
             "ad_aggressiveness_level": ss.get("ad_aggressiveness_level", "balanced"),
             "affiliate_sources": affiliate_sources,
-            "can_place": request.user.has_perm("ads.change_adplacement"),
-            "can_change_ads_settings": request.user.has_perm("ads.change_adssettings"),
-            "can_change_campaigns": request.user.has_perm("ads.change_campaign"),
-            "can_add_campaign": request.user.has_perm("ads.add_campaign"),
+            "can_place": user_has_perm(request.user, "ads.change_adplacement"),
+            "can_change_ads_settings": user_has_perm(
+                request.user, "ads.change_adssettings"
+            ),
+            "can_change_campaigns": user_has_perm(request.user, "ads.change_campaign"),
+            "can_add_campaign": user_has_perm(request.user, "ads.add_campaign"),
         },
     )
 
@@ -558,34 +567,35 @@ def dashboard(request: HttpRequest) -> HttpResponse:
 )
 @require_POST
 def toggle_settings(request: HttpRequest) -> HttpResponse:
+    """Apply an authorized POST action to settings or ad records."""
     ss = AdsSettings.get_solo()
     action = request.POST.get("action", "")
     placement_id = request.POST.get("placement")
     campaign_id = request.POST.get("campaign")
 
     if action in ("disable_placement", "enable_placement") and placement_id:
-        if not request.user.has_perm("ads.change_adplacement"):
+        if not user_has_perm(request.user, "ads.change_adplacement"):
             return HttpResponseForbidden("You may not change ad placements.")
         placement = AdPlacement.objects.filter(pk=placement_id).first()
         if placement:
             placement.is_enabled = action == "enable_placement"
             placement.save(update_fields=["is_enabled"])
     elif action == "toggle_lock" and placement_id:
-        if not request.user.has_perm("ads.change_adplacement"):
+        if not user_has_perm(request.user, "ads.change_adplacement"):
             return HttpResponseForbidden("You may not change ad placements.")
         placement = AdPlacement.objects.filter(pk=placement_id).first()
         if placement:
             placement.locked = not placement.locked
             placement.save(update_fields=["locked"])
     elif action in ("disable_campaign", "enable_campaign") and campaign_id:
-        if not request.user.has_perm("ads.change_campaign"):
+        if not user_has_perm(request.user, "ads.change_campaign"):
             return HttpResponseForbidden("You may not change ad campaigns.")
         campaign = Campaign.objects.filter(pk=campaign_id).first()
         if campaign:
             campaign.is_active = action == "enable_campaign"
             campaign.save(update_fields=["is_active"])
     elif action == "toggle_campaign_lock" and campaign_id:
-        if not request.user.has_perm("ads.change_campaign"):
+        if not user_has_perm(request.user, "ads.change_campaign"):
             return HttpResponseForbidden("You may not change ad campaigns.")
         campaign = Campaign.objects.filter(pk=campaign_id).first()
         if campaign:
@@ -596,7 +606,7 @@ def toggle_settings(request: HttpRequest) -> HttpResponse:
         # an unknown action or a missing target id must never switch ads off.
         if action not in ("", "update_settings") or "ads_enabled" not in request.POST:
             return HttpResponseBadRequest("Unknown or incomplete ads action.")
-        if not request.user.has_perm("ads.change_adssettings"):
+        if not user_has_perm(request.user, "ads.change_adssettings"):
             return HttpResponseForbidden("You may not change Ads settings.")
         ss.ads_enabled = request.POST.get("ads_enabled") == "1"
         ss.ad_networks_enabled = request.POST.get("ad_networks_enabled") == "1"
@@ -675,10 +685,7 @@ def track_affiliate_click(request: HttpRequest) -> JsonResponse:
             return JsonResponse(
                 {"ok": False, "error": "tracking_unavailable"}, status=503
             )
-        else:
-            return JsonResponse(
-                {"ok": False, "error": result.get("status")}, status=400
-            )
+        return JsonResponse({"ok": False, "error": result.get("status")}, status=400)
 
     except json.JSONDecodeError:
         return JsonResponse({"ok": False, "error": "invalid_json"}, status=400)

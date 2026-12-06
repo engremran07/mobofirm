@@ -1,17 +1,20 @@
+"""Browser coverage for draft history restoration and responsive layout."""
+
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import sync_playwright
 
 from apps.blog.models import Post, PostStatus
 from apps.blog.services.history import PostHistoryService
+from apps.users.models import CustomUser
 
 
 @pytest.mark.django_db(transaction=True)
 def test_draft_version_restore_is_responsive_and_functional(live_server):
-    author = get_user_model().objects.create_user(
+    """Restore a prior draft version and verify content and layout in-browser."""
+    author = CustomUser.objects.create_user(
         username="browser-history-author",
         email="browser-history-author@example.com",
         password="test-password",

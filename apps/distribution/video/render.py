@@ -226,7 +226,7 @@ class FfmpegEncoder:
         except OSError as error:
             raise RenderError(f"ffmpeg could not run: {error}") from error
         output = work / "out.mp4"
-        if run.returncode != 0 or not output.exists():
+        if run.returncode or not output.exists():
             raise RenderError(
                 "ffmpeg failed: " + run.stderr.decode(errors="replace")[-300:]
             )
@@ -294,7 +294,7 @@ def _frames_parallel(
             _check_deadline(deadline, limit)
             time.sleep(0.2)
         for proc in procs:
-            if proc.returncode != 0:
+            if proc.returncode:
                 detail = (proc.stderr.read() if proc.stderr else b"").decode(
                     errors="replace"
                 )[-300:]

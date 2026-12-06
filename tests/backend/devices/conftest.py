@@ -24,11 +24,14 @@ def clear_rate_limit_cache() -> None:
 
 @pytest.fixture(name="authenticator")
 def authenticator_fixture() -> PlatformAuthenticator:
+    """Provide authenticator."""
     return PlatformAuthenticator()
 
 
 @pytest.fixture(name="make_user")
 def make_user_fixture(django_user_model) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, superuser: bool = False, verified: bool = True) -> Any:
         return django_user_model.objects.create_user(
             username=username,
@@ -44,16 +47,19 @@ def make_user_fixture(django_user_model) -> Callable[..., Any]:
 
 @pytest.fixture(name="user")
 def user_fixture(make_user) -> Any:
+    """Provide user."""
     return make_user("slot_user")
 
 
 @pytest.fixture(name="other")
 def other_fixture(make_user) -> Any:
+    """Provide other."""
     return make_user("slot_other")
 
 
 @pytest.fixture(name="staff")
 def staff_fixture(make_user) -> Any:
+    """Provide staff."""
     return make_user("slot_staff", superuser=True)
 
 

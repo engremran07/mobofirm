@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -91,15 +91,27 @@ class Promotion(models.Model):
         help_text="Shown on the offer page, one rule per line.",
     )
     kind = models.CharField(max_length=24, choices=PromotionKind.choices)
+    if TYPE_CHECKING:
+
+        def get_kind_display(self) -> str: ...
+
     audience = models.CharField(
         max_length=20, choices=Audience.choices, default=Audience.EVERYONE
     )
+    if TYPE_CHECKING:
+
+        def get_audience_display(self) -> str: ...
+
     status = models.CharField(
         max_length=10,
         choices=PromotionStatus.choices,
         default=PromotionStatus.DRAFT,
         db_index=True,
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     starts_at = models.DateTimeField(
         null=True, blank=True, help_text="Empty = starts as soon as it is scheduled."
     )
@@ -115,6 +127,7 @@ class Promotion(models.Model):
         related_name="promotions",
         help_text="Package granted or discounted by this offer.",
     )
+    target_package_id: int | None
     discounted_price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
@@ -169,6 +182,7 @@ class Promotion(models.Model):
         on_delete=models.SET_NULL,
         related_name="promotion",
     )
+    announcement_id: int | None
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -176,6 +190,7 @@ class Promotion(models.Model):
         on_delete=models.SET_NULL,
         related_name="created_promotions",
     )
+    created_by_id: int | None
 
     page_views = models.PositiveIntegerField(default=0, editable=False)
     banner_views = models.PositiveIntegerField(default=0, editable=False)
@@ -381,6 +396,7 @@ class PromotionGrant(models.Model):
         on_delete=models.CASCADE,
         related_name="promotion_grants",
     )
+    user_id: int
     promotion = models.ForeignKey(
         Promotion, on_delete=models.CASCADE, related_name="grants"
     )

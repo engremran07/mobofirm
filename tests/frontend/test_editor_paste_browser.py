@@ -14,12 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 from PIL import Image
 from playwright.sync_api import Page, expect
 
 from apps.site_settings.editor_models import EditorProfile
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import login_cookie, overflow, watch
 from tests.frontend.catalog_browser_support import locked_chromium
 
@@ -283,7 +283,7 @@ def test_paste_logic_normalises_images_to_responsive_figures(live_server) -> Non
     assert out["emptyCaption"].endswith("<figcaption></figcaption></figure>")
     assert out["orphan"] == "<p>Text</p>"
     assert out["emptyParagraph"] == "<p>Text</p>"
-    assert out["nothing"] == ""
+    assert isinstance(out["nothing"], str) and not out["nothing"]
 
 
 # -- the built editor, end to end (needs ``vite build`` after editor changes) -----------
@@ -324,7 +324,7 @@ def test_pasted_images_are_uploaded_sanitised_and_render_responsively(
 ) -> None:
     settings.MEDIA_ROOT = tmp_path
     EditorProfile.seed()
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="paste-admin",
         email="paste-admin@example.test",
         email_verified_at=timezone.now(),
@@ -371,10 +371,11 @@ def test_pasted_images_are_uploaded_sanitised_and_render_responsively(
         assert (
             image.get_attribute("width") == "2000"
         )  # re-encoded within the size limit
-        assert image.get_attribute("alt") == ""
+        alt = image.get_attribute("alt")
+        assert alt is not None and not alt, "the image keeps an empty alt attribute"
         assert image.get_attribute("style") in (None, "")
         assert area.locator("figure figcaption").count() == 1
-        assert area.locator("p figure").count() == 0, "a figure must not nest in a <p>"
+        assert not area.locator("p figure").count(), "a figure must not nest in a <p>"
 
         # 2. Markup with a data: image, a fixed size and inline styles (Word, web pages).
         html = (
@@ -398,7 +399,7 @@ def test_pasted_images_are_uploaded_sanitised_and_render_responsively(
         )
         page.keyboard.press("Control+V")
         expect(message).to_contain_text("hosted elsewhere")
-        assert area.locator("img[src^='https:']").count() == 0
+        assert not area.locator("img[src^='https:']").count()
 
         # 4. What the server will store: figures with real files, no data URI, no style.
         stored = _body_value(page)

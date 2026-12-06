@@ -33,6 +33,7 @@ _EVENT_METRIC_LABELS = {
     "comments_approved": "Approved comments",
     "referrals_rewarded": "Verified referrals",
     "bounties_fulfilled": "Fulfilled bounties",
+    "firmware_tests_reviewed": "Approved firmware test reports",
 }
 METRIC_CHOICES = [
     (METRIC_XP_TOTAL, "Total XP"),

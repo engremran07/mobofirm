@@ -1,3 +1,5 @@
+"""Project admin site, including authentication and console-shell integration."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -72,7 +74,7 @@ class MobofirmAdminSite(AdminSite):
         from apps.core.templatetags.console_ui import console_layout
 
         context = super().each_context(request)
-        # Full shell, or the content-only fragment for HTMX requests (see admin/base.html).
+        # Full shell, or its content-only HTMX fragment (see admin/base.html).
         context["console_layout"] = console_layout(request)
         # One lazily computed bundle feeds the layout's brand, sidebar and palette.
         shell = SimpleLazyObject(lambda: admin_shell.shell_context(request))

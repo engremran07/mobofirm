@@ -1,8 +1,32 @@
 {# Contract: tool (FlashingTool). One flashing tool card for the hub and category lists; show_desc (optional length), platform shown as eyebrow. #}
-<article class="card-ui card-ui--tool">
-  <div class="card-ui__body">
-    <span class="card-ui__eyebrow">{{ tool.get_platform_display }}{% if tool.category and show_category %} · {{ tool.category.name }}{% endif %}</span>
-    <h3 class="card-ui__title"><a class="card-ui__link" href="{% url 'firmwares:flashing_tool_detail' slug=tool.slug %}">{{ tool.name }}</a></h3>
-    <p class="card-ui__text">{{ tool.description|truncatewords:25 }}</p>
-  </div>
+<article class="card-ui card-ui--tool"
+         data-tool-type="{{ tool.tool_type }}"
+         data-tool-category="{{ tool.category.slug }}">
+    <div class="card-ui__body">
+        <span class="card-ui__eyebrow">{{ tool.get_platform_display }} · {{ tool.get_risk_level_display }}{% if tool.category and show_category %} · {{ tool.category.name }}{% endif %}</span>
+        <h3 class="card-ui__title"><a class="card-ui__link"
+                                      href="{% url 'firmwares:flashing_tool_detail' slug=tool.slug %}">{{ tool.name }}</a></h3>
+        <p class="card-ui__text">{{ tool.description|truncatewords:25 }}</p>
+        {% with brands=tool.supported_brands.all|slice:":3" chipsets=tool.chipsets.all|slice:":3" brand_count=tool.supported_brands.all|length chipset_count=tool.chipsets.all|length %}
+            {% if brands or chipsets %}
+                <div class="tool-card__relations">
+                    {% if brands %}
+                        <p>
+                            <strong>Brand-linked:</strong>
+                            {% for brand in brands %}<a href="{% url 'firmwares:brand_detail' slug=brand.slug %}">{{ brand.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                            {% if brand_count > 3 %}<span class="muted">+{{ brand_count|add:"-3" }} more</span>{% endif %}
+                        </p>
+                    {% endif %}
+                    {% if chipsets %}
+                        <p>
+                            <strong>Chipset-linked:</strong>
+                            {% for chipset in chipsets %}<a href="{% url 'firmwares:chipset_detail' slug=chipset.slug %}">{{ chipset.display_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                            {% if chipset_count > 3 %}<span class="muted">+{{ chipset_count|add:"-3" }} more</span>{% endif %}
+                            <span class="muted">· confirm exact device support</span>
+                        </p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endwith %}
+    </div>
 </article>

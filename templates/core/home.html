@@ -2,38 +2,62 @@
 {% load editor_tags %}
 {% block title %}{{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block content %}
-<div class="site-container home-page">
-  <section class="hero-panel hero-ui home-hero" aria-labelledby="core-home-title">
-    <span class="home-hero__glow home-hero__glow--a" aria-hidden="true"></span>
-    <span class="home-hero__glow home-hero__glow--b" aria-hidden="true"></span>
-    <div class="home-hero__inner">
-      <p class="hero-eyebrow">Device and firmware intelligence</p>
-      <h1 id="core-home-title" class="hero-title">{{ site_settings.site_name|default:"Mobofirm" }}</h1>
-      <p class="hero-copy">{{ site_settings.site_description|default:"Discover device profiles, reviewed firmware records, and technical guides." }}</p>
-      <div class="hero-ui__actions">
-        <a class="btn btn-primary btn-lg" href="{% url 'firmwares:library_hub' %}">Explore catalogue</a>
-        <a class="btn btn-outline-secondary btn-lg" href="{% url 'blog:post_list' %}">Read the journal</a>
-      </div>
-      <ul class="home-stats" aria-label="Community at a glance">
-        <li><span class="home-stat"><span class="home-stat__value">{{ total_users }}</span><span class="home-stat__label">Active users</span></span></li>
-        <li><span class="home-stat"><span class="home-stat__value">{{ unread_notifications }}</span><span class="home-stat__label">Unread notifications</span></span></li>
-      </ul>
-    </div>
-  </section>
-  {% if announcements %}
-    <section class="home-section" aria-labelledby="core-announcements-title">
-      <div class="section-ui"><h2 id="core-announcements-title" class="section-ui__title">Announcements</h2></div>
-      <div class="card-grid">
-        {% for announcement in announcements %}
-          <article class="card-ui">
-            <div class="card-ui__body">
-              <h3 class="card-ui__title">{{ announcement.title }}</h3>
-              <div class="card-ui__text">{{ announcement.message|rich_text }}</div>
+    <div class="site-container home-page">
+        <section class="hero-panel hero-ui home-hero"
+                 aria-labelledby="core-home-title">
+            <span class="home-hero__glow home-hero__glow--a" aria-hidden="true"></span>
+            <span class="home-hero__glow home-hero__glow--b" aria-hidden="true"></span>
+            <div class="home-bento">
+                <div class="home-bento__intro">
+                    <div class="home-hero__inner">
+                        <p class="hero-eyebrow">Device and firmware intelligence</p>
+                        <h1 id="core-home-title"
+                            class="hero-title">{{ site_settings.site_name|default:"Mobofirm" }}</h1>
+                        <p class="hero-copy">{{ site_settings.site_description|default:"Discover device profiles, reviewed firmware records, and technical guides." }}</p>
+                        <ul class="home-stats" aria-label="Community at a glance">
+                            <li><span class="home-stat"><span class="home-stat__value">{{ total_users }}</span><span class="home-stat__label">Active users</span></span></li>
+                            <li><span class="home-stat"><span class="home-stat__value">{{ unread_notifications }}</span><span class="home-stat__label">Unread notifications</span></span></li>
+                        </ul>
+                    </div>
+                </div>
+                <a class="home-bento__link" href="{% url 'firmwares:library_hub' %}">
+                    <span class="home-bento__link-icon"><i data-lucide="smartphone" aria-hidden="true"></i></span>
+                    <span class="home-bento__link-copy">
+                        <span class="home-bento__link-title">Browse the catalogue</span>
+                        <span class="home-bento__link-description">Find reviewed firmware and device profiles.</span>
+                    </span>
+                    <i class="home-bento__link-arrow"
+                       data-lucide="arrow-up-right"
+                       aria-hidden="true"></i>
+                </a>
+                <a class="home-bento__link" href="{% url 'blog:post_list' %}">
+                    <span class="home-bento__link-icon"><i data-lucide="book-open" aria-hidden="true"></i></span>
+                    <span class="home-bento__link-copy">
+                        <span class="home-bento__link-title">Read technical guides</span>
+                        <span class="home-bento__link-description">Explore device and firmware know-how.</span>
+                    </span>
+                    <i class="home-bento__link-arrow"
+                       data-lucide="arrow-up-right"
+                       aria-hidden="true"></i>
+                </a>
             </div>
-          </article>
-        {% endfor %}
-      </div>
-    </section>
-  {% endif %}
-</div>
+        </section>
+        {% if announcements %}
+            <section class="home-section" aria-labelledby="core-announcements-title">
+                <div class="section-ui">
+                    <h2 id="core-announcements-title" class="section-ui__title">Announcements</h2>
+                </div>
+                <div class="card-grid">
+                    {% for announcement in announcements %}
+                        <article class="card-ui">
+                            <div class="card-ui__body">
+                                <h3 class="card-ui__title">{{ announcement.title }}</h3>
+                                <div class="card-ui__text">{{ announcement.message|rich_text }}</div>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+    </div>
 {% endblock %}

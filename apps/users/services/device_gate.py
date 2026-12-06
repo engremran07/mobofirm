@@ -159,7 +159,7 @@ def evaluate_device_policy(
         return DeviceGateDecision(allowed=False, reason=UNAVAILABLE)
     policy_error = _contract_member(contract, "DevicePolicyError") or ()
     try:
-        allowed, context = enforce(request, user, mfa_verified=mfa_verified)
+        result = enforce(request, user, mfa_verified=mfa_verified)
     except policy_error as exc:
         return DeviceGateDecision(
             allowed=False, reason=str(getattr(exc, "reason", "policy_denied"))
@@ -167,10 +167,15 @@ def evaluate_device_policy(
     except _CHECK_ERRORS:
         logger.exception("Device policy check failed for user_id=%s", user.pk)
         return DeviceGateDecision(allowed=False, reason=UNAVAILABLE)
+    if not (isinstance(result, tuple) and len(result) == 2):
+        logger.error("Device login policy contract returned an invalid result")
+        return DeviceGateDecision(allowed=False, reason=UNAVAILABLE)
+    allowed, raw_context = result
+    context = raw_context if isinstance(raw_context, dict) else {}
     if not allowed:
-        reason = str((context or {}).get("reason", "policy_denied"))
+        reason = str(context.get("reason", "policy_denied"))
         return DeviceGateDecision(allowed=False, reason=reason)
-    return DeviceGateDecision(allowed=True, context=context or {})
+    return DeviceGateDecision(allowed=True, context=context)
 
 
 def device_registration_prompt(

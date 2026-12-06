@@ -1,3 +1,5 @@
+"""Mirror firmware file references to their owning storage locations."""
+
 from __future__ import annotations
 
 from django.db import transaction

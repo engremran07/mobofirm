@@ -24,7 +24,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test.utils import modify_settings
 from django.utils import timezone
@@ -34,6 +33,7 @@ from playwright.sync_api import Request as PlaywrightRequest
 from playwright.sync_api import Response as PlaywrightResponse
 from pytest_django.live_server_helper import LiveServer
 
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import login_cookie
 
 THEME_KEY = "mobofirm-theme"
@@ -82,7 +82,7 @@ HOOKS = {
 }
 
 AUDIT_JS = r"""
-({light, dark, minText, minLarge}) => {
+({light, dark, minText, minLarge, requireShell}) => {
   const root = document.documentElement;
   const isVisible = (el) =>
     el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -92,7 +92,7 @@ AUDIT_JS = r"""
     if (el.id) bits.push("#" + el.id);
     const name = el.getAttribute("name");
     if (name) bits.push(`[name=${name}]`);
-    const cls = String(el.className || "").trim().split(/\s+/).slice(0, 2).join(".");
+    const cls = String(el.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
     if (cls) bits.push("." + cls);
     return bits.join("");
   };
@@ -177,16 +177,49 @@ AUDIT_JS = r"""
   const dims = {viewport: root.clientWidth, document: root.scrollWidth};
   metrics.overflow = dims;
   if (dims.document > dims.viewport + 1) {
-    const scrolls = (node) => {
-      for (let p = node.parentElement; p && p !== document.body; p = p.parentElement) {
-        if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) return true;
-      }
-      return false;
-    };
-    const culprits = [...document.body.querySelectorAll("*")]
-      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && isVisible(el))
-      .filter((el) => !scrolls(el)).slice(0, 3).map(describe);
-    problems.push(`horizontal overflow ${dims.document}>${dims.viewport}: ${culprits.join(", ")}`);
+    const overflowing = [...document.body.querySelectorAll("*")].filter((el) => {
+       const rect = el.getBoundingClientRect();
+       return el.getClientRects().length > 0 && rect.right > root.clientWidth + 1;
+    });
+    const culprits = overflowing.filter((el) =>
+       ![...el.children].some((child) => overflowing.includes(child))
+    ).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
+      .slice(0, 5).map((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const ancestors = [];
+        let parent = el.parentElement;
+        while (parent && parent !== document.body && ancestors.length < 4) {
+          const parentRect = parent.getBoundingClientRect();
+          const parentStyle = getComputedStyle(parent);
+          ancestors.push(
+            `${describe(parent)}[${Math.round(parentRect.left)}..${Math.round(parentRect.right)}`
+            + `;display=${parentStyle.display};min=${parentStyle.minInlineSize}`
+            + `;overflow-x=${parentStyle.overflowX}]`
+          );
+          parent = parent.parentElement;
+        }
+        return `${describe(el)} [${Math.round(rect.left)}..${Math.round(rect.right)}; `
+          + `scroll/client=${el.scrollWidth}/${el.clientWidth}; visibility=${style.visibility}; `
+          + `overflow-x=${style.overflowX}; `
+          + `parents=${ancestors.join("<-")}]`;
+      });
+    const internalOverflow = [...document.body.querySelectorAll("*")]
+      .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
+      .sort((a, b) => b.scrollWidth - b.clientWidth - (a.scrollWidth - a.clientWidth))
+      .slice(0, 5)
+      .map((el) => {
+       const rect = el.getBoundingClientRect();
+       const style = getComputedStyle(el);
+       return `${describe(el)}[${Math.round(rect.left)}..${Math.round(rect.right)}; `
+         + `scroll/client=${el.scrollWidth}/${el.clientWidth};overflow-x=${style.overflowX}]`;
+      });
+    problems.push(
+      `horizontal overflow ${dims.document}>${dims.viewport}: `
+      + (culprits.length
+       ? culprits.join(", ")
+       : `no element extends past the right edge; internal overflow: ${internalOverflow.join(", ")}`)
+    );
   }
 
   const h1 = [...document.querySelectorAll("h1")].filter(isVisible);
@@ -196,8 +229,12 @@ AUDIT_JS = r"""
   if (!document.title.trim()) problems.push("empty <title>");
   if (!root.getAttribute("lang")) problems.push("<html> has no lang");
   if (!document.querySelector("main, [role=main]")) problems.push("no <main> landmark");
-  if (!document.querySelector("nav, [role=navigation]")) problems.push("no navigation landmark");
-  if (!document.querySelector("header, [role=banner]")) problems.push("no banner landmark");
+  if (requireShell && !document.querySelector("nav, [role=navigation]")) {
+    problems.push("no navigation landmark");
+  }
+  if (requireShell && !document.querySelector("header, [role=banner]")) {
+    problems.push("no banner landmark");
+  }
   if (document.querySelectorAll("main, [role=main]").length > 1) problems.push("more than one <main>");
 
   const unlabeled = [...document.querySelectorAll(
@@ -307,7 +344,7 @@ def serialize_requests(live_server: LiveServer) -> None:
 def console_server(django_db_blocker, *, username: str) -> Iterator[ConsoleServer]:
     """Module-scoped live server on the test database; flushed once on exit."""
     with django_db_blocker.unblock():
-        user = get_user_model().objects.create_superuser(
+        user = CustomUser.objects.create_superuser(
             username=username,
             email=f"{username}@example.test",
             email_verified_at=timezone.now(),
@@ -485,7 +522,7 @@ def set_theme(page: Page, mode: str, problems: list[str]) -> None:
         problems.append(f"the console did not switch to the {mode} theme")
 
 
-def audit(page: Page, mode: str) -> dict[str, Any]:
+def audit(page: Page, mode: str, *, require_shell: bool = True) -> dict[str, Any]:
     return page.evaluate(
         AUDIT_JS,
         {
@@ -493,6 +530,7 @@ def audit(page: Page, mode: str) -> dict[str, Any]:
             "dark": MAX_DARK_LUMINANCE if mode == "dark" else None,
             "minText": MIN_TEXT_CONTRAST,
             "minLarge": MIN_LARGE_TEXT_CONTRAST,
+            "requireShell": require_shell,
         },
     )
 
@@ -520,6 +558,9 @@ def crawl_page(
     result.status = response.status if response else None
     if result.status not in expected:
         problems.append(f"HTTP {result.status}, expected {list(expected)}")
+    expected_url = f"{base}{path}"
+    if page.url != expected_url:
+        problems.append(f"redirected to {page.url}, expected {expected_url}")
     ready(page, problems)
     current_theme = "light"
     for width, mode in STATES:
@@ -528,7 +569,9 @@ def crawl_page(
             set_theme(page, mode, problems)
             current_theme = mode
         page.set_viewport_size({"width": width, "height": 900})
-        report = audit(page, mode)
+        report = audit(
+            page, mode, require_shell=bool(result.status and result.status < 400)
+        )
         result.states[state] = report["metrics"]
         problems.extend(f"[{state}] {problem}" for problem in report["problems"])
     violations = page.evaluate("() => window.__cspViolations || []")

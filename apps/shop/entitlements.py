@@ -127,7 +127,7 @@ class QuotaSnapshot:
     def percent(self) -> int:
         if self.limit is None:
             return 0
-        if self.limit == 0:
+        if not self.limit:
             return 100
         return min(100, round(self.used / self.limit * 100))
 
@@ -164,6 +164,7 @@ class Limits:
     fair_monthly_files: int
     fair_daily_mb: int
     fair_monthly_mb: int
+    external_downloads_per_window: int
     max_concurrent: int
     cooldown_seconds: int
     metered: frozenset[str]
@@ -241,7 +242,16 @@ file_access_tier = _access_tier
 
 
 def _size_mb(firmware: Any) -> int:
-    return math.ceil((getattr(firmware, "file_size", 0) or 0) / BYTES_PER_MB)
+    size_bytes = getattr(firmware, "file_size", None)
+    if (
+        not isinstance(size_bytes, int)
+        or isinstance(size_bytes, bool)
+        or size_bytes <= 0
+    ):
+        raise NotEntitled(
+            "This firmware has no verified file size and cannot be counted against a plan."
+        )
+    return (size_bytes + BYTES_PER_MB - 1) // BYTES_PER_MB
 
 
 # --- Packages and purchases -------------------------------------------------
@@ -366,6 +376,8 @@ def _free_package() -> PackageTier:
         bandwidth_enabled=True,
         limit_files=max(settings.SHOP_FREE_DAILY_DOWNLOADS, 0),
         window=WindowKind.DAY,
+        max_concurrent_downloads=1,
+        external_downloads_per_window=max(settings.SHOP_FREE_DAILY_DOWNLOADS, 0),
         applies_to_free=True,
         fair_monthly_files=max(settings.SHOP_FREE_MONTHLY_DOWNLOADS, 0),
     )
@@ -387,6 +399,7 @@ def _limits(tier: PackageTier) -> Limits:
         fair_monthly_files=_cap(tier.fair_monthly_files),
         fair_daily_mb=_cap(tier.fair_daily_size_mb),
         fair_monthly_mb=_cap(tier.fair_monthly_size_mb),
+        external_downloads_per_window=_cap(tier.external_downloads_per_window),
         max_concurrent=tier.max_concurrent_downloads,
         cooldown_seconds=tier.cooldown_seconds,
         metered=frozenset(tier.item_types) if metered else frozenset(),
@@ -905,7 +918,7 @@ def _check_limits(
         ),
     )
     for cap, used, increment, message in caps:
-        if cap >= 0 and used + increment > cap:
+        if 0 <= cap < used + increment:
             return QuotaDecision(False, message)
     return QuotaDecision(True)
 
@@ -960,6 +973,10 @@ def check_quota(user: Any, firmware: Any) -> QuotaDecision:
     """
     if not _authenticated(user):
         return QuotaDecision(False, "Sign in to download this file.")
+    try:
+        size_mb = _size_mb(firmware)
+    except NotEntitled as error:
+        return QuotaDecision(False, str(error))
     content_type, object_id = file_ref(firmware)
     item_type = _access_tier(firmware)
     if (
@@ -978,7 +995,7 @@ def check_quota(user: Any, firmware: Any) -> QuotaDecision:
         and not entitled.can_access_featured
     ):
         return QuotaDecision(False, "Featured files need a package that includes them.")
-    return _check_limits(user, entitled, item_type, _size_mb(firmware))
+    return _check_limits(user, entitled, item_type, size_mb)
 
 
 @transaction.atomic
@@ -995,6 +1012,7 @@ def consume_quota(user: Any, firmware: Any, *, reason: str) -> None:
         raise ValueError(f"Unknown quota reason: {reason!r}")
     if reason != _access_tier(firmware):
         raise ValueError(f"Reason {reason!r} does not match the file's access tier.")
+    size_mb = _size_mb(firmware)
 
     lock_user(user)
     content_type, object_id = file_ref(firmware)
@@ -1018,13 +1036,13 @@ def consume_quota(user: Any, firmware: Any, *, reason: str) -> None:
     ):
         raise NotEntitled("Featured files need a package that includes them.")
     if reason in FAIR_USAGE_TYPES:
-        decision = _check_limits(user, entitled, reason, _size_mb(firmware))
+        decision = _check_limits(user, entitled, reason, size_mb)
         if not decision.allowed:
             raise QuotaExceeded(decision.reason)
     period = entitled.package
     if existing is not None:
         existing.reason = reason
-        existing.size_mb = _size_mb(firmware)
+        existing.size_mb = size_mb
         existing.consumed_at = timezone.now()
         existing.user_package = period
         existing.save(
@@ -1038,7 +1056,7 @@ def consume_quota(user: Any, firmware: Any, *, reason: str) -> None:
                 content_type=content_type,
                 object_id=object_id,
                 reason=reason,
-                size_mb=_size_mb(firmware),
+                size_mb=size_mb,
                 user_package=period,
             )
     except IntegrityError:

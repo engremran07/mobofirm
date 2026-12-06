@@ -28,6 +28,7 @@ NOW = datetime(2026, 11, 7, 12, 0, tzinfo=UTC)
 def sent_job(
     channel, ref, *, hook="question", clicks=0, days_ago=40, round_=0, status="sent"
 ):
+    """Return sent job."""
     job = ShareJob.objects.create(
         channel=channel,
         content_kind="firmware",
@@ -59,6 +60,7 @@ def sent_job(
 
 
 def test_styles_rotate_least_used_first_until_enough_clicks(make_channel):
+    """Styles rotate least used first until enough clicks."""
     preset = Campaign.objects.create(
         name="ab", hook_styles="question,benefit", ab_min_clicks=50
     )
@@ -71,6 +73,7 @@ def test_styles_rotate_least_used_first_until_enough_clicks(make_channel):
 
 
 def test_the_winner_is_chosen_after_enough_clicks_and_then_always_used(make_channel):
+    """The winner is chosen after enough clicks and then always used."""
     preset = Campaign.objects.create(
         name="ab2", hook_styles="question,benefit,howto", ab_min_clicks=20
     )
@@ -94,6 +97,7 @@ def test_the_winner_is_chosen_after_enough_clicks_and_then_always_used(make_chan
 
 
 def test_no_winner_before_every_style_was_tried_twice(make_channel):
+    """No winner before every style was tried twice."""
     preset = Campaign.objects.create(
         name="ab3", hook_styles="question,benefit", ab_min_clicks=5
     )
@@ -105,6 +109,7 @@ def test_no_winner_before_every_style_was_tried_twice(make_channel):
 
 
 def test_without_ab_testing_the_first_style_is_used(make_channel):
+    """Without ab testing the first style is used."""
     preset = Campaign.objects.create(
         name="plain", hook_styles="benefit,question", ab_test=False
     )
@@ -114,6 +119,7 @@ def test_without_ab_testing_the_first_style_is_used(make_channel):
 
 
 def test_cancelled_and_failed_posts_do_not_count_as_trials(make_channel):
+    """Cancelled and failed posts do not count as trials."""
     preset = Campaign.objects.create(name="ab4", hook_styles="question,benefit")
     channel = make_channel("mastodon", use_composer=True, campaign=preset)
     sent_job(channel, "official:1", hook="question", days_ago=1, status="cancelled")
@@ -122,6 +128,7 @@ def test_cancelled_and_failed_posts_do_not_count_as_trials(make_channel):
 
 
 def test_analytics_report_the_ab_standing(make_channel):
+    """Analytics report the ab standing."""
     preset = Campaign.objects.create(name="ab5", hook_styles="question,benefit")
     channel = make_channel("mastodon", use_composer=True, campaign=preset)
     sent_job(channel, "official:1", hook="question", days_ago=1, clicks=2)
@@ -132,8 +139,9 @@ def test_analytics_report_the_ab_standing(make_channel):
 # ------------------------------------------------------------ evergreen ----
 
 
-@pytest.fixture
-def evergreen(make_channel, make_content, monkeypatch):
+@pytest.fixture(name="evergreen")
+def fixture_evergreen(make_channel, make_content, monkeypatch):
+    """Provide evergreen."""
     preset = Campaign.objects.create(
         name="evergreen", evergreen=True, evergreen_gap_days=30, evergreen_per_week=2
     )
@@ -149,6 +157,7 @@ def evergreen(make_channel, make_content, monkeypatch):
 
 
 def test_top_performers_are_reshared_with_an_honest_evergreen_hook(evergreen):
+    """Top performers are reshared with an honest evergreen hook."""
     channel, _preset = evergreen
     sent_job(channel, "official:best", clicks=9)
     created = automation.run_evergreen(NOW)
@@ -160,6 +169,7 @@ def test_top_performers_are_reshared_with_an_honest_evergreen_hook(evergreen):
 
 
 def test_a_reshare_is_never_duplicated_and_respects_the_gap(evergreen):
+    """A reshare is never duplicated and respects the gap."""
     channel, _preset = evergreen
     sent_job(channel, "official:best", clicks=9)
     sent_job(channel, "official:recent", clicks=9, days_ago=10)
@@ -175,6 +185,7 @@ def test_a_reshare_is_never_duplicated_and_respects_the_gap(evergreen):
 
 
 def test_the_weekly_cap_limits_reshares_and_best_content_goes_first(evergreen):
+    """The weekly cap limits reshares and best content goes first."""
     channel, preset = evergreen
     preset.evergreen_per_week = 1
     preset.save()
@@ -187,6 +198,7 @@ def test_the_weekly_cap_limits_reshares_and_best_content_goes_first(evergreen):
 def test_weak_unpublished_or_unshared_content_is_not_reshared(
     make_channel, make_content, monkeypatch
 ):
+    """Weak unpublished or unshared content is not reshared."""
     preset = Campaign.objects.create(name="eg2", evergreen=True)
     channel = make_channel("webhook", use_composer=True, campaign=preset)
     sent_job(channel, "official:weak", clicks=1)
@@ -208,6 +220,7 @@ def test_weak_unpublished_or_unshared_content_is_not_reshared(
 def test_channels_without_the_evergreen_preset_are_left_alone(
     make_channel, make_content, monkeypatch
 ):
+    """Channels without the evergreen preset are left alone."""
     preset = Campaign.objects.create(name="eg3", evergreen=False)
     channel = make_channel("webhook", use_composer=True, campaign=preset)
     monkeypatch.setattr(content, "load", lambda kind, ref: make_content(ref=ref))
@@ -216,6 +229,7 @@ def test_channels_without_the_evergreen_preset_are_left_alone(
 
 
 def test_reshares_go_through_the_normal_pipeline(evergreen, net):
+    """Reshares go through the normal pipeline."""
     channel, _preset = evergreen
     sent_job(channel, "official:best", clicks=9)
     automation.run_evergreen(NOW)
@@ -230,6 +244,7 @@ def test_reshares_go_through_the_normal_pipeline(evergreen, net):
 
 
 def test_retention_purges_old_clicks_logs_and_media_but_keeps_totals(make_channel):
+    """Retention purges old clicks logs and media but keeps totals."""
     channel = make_channel("webhook")
     job = sent_job(channel, "official:1", clicks=7, days_ago=1)
     link = ShortLink.objects.get(job=job)
@@ -257,6 +272,7 @@ def test_retention_purges_old_clicks_logs_and_media_but_keeps_totals(make_channe
 
 
 def test_zero_retention_keeps_everything(make_channel):
+    """Zero retention keeps everything."""
     DistributionSettings.objects.update_or_create(
         pk=1,
         defaults={
@@ -273,6 +289,7 @@ def test_zero_retention_keeps_everything(make_channel):
 
 
 def test_housekeeping_runs_at_most_once_an_hour_unless_forced():
+    """Housekeeping runs at most once an hour unless forced."""
     assert automation.housekeeping(NOW) != {}
     assert automation.housekeeping(NOW + timedelta(minutes=10)) == {}
     assert automation.housekeeping(NOW + timedelta(hours=2)) != {}
@@ -281,7 +298,9 @@ def test_housekeeping_runs_at_most_once_an_hour_unless_forced():
     )
 
 
-def test_the_minutely_task_delivers_and_runs_housekeeping(make_channel, make_content):
+@pytest.mark.usefixtures("make_content")
+def test_the_minutely_task_delivers_and_runs_housekeeping(make_channel):
+    """The minutely task delivers and runs housekeeping."""
     make_channel("webhook")
     summary = tasks.process_share_jobs()
     assert summary == {
@@ -297,6 +316,7 @@ def test_the_minutely_task_delivers_and_runs_housekeeping(make_channel, make_con
 
 
 def test_the_management_command_reports_the_run():
+    """The management command reports the run."""
     out = StringIO()
     call_command("distribution_jobs", "--housekeeping", stdout=out)
     assert "sent=0" in out.getvalue() and "housekeeping=" in out.getvalue()

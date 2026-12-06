@@ -1,3 +1,5 @@
+"""Tests for sitemap standards."""
+
 from __future__ import annotations
 
 import gzip
@@ -16,6 +18,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.blog.models import Post, PostStatus
+from apps.firmwares.models import Model, OfficialFirmware
 from apps.seo import sitemap_build, sitemap_registry
 from apps.seo.models import SEOSettings
 from tests.backend.seo.seo_helpers import SITE, Catalog, make_author, make_catalog
@@ -30,11 +33,14 @@ W3C = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
 def parse(response) -> ElementTree.Element:
+    """Parse."""
     return ElementTree.fromstring(response.content)
 
 
 @override_settings(SITE_URL=SITE)
 class SitemapStructureTests(TestCase):
+    """Sitemap structure tests."""
+
     data: ClassVar[Catalog]
 
     @classmethod
@@ -42,6 +48,7 @@ class SitemapStructureTests(TestCase):
         cls.data = make_catalog()
 
     def test_index_lists_path_based_files_with_w3c_lastmod_and_no_query_paging(self):
+        """Index lists path based files with w3c lastmod and no query paging."""
         index = parse(self.client.get("/sitemap.xml"))
 
         locations = [loc.text or "" for loc in index.findall("sm:sitemap/sm:loc", NS)]
@@ -55,7 +62,36 @@ class SitemapStructureTests(TestCase):
         for stamp in stamps:
             self.assertRegex(stamp, W3C)
 
+    def test_sitemap_includes_new_indexable_models_on_the_next_request(self):
+        """Sitemap includes new indexable models on the next request."""
+        before = self.client.get("/sitemap-models-nova-1.xml")
+        model = Model.objects.create(
+            brand=self.data.brand, name="Zen Phone", slug="zen-phone"
+        )
+        OfficialFirmware.objects.create(
+            original_file_name="ZEN_PHONE.zip",
+            stored_file_path="/firmware/ZEN_PHONE.zip",
+            brand=self.data.brand,
+            model=model,
+            is_verified=True,
+        )
+
+        index = self.client.get("/sitemap.xml")
+        locations = [
+            loc.text or "" for loc in parse(index).findall("sm:sitemap/sm:loc", NS)
+        ]
+        after = self.client.get("/sitemap-models-nova-1.xml")
+
+        self.assertIn(f"{SITE}/sitemap-models-nova-1.xml", locations)
+        self.assertNotEqual(before["ETag"], after["ETag"])
+        model_urls = parse(after).findall("sm:url/sm:loc", NS)
+        self.assertIn(
+            f"{SITE}/firmwares/nova/zen-phone/",
+            [url.text for url in model_urls],
+        )
+
     def test_static_file_has_no_lastmod_in_index_or_section(self):
+        """Static file has no lastmod in index or section."""
         index = parse(self.client.get("/sitemap.xml"))
         static = next(
             node
@@ -68,6 +104,7 @@ class SitemapStructureTests(TestCase):
         self.assertIsNone(static.find("sm:lastmod", NS))
 
     def test_section_lastmod_is_the_real_update_time_in_w3c_form(self):
+        """Section lastmod is the real update time in w3c form."""
         document = parse(self.client.get("/sitemap-blog-1.xml"))
 
         lastmod = document.findtext("sm:url/sm:lastmod", namespaces=NS) or ""
@@ -76,6 +113,7 @@ class SitemapStructureTests(TestCase):
         self.assertEqual(lastmod, expected.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
     def test_future_or_invalid_lastmod_is_dropped_never_replaced_by_now(self):
+        """Future or invalid lastmod is dropped never replaced by now."""
         future = timezone.now() + timedelta(days=2)
 
         self.assertIsNone(sitemap_build.clean_lastmod(future))
@@ -85,6 +123,7 @@ class SitemapStructureTests(TestCase):
         self.assertEqual(sitemap_build.clean_lastmod(past), past)
 
     def test_paging_is_by_path_and_respects_the_configured_page_size(self):
+        """Paging is by path and respects the configured page size."""
         with mock.patch.object(sitemap_build, "page_size", return_value=2):
             index = parse(self.client.get("/sitemap.xml"))
             locations = [
@@ -102,6 +141,7 @@ class SitemapStructureTests(TestCase):
         self.assertEqual(beyond.status_code, 404)
 
     def test_page_size_is_capped_at_the_protocol_limit(self):
+        """Page size is capped at the protocol limit."""
         row = SEOSettings.get_solo()
         row.sitemap_page_size = 999_999
 
@@ -110,12 +150,14 @@ class SitemapStructureTests(TestCase):
         self.assertEqual(sitemap_build.MAX_BYTES, 50 * 1024 * 1024)
 
     def test_a_file_over_the_byte_limit_is_refused_not_truncated(self):
+        """A file over the byte limit is refused not truncated."""
         with mock.patch.object(sitemap_build, "MAX_BYTES", 10):
             response = self.client.get("/sitemap-brands-1.xml")
 
         self.assertEqual(response.status_code, 500)
 
     def test_legacy_query_paging_redirects_permanently_to_the_path_form(self):
+        """Legacy query paging redirects permanently to the path form."""
         paged = self.client.get("/sitemap-brands.xml", {"p": "2"})
         bare = self.client.get("/sitemap-brands.xml")
         partitioned = self.client.get("/sitemap-models.xml", {"p": "2"})
@@ -132,6 +174,7 @@ class SitemapStructureTests(TestCase):
         self.assertEqual(self.client.get("/sitemap-nothing.xml").status_code, 404)
 
     def test_partitions_are_predictably_named_per_brand_and_chipset_vendor(self):
+        """Partitions are predictably named per brand and chipset vendor."""
         models = parse(self.client.get("/sitemap-models-nova-1.xml"))
         chipsets = parse(self.client.get("/sitemap-chipsets-mediatek-1.xml"))
 
@@ -148,13 +191,18 @@ class SitemapStructureTests(TestCase):
     def test_hreflang_alternates_only_when_a_section_declares_them(self):
         # Django types ``Sitemap.alternates`` as a bool; this project's per-item hook
         # shares the name, so the class is assembled dynamically.
+        """Hreflang alternates only when a section declares them."""
+
         def items(self: Sitemap) -> list[str]:
+            del self  # requested for its side effect
             return ["/a/", "/b/"]
 
         def location(self: Sitemap, item: str) -> str:
+            del self  # requested for its side effect
             return item
 
         def alternates(self: Sitemap, item: str) -> dict[str, str]:
+            del self  # requested for its side effect
             if item == "/a/":
                 return {"en": f"{SITE}/a/", "fr": f"{SITE}/fr/a/"}
             return {"en": f"{SITE}/b/"}
@@ -181,11 +229,14 @@ class SitemapStructureTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class SitemapHttpTests(TestCase):
+    """Sitemap HTTP tests."""
+
     @classmethod
     def setUpTestData(cls):
         make_catalog()
 
     def test_validators_cache_control_and_noindex_header(self):
+        """Validators cache control and noindex header."""
         response = self.client.get("/sitemap-brands-1.xml")
 
         self.assertEqual(response.status_code, 200)
@@ -197,6 +248,7 @@ class SitemapHttpTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/xml; charset=utf-8")
 
     def test_conditional_get_returns_304_for_etag_and_modified_since(self):
+        """Conditional get returns 304 for etag and modified since."""
         first = self.client.get("/sitemap-brands-1.xml")
 
         by_etag = self.client.get(
@@ -217,6 +269,7 @@ class SitemapHttpTests(TestCase):
         self.assertEqual(stale.status_code, 200)
 
     def test_head_is_supported_without_a_body_and_other_methods_are_refused(self):
+        """Head is supported without a body and other methods are refused."""
         get = self.client.get("/sitemap.xml")
         head = self.client.head("/sitemap.xml")
 
@@ -227,6 +280,7 @@ class SitemapHttpTests(TestCase):
         self.assertEqual(self.client.post("/sitemap.xml").status_code, 405)
 
     def test_gzip_variants_decompress_to_the_plain_document(self):
+        """Gzip variants decompress to the plain document."""
         for plain, packed in (
             ("/sitemap.xml", "/sitemap.xml.gz"),
             ("/sitemap-brands-1.xml", "/sitemap-brands-1.xml.gz"),
@@ -242,6 +296,7 @@ class SitemapHttpTests(TestCase):
         self.assertEqual(self.client.get("/sitemap-brands-9.xml.gz").status_code, 404)
 
     def test_the_stylesheet_is_self_hosted_css_not_xslt_and_strict_csp_safe(self):
+        """The stylesheet is self hosted CSS not xslt and strict CSP safe."""
         css_path = finders.find("seo/sitemap.css")
         body = self.client.get("/sitemap.xml").content.decode()
 
@@ -255,6 +310,8 @@ class SitemapHttpTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class SitemapImageTests(TestCase):
+    """Sitemap image tests."""
+
     data: Catalog
 
     def setUp(self):
@@ -278,6 +335,7 @@ class SitemapImageTests(TestCase):
         ]
 
     def test_an_existing_site_image_is_listed_with_the_image_namespace(self):
+        """An existing site image is listed with the image namespace."""
         self._store("brands/nova.png")
         self.data.brand.logo_url = "/media/brands/nova.png"
         self.data.brand.save()
@@ -289,6 +347,7 @@ class SitemapImageTests(TestCase):
         )
 
     def test_unverified_images_are_never_listed(self):
+        """Unverified images are never listed."""
         for value in (
             "/media/brands/missing.png",
             "https://cdn.elsewhere.example/logo.png",
@@ -303,6 +362,7 @@ class SitemapImageTests(TestCase):
                 self.assertEqual(self._brand_images(), [])
 
     def test_images_can_be_switched_off(self):
+        """Images can be switched off."""
         self._store("brands/nova.png")
         self.data.brand.logo_url = "/media/brands/nova.png"
         self.data.brand.save()
@@ -313,6 +373,7 @@ class SitemapImageTests(TestCase):
         self.assertEqual(self._brand_images(), [])
 
     def test_an_image_blocked_for_googlebot_image_is_not_advertised(self):
+        """An image blocked for googlebot image is not advertised."""
         self._store("brands/nova.png")
         self.data.brand.logo_url = "/media/brands/nova.png"
         self.data.brand.save()
@@ -326,6 +387,8 @@ class SitemapImageTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class NewsSitemapTests(TestCase):
+    """News sitemap tests."""
+
     data: Catalog
 
     def setUp(self):
@@ -337,6 +400,7 @@ class NewsSitemapTests(TestCase):
         row.save()
 
     def test_news_is_off_by_default_and_absent_from_index_and_robots(self):
+        """News is off by default and absent from index and robots."""
         index = self.client.get("/sitemap.xml").content.decode()
 
         self.assertEqual(self.client.get("/sitemap-news.xml").status_code, 404)
@@ -346,6 +410,7 @@ class NewsSitemapTests(TestCase):
         )
 
     def test_enabled_news_lists_only_fresh_indexable_posts(self):
+        """Enabled news lists only fresh indexable posts."""
         author = make_author("newsroom")
         old = Post.objects.create(
             title="Old story",

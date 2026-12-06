@@ -13,8 +13,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import F
-from django.utils import timezone
 from django.utils.text import slugify
 
 from .catalog import get_firmware_model
@@ -48,6 +46,7 @@ from .catalog_review import (
     decide_firmware_request,
     fulfil_matching_requests,
     reject_catalog_request,
+    support_firmware_request,
 )
 from .constants import RESERVED_BRAND_SLUGS
 from .models import (
@@ -294,7 +293,7 @@ def submit_firmware_request(
     }
     existing = FirmwareRequest.objects.filter(**key).first()
     if existing is not None:
-        return _support_request(user, existing), False
+        return support_firmware_request(user, existing), False
     check_rate(user)
     try:
         with transaction.atomic():
@@ -312,7 +311,7 @@ def submit_firmware_request(
         concurrent = FirmwareRequest.objects.filter(**key).first()
         if concurrent is None:
             raise
-        return _support_request(user, concurrent), False
+        return support_firmware_request(user, concurrent), False
     return created, True
 
 
@@ -335,31 +334,6 @@ def refuse_existing_firmware(model: Model | None, firmware_type: str) -> None:
             "Firmware of this type is already published for this model.",
             existing=model,
         )
-
-
-def _support_request(user: Any, request: FirmwareRequest) -> FirmwareRequest:
-    """Add ``user`` to the demand of ``request`` once; refuse closed requests."""
-    if request.status == "fulfilled":
-        raise CatalogRequestError(
-            "This firmware has already been added. Check the model page.",
-            existing=request,
-        )
-    if request.status == "rejected":
-        reason = f" Reason: {request.admin_notes}" if request.admin_notes else ""
-        raise CatalogRequestError(
-            f"This request was declined by the reviewers.{reason}", existing=request
-        )
-    with transaction.atomic():
-        _support, created = FirmwareRequestSupport.objects.get_or_create(
-            request=request, user=user
-        )
-        if created:
-            FirmwareRequest.objects.filter(pk=request.pk).update(
-                request_count=F("request_count") + 1,
-                last_requested_at=timezone.now(),
-            )
-    request.refresh_from_db()
-    return request
 
 
 # ---------------------------------------------------------------------------

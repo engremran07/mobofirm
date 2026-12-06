@@ -27,10 +27,12 @@ pytestmark = pytest.mark.django_db
 
 
 def pay(order: Order, staff, reference: str = "RCPT") -> Order:
+    """Pay."""
     return services.mark_order_paid(order.pk, staff_user=staff, reference=reference)
 
 
 def package(slug: str, **values) -> PackageTier:
+    """Return package."""
     base = {
         "name": slug.title(),
         "slug": slug,
@@ -42,13 +44,16 @@ def package(slug: str, **values) -> PackageTier:
 
 
 def consume(user, firmware, reason: str = "free") -> None:
+    """Return consume."""
     entitlements.consume_quota(user, firmware, reason=reason)
 
 
 class TestAllowanceDefaults:
-    def test_default_package_gives_everyone_a_meaningful_snapshot(
-        self, user, default_tier
-    ):
+    """Allowance defaults tests."""
+
+    @pytest.mark.usefixtures("default_tier")
+    def test_default_package_gives_everyone_a_meaningful_snapshot(self, user):
+        """Default package gives everyone a meaningful snapshot."""
         snapshot = entitlements.quota_snapshot(user)
 
         assert snapshot.package_name == "Free"
@@ -60,6 +65,7 @@ class TestAllowanceDefaults:
         assert not UserPackage.objects.exists()
 
     def test_unlimited_package_reports_unlimited(self, user, pro_tier):
+        """Unlimited package reports unlimited."""
         services.activate_package(user, pro_tier)
 
         snapshot = entitlements.quota_snapshot(user)
@@ -70,9 +76,9 @@ class TestAllowanceDefaults:
         assert "unlimited" in snapshot.text
         assert snapshot.remaining_text == "Unlimited"
 
-    def test_anonymous_visitors_have_no_usage_and_cannot_consume(
-        self, default_tier, make_firmware
-    ):
+    @pytest.mark.usefixtures("default_tier")
+    def test_anonymous_visitors_have_no_usage_and_cannot_consume(self, make_firmware):
+        """Anonymous visitors have no usage and cannot consume."""
         anonymous = AnonymousUser()
 
         assert entitlements.quota_snapshot(anonymous).used == 0
@@ -82,6 +88,7 @@ class TestAllowanceDefaults:
             consume(anonymous, make_firmware())
 
     def test_meters_cover_files_size_and_fair_usage(self, user):
+        """Meters cover files size and fair usage."""
         package(
             "metered",
             is_default=True,
@@ -104,9 +111,11 @@ class TestAllowanceDefaults:
 
 
 class TestWindows:
-    def test_day_window_blocks_new_files_but_not_served_ones(
-        self, user, default_tier, make_firmware
-    ):
+    """Windows tests."""
+
+    @pytest.mark.usefixtures("default_tier")
+    def test_day_window_blocks_new_files_but_not_served_ones(self, user, make_firmware):
+        """Day window blocks new files but not served ones."""
         first, second, third = make_firmware(), make_firmware(), make_firmware()
         consume(user, first)
         consume(user, second)
@@ -120,6 +129,7 @@ class TestWindows:
         assert not QuotaConsumption.objects.filter(object_id=third.pk).exists()
 
     def test_the_month_window_keeps_counting_across_days(self, user, make_firmware):
+        """The month window keeps counting across days."""
         package("month", is_default=True, duration_days=0, limit_files=1)
         consume(user, make_firmware())
         QuotaConsumption.objects.update(consumed_at=timezone.now())
@@ -128,6 +138,7 @@ class TestWindows:
             consume(user, make_firmware())
 
     def test_the_month_window_rolls_over_on_the_first(self, user, make_firmware):
+        """The month window rolls over on the first."""
         package("month", is_default=True, duration_days=0, limit_files=1)
         consume(user, make_firmware())
         month_start = entitlements._month_bounds(timezone.now())[0]
@@ -137,6 +148,7 @@ class TestWindows:
         assert entitlements.check_quota(user, make_firmware()).allowed
 
     def test_the_package_window_counts_from_activation(self, user, make_firmware):
+        """The package window counts from activation."""
         tier = package("span", window=WindowKind.PACKAGE, limit_files=1)
         consume(user, make_firmware())
         QuotaConsumption.objects.update(consumed_at=timezone.now() - timedelta(days=3))
@@ -148,6 +160,7 @@ class TestWindows:
             consume(user, make_firmware())
 
     def test_reset_times_are_the_next_local_midnight_and_month_start(self, user):
+        """Reset times are the next local midnight and month start."""
         package("day", is_default=True, duration_days=0, limit_files=1, window="day")
         day = entitlements.quota_snapshot(user)
 
@@ -159,6 +172,7 @@ class TestWindows:
         assert entitlements._month_bounds(timezone.now())[1].day == 1
 
     def test_size_limits(self, user, make_firmware):
+        """Size limits."""
         package(
             "size",
             is_default=True,
@@ -175,9 +189,12 @@ class TestWindows:
 
 
 class TestExtraBandwidth:
+    """Extra bandwidth tests."""
+
     def test_the_extra_daily_allowance_is_added_after_the_window_is_spent(
         self, user, make_firmware
     ):
+        """The extra daily allowance is added after the window is spent."""
         package(
             "extra",
             is_default=True,
@@ -195,6 +212,7 @@ class TestExtraBandwidth:
             consume(user, make_firmware())
 
     def test_extra_size_lets_one_more_file_through(self, user, make_firmware):
+        """Extra size lets one more file through."""
         package(
             "extrasize",
             is_default=True,
@@ -211,9 +229,13 @@ class TestExtraBandwidth:
 
 
 class TestItemTypeBuckets:
+    """Item type buckets tests."""
+
+    @pytest.mark.usefixtures("default_tier")
     def test_featured_files_need_a_package_that_covers_them(
-        self, user, default_tier, pro_tier, make_firmware
+        self, user, pro_tier, make_firmware
     ):
+        """Featured files need a package that covers them."""
         firmware = make_firmware("featured")
 
         with pytest.raises(NotEntitled):
@@ -227,6 +249,7 @@ class TestItemTypeBuckets:
         assert QuotaConsumption.objects.get().reason == "featured"
 
     def test_a_default_package_may_include_featured_files(self, user, make_firmware):
+        """A default package may include featured files."""
         package(
             "open",
             is_default=True,
@@ -238,6 +261,7 @@ class TestItemTypeBuckets:
         consume(user, make_firmware("featured"), "featured")
 
     def test_featured_files_share_the_package_quota(self, user, make_firmware):
+        """Featured files share the package quota."""
         tier = package(
             "basic",
             limit_files=1,
@@ -253,6 +277,7 @@ class TestItemTypeBuckets:
             consume(user, make_firmware())
 
     def test_unmetered_item_types_never_use_the_quota(self, user, make_firmware):
+        """Unmetered item types never use the quota."""
         package(
             "freeunmetered",
             is_default=True,
@@ -271,6 +296,7 @@ class TestItemTypeBuckets:
     def test_paid_files_count_only_when_the_package_covers_them(
         self, user, staff, make_firmware
     ):
+        """Paid files count only when the package covers them."""
         package(
             "counts",
             is_default=True,
@@ -285,9 +311,11 @@ class TestItemTypeBuckets:
 
         assert entitlements.quota_snapshot(user).used == 1
 
+    @pytest.mark.usefixtures("default_tier")
     def test_paid_files_outside_the_package_are_recorded_but_not_counted(
-        self, user, staff, default_tier, make_firmware
+        self, user, staff, make_firmware
     ):
+        """Paid files outside the package are recorded but not counted."""
         paid = make_firmware("paid", "3.00")
         pay(entitlements.request_purchase(user, paid), staff)
 
@@ -298,7 +326,10 @@ class TestItemTypeBuckets:
 
 
 class TestFairUsage:
+    """Fair usage tests."""
+
     def test_daily_cap_applies_even_without_bandwidth_limits(self, user, make_firmware):
+        """Daily cap applies even without bandwidth limits."""
         package(
             "fair",
             is_default=True,
@@ -312,6 +343,7 @@ class TestFairUsage:
             consume(user, make_firmware())
 
     def test_monthly_size_cap(self, user, make_firmware):
+        """Monthly size cap."""
         package(
             "fairsize",
             is_default=True,
@@ -328,6 +360,7 @@ class TestFairUsage:
     def test_bought_paid_files_are_never_blocked_by_fair_usage(
         self, user, staff, make_firmware
     ):
+        """Bought paid files are never blocked by fair usage."""
         package(
             "fair",
             is_default=True,
@@ -343,6 +376,7 @@ class TestFairUsage:
         consume(user, paid, "paid")
 
     def test_cooldown_between_new_files(self, user, make_firmware):
+        """Cooldown between new files."""
         package(
             "slow",
             is_default=True,
@@ -362,9 +396,11 @@ class TestFairUsage:
 
 
 class TestConsumeQuota:
-    def test_consuming_is_idempotent_per_user_and_file(
-        self, user, default_tier, make_firmware
-    ):
+    """Consume quota tests."""
+
+    @pytest.mark.usefixtures("default_tier")
+    def test_consuming_is_idempotent_per_user_and_file(self, user, make_firmware):
+        """Consuming is idempotent per user and file."""
         firmware = make_firmware()
 
         consume(user, firmware)
@@ -373,9 +409,11 @@ class TestConsumeQuota:
         assert QuotaConsumption.objects.filter(user=user).count() == 1
         assert entitlements.quota_snapshot(user).used == 1
 
+    @pytest.mark.usefixtures("default_tier")
     def test_the_same_file_counts_separately_for_each_user(
-        self, user, other, default_tier, make_firmware
+        self, user, other, make_firmware
     ):
+        """The same file counts separately for each user."""
         firmware = make_firmware()
 
         consume(user, firmware)
@@ -383,15 +421,19 @@ class TestConsumeQuota:
 
         assert QuotaConsumption.objects.count() == 2
 
-    def test_reason_must_match_the_files_tier(self, user, default_tier, make_firmware):
+    @pytest.mark.usefixtures("default_tier")
+    def test_reason_must_match_the_files_tier(self, user, make_firmware):
+        """Reason must match the files tier."""
         with pytest.raises(ValueError, match="does not match"):
             consume(user, make_firmware(), "paid")
         with pytest.raises(ValueError, match="Unknown"):
             consume(user, make_firmware(), "bogus")
 
+    @pytest.mark.usefixtures("default_tier")
     def test_integrity_error_from_a_racing_request_is_a_no_op(
-        self, user, default_tier, make_firmware, monkeypatch
+        self, user, make_firmware, monkeypatch
     ):
+        """Integrity error from a racing request is a no op."""
         firmware = make_firmware()
         real_exists = entitlements._already_consumed
         calls = {"n": 0}
@@ -415,6 +457,7 @@ class TestConsumeQuota:
         assert QuotaConsumption.objects.count() == 1
 
     def test_snapshot_binds_to_the_meter_with_least_room(self, user, make_firmware):
+        """Snapshot binds to the meter with least room."""
         package(
             "tight",
             is_default=True,
@@ -431,9 +474,12 @@ class TestConsumeQuota:
 
 
 class TestPaidFiles:
+    """Paid files tests."""
+
     def test_has_purchased_follows_the_paid_order_and_refunds_revoke_it(
         self, user, staff, make_firmware
     ):
+        """Has purchased follows the paid order and refunds revoke it."""
         firmware = make_firmware("paid", "7.50")
         order = entitlements.request_purchase(user, firmware)
 
@@ -447,6 +493,7 @@ class TestPaidFiles:
     def test_purchases_belong_to_one_user_and_one_file(
         self, user, other, staff, make_firmware
     ):
+        """Purchases belong to one user and one file."""
         bought = make_firmware("paid", "7.50")
         other_file = make_firmware("paid", "7.50")
         pay(entitlements.request_purchase(user, bought), staff)
@@ -455,9 +502,11 @@ class TestPaidFiles:
         assert not entitlements.has_purchased(other, bought)
         assert not entitlements.has_purchased(user, other_file)
 
+    @pytest.mark.usefixtures("default_tier")
     def test_paid_consumption_needs_a_purchase_and_is_never_blocked(
-        self, user, staff, default_tier, make_firmware
+        self, user, staff, make_firmware
     ):
+        """Paid consumption needs a purchase and is never blocked."""
         for _ in range(2):
             consume(user, make_firmware())
         paid = make_firmware("paid", "3.00")
@@ -470,9 +519,11 @@ class TestPaidFiles:
 
         assert QuotaConsumption.objects.get(object_id=paid.pk).reason == "paid"
 
+    @pytest.mark.usefixtures("default_tier")
     def test_redownloading_a_paid_file_never_charges_again(
-        self, user, staff, default_tier, make_firmware
+        self, user, staff, make_firmware
     ):
+        """Redownloading a paid file never charges again."""
         paid = make_firmware("paid", "3.00")
         pay(entitlements.request_purchase(user, paid), staff)
 
@@ -481,9 +532,11 @@ class TestPaidFiles:
 
         assert QuotaConsumption.objects.filter(user=user).count() == 1
 
+    @pytest.mark.usefixtures("default_tier")
     def test_purchased_unserved_lists_only_bought_files_not_yet_served(
-        self, user, staff, default_tier, make_firmware
+        self, user, staff, make_firmware
     ):
+        """Purchased unserved lists only bought files not yet served."""
         waiting = make_firmware("paid", "3.00")
         served = make_firmware("paid", "4.00")
         pending = make_firmware("paid", "5.00")
@@ -500,9 +553,12 @@ class TestPaidFiles:
 
 
 class TestRequestPurchase:
+    """Request purchase tests."""
+
     def test_creates_one_pending_order_with_the_approved_price_snapshot(
         self, user, make_firmware
     ):
+        """Creates one pending order with the approved price snapshot."""
         firmware = make_firmware("paid", "7.50")
 
         order = entitlements.request_purchase(user, firmware)
@@ -519,6 +575,7 @@ class TestRequestPurchase:
         assert item.description == firmware.original_file_name
 
     def test_the_package_discount_applies_to_paid_files(self, user, make_firmware):
+        """The package discount applies to paid files."""
         tier = package(
             "discount", applies_to_paid=True, paid_discount_percent=20, limit_files=5
         )
@@ -531,6 +588,7 @@ class TestRequestPurchase:
     def test_price_snapshot_survives_a_later_price_change(
         self, user, staff, make_firmware
     ):
+        """Price snapshot survives a later price change."""
         firmware = make_firmware("paid", "7.50")
         order = entitlements.request_purchase(user, firmware)
         type(firmware).objects.filter(pk=firmware.pk).update(
@@ -543,6 +601,7 @@ class TestRequestPurchase:
         assert order.total == Decimal("7.50")
 
     def test_a_second_request_returns_the_open_order(self, user, make_firmware):
+        """A second request returns the open order."""
         firmware = make_firmware("paid", "7.50")
 
         first = entitlements.request_purchase(user, firmware)
@@ -562,15 +621,18 @@ class TestRequestPurchase:
     def test_rejects_files_that_cannot_be_bought(
         self, user, make_firmware, tier, price, message
     ):
+        """Rejects files that cannot be bought."""
         firmware = make_firmware(tier, price)
 
         with pytest.raises(PurchaseError, match=message):
             entitlements.request_purchase(user, firmware)
         assert not Order.objects.exists()
 
+    @pytest.mark.usefixtures("other")
     def test_rejects_unavailable_own_and_already_owned_files(
-        self, user, staff, other, make_firmware
+        self, user, staff, make_firmware
     ):
+        """Rejects unavailable own and already owned files."""
         hidden = make_firmware("paid", "5.00", is_verified=False)
         inactive = make_firmware("paid", "5.00", is_active=False)
         own = make_firmware("paid", "5.00", uploader=user)
@@ -588,6 +650,7 @@ class TestRequestPurchase:
         assert Order.objects.count() == 1
 
     def test_anonymous_visitors_cannot_purchase(self, make_firmware):
+        """Anonymous visitors cannot purchase."""
         with pytest.raises(PurchaseError, match="Sign in"):
             entitlements.request_purchase(
                 AnonymousUser(), make_firmware("paid", "5.00")
@@ -596,6 +659,7 @@ class TestRequestPurchase:
     def test_order_lines_are_exactly_one_of_package_file_or_topup(
         self, user, pro_tier, make_firmware
     ):
+        """Order lines are exactly one of package file or topup."""
         order = entitlements.request_purchase(user, make_firmware("paid", "5.00"))
 
         with pytest.raises(IntegrityError), transaction.atomic():
@@ -613,7 +677,10 @@ class TestRequestPurchase:
 
 
 class TestRefunds:
+    """Refunds tests."""
+
     def test_refund_state_machine(self, user, staff, make_firmware):
+        """Refund state machine."""
         pending = entitlements.request_purchase(user, make_firmware("paid", "5.00"))
         with pytest.raises(services.OrderError):
             services.refund_order(pending.pk, staff_user=staff)
@@ -630,6 +697,7 @@ class TestRefunds:
             services.cancel_order(pending.pk, staff_user=staff)
 
     def test_refunding_a_package_order_cancels_the_package(self, user, staff, pro_tier):
+        """Refunding a package order cancels the package."""
         order = services.create_order(user, pro_tier)
         pay(order, staff)
         assert entitlements.active_package(user) is not None
@@ -643,8 +711,12 @@ class TestRefunds:
 
 
 class TestOrderEvents:
+    """Order events tests."""
+
     @pytest.fixture
     def seen(self, django_capture_on_commit_callbacks):
+        """Provide seen."""
+        del django_capture_on_commit_callbacks  # requested for its side effect
         events: list[tuple[str, dict]] = []
 
         def record(name):
@@ -665,6 +737,7 @@ class TestOrderEvents:
     def test_paying_and_refunding_publish_file_lines_after_commit(
         self, user, staff, make_firmware, seen, django_capture_on_commit_callbacks
     ):
+        """Paying and refunding publish file lines after commit."""
         firmware = make_firmware("paid", "9.99")
         order = entitlements.request_purchase(user, firmware)
 
@@ -690,6 +763,7 @@ class TestOrderEvents:
     def test_package_orders_publish_no_file_lines_and_repaying_is_silent(
         self, user, staff, pro_tier, seen, django_capture_on_commit_callbacks
     ):
+        """Package orders publish no file lines and repaying is silent."""
         order = services.create_order(user, pro_tier)
 
         with django_capture_on_commit_callbacks(execute=True):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -8,9 +8,16 @@ from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
 
 class Bounty(models.Model):
     """Credits offered for fulfilling a firmware request, model or variant."""
+
+    if TYPE_CHECKING:
+        claims: RelatedManager[BountyClaim]
+        log: RelatedManager[BountyLog]
 
     class Status(models.TextChoices):
         OPEN = "open", "Open"
@@ -24,6 +31,7 @@ class Bounty(models.Model):
     creator = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bounties"
     )
+    creator_id: int
     title = models.CharField(max_length=200)
     note = models.TextField(blank=True, max_length=1000)
     target_type = models.ForeignKey(ContentType, on_delete=models.PROTECT)
@@ -81,9 +89,11 @@ class BountyClaim(models.Model):
     """A visible, non-binding "I'm working on this" on a bounty."""
 
     bounty = models.ForeignKey(Bounty, on_delete=models.CASCADE, related_name="claims")
+    bounty_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bounty_claims"
     )
+    user_id: int
     note = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -114,11 +124,13 @@ class BountyDispute(models.Model):
     bounty = models.ForeignKey(
         Bounty, on_delete=models.CASCADE, related_name="disputes"
     )
+    bounty_id: int
     reporter = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="bounty_disputes",
     )
+    reporter_id: int
     reason = models.TextField(max_length=1000)
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True
@@ -132,6 +144,10 @@ class BountyDispute(models.Model):
         help_text=_("Who is paid if staff pay out this bounty."),
     )
     outcome = models.CharField(max_length=10, choices=Outcome.choices, blank=True)
+    if TYPE_CHECKING:
+
+        def get_outcome_display(self) -> str: ...
+
     resolution_note = models.CharField(max_length=500, blank=True)
     resolved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -161,6 +177,7 @@ class BountyLog(models.Model):
     """Append-only audit trail of everything that happens to a bounty."""
 
     bounty = models.ForeignKey(Bounty, on_delete=models.CASCADE, related_name="log")
+    bounty_id: int
     kind = models.CharField(max_length=24, db_index=True)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,

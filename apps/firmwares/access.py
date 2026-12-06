@@ -98,6 +98,19 @@ def has_perk(user: UserLike, perk: str) -> bool:
     return bool(getattr(entitlements.effective_entitlements(user).perks, perk, False))
 
 
+def external_download_limit(user: UserLike) -> int | None:
+    """Per-window external-link cap for an account; ``None`` means unlimited."""
+    if user is None or not user.is_authenticated:
+        return None
+    entitlements = _entitlements()
+    if entitlements is None:
+        return None
+    limit = entitlements.effective_entitlements(
+        user
+    ).limits.external_downloads_per_window
+    return limit if limit > 0 else None
+
+
 def has_ad_unlock(user: UserLike, firmware: BaseFirmware) -> bool:
     """Whether the user unlocked this file by watching rewarded ads, unused so far.
 
@@ -229,12 +242,19 @@ def check_download_access(
     an external site never holds a transfer slot (Mobofirm does not carry its bytes),
     so the cap does not apply to it either.
     """
+    file_size = getattr(firmware, "file_size", None)
+    if not isinstance(file_size, int) or isinstance(file_size, bool) or file_size <= 0:
+        return AccessDecision(
+            False,
+            "This firmware has no verified file size and cannot be downloaded yet.",
+            tier=getattr(firmware, "access_tier", AccessTier.FREE),
+        )
     enforce_concurrency = enforce_concurrency and not firmware.is_external
     tier = firmware.access_tier
     price = firmware.approved_price if tier == AccessTier.PAID else None
     if tier not in AccessTier.values:
         return AccessDecision(False, "This file has an unsupported access tier.")
-    if user is None or not user.is_authenticated:
+    if user is None or isinstance(user, AnonymousUser) or not user.is_authenticated:
         return _anonymous_decision(tier, price)
     entitlements = _entitlements()
     row = _served_row(user, firmware)
@@ -413,7 +433,7 @@ def record_served_download(
     (an expired package period or a spent free allowance): the first-serve date, the
     counter, the rule and the package period are all reset.
     """
-    if user is None or not user.is_authenticated:
+    if user is None or isinstance(user, AnonymousUser) or not user.is_authenticated:
         return None
     if terms is None:
         rule, period_id = serve_rule(user, firmware, tier)
@@ -465,7 +485,7 @@ def finalize_served_download(
     a new one. Raises ``PermissionDenied`` when the allowance or entitlement no longer
     holds.
     """
-    if user is None or not user.is_authenticated:
+    if user is None or isinstance(user, AnonymousUser) or not user.is_authenticated:
         return None
     tier = firmware.access_tier
     with transaction.atomic():

@@ -185,7 +185,10 @@ def _file_lines(order: Order) -> list[dict[str, Any]]:
             share = total_credits // len(items)
         assigned += share
         content_type = item.content_type
-        assert content_type is not None
+        if content_type is None:
+            raise OrderError(
+                "An order item lost its content type while preparing details."
+            )
         lines.append(
             {
                 "content_type": f"{content_type.app_label}.{content_type.model}",

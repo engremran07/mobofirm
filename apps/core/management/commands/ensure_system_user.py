@@ -25,17 +25,36 @@ class Command(BaseCommand):
             ),
             help="Username of the automation account (default: settings value).",
         )
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Report whether the automation account would be created or verified.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
         username = options["username"].strip()
         if not username:
             raise CommandError("--username must not be empty.")
+        expected_email = f"{username}@automation.invalid"
         user = CustomUser.objects.filter(username=username).first()
         created = user is None
+        # The reserved ``.invalid`` address identifies the automation account; a
+        # tampered one (login password, staff rights) is repaired below, but an
+        # account with any other address belongs to someone else and is left alone.
+        if user is not None and user.email.casefold() != expected_email.casefold():
+            raise CommandError(
+                f"Refusing to modify existing non-automation account '{username}'."
+            )
+        if options["dry_run"]:
+            action = "create" if created else "verify"
+            self.stdout.write(
+                f"Dry-run: would {action} automation system user '{username}'."
+            )
+            return
         if user is None:
             user = CustomUser.objects.create_user(
-                email=f"{username}@automation.invalid", username=username
+                email=expected_email, username=username
             )
 
         user.set_unusable_password()

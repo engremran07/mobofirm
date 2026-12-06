@@ -1,6 +1,5 @@
-// Site search helpers shared by the header combobox: recent searches kept in this browser
-// only (localStorage, never sent to the server, switchable off) and the "/" shortcut that
-// focuses the header search field. See docs/04-backend/search.md.
+// Site search helpers: recent searches stay in this browser only (localStorage, never sent
+// to the server, switchable off), and shortcuts focus the homepage search.
 
 const RECENT_KEY = "mf:recent-searches";
 const OFF_KEY = "mf:recent-searches:off";
@@ -58,9 +57,16 @@ export function clearRecentSearches() {
   if (store !== null) store.removeItem(RECENT_KEY);
 }
 
-function globalSearchInput() {
-  const inputs = document.querySelectorAll('[data-global-search] input[role="combobox"]');
+function primarySearchInput() {
+  const inputs = document.querySelectorAll('[data-primary-search] input[role="combobox"]');
   return Array.from(inputs).find((input) => input.offsetParent !== null) ?? null;
+}
+
+function focusPrimarySearch() {
+  const input = primarySearchInput();
+  if (input === null) return;
+  input.focus();
+  input.select();
 }
 
 function syncRecentToggles() {
@@ -72,9 +78,16 @@ function syncRecentToggles() {
   });
 }
 
-// "/" (or Ctrl/Cmd+K) focuses the header search unless the visitor is typing somewhere.
+// "/" (or Ctrl/Cmd+K) focuses the homepage search unless the visitor is typing somewhere.
 export function initializeSearchShortcuts() {
   syncRecentToggles();
+  if (window.location.hash === "#home-search") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", focusPrimarySearch, { once: true });
+    } else {
+      requestAnimationFrame(focusPrimarySearch);
+    }
+  }
   document.addEventListener("htmx:after:swap", syncRecentToggles);
   document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.altKey) return;
@@ -83,11 +96,12 @@ export function initializeSearchShortcuts() {
     if (!slash && !palette) return;
     const target = event.target;
     if (slash && target instanceof Element && target.closest(EDITABLE)) return;
-    const input = globalSearchInput();
-    if (input === null) return;
     event.preventDefault();
-    input.focus();
-    input.select();
+    if (primarySearchInput() !== null) {
+      focusPrimarySearch();
+      return;
+    }
+    window.location.assign("/#home-search");
   });
   document.addEventListener("click", (event) => {
     const toggle = event.target instanceof Element ? event.target.closest("[data-recent-toggle]") : null;

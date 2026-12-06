@@ -86,7 +86,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.core.middleware.frontend_response_policy.FrontendResponsePolicyMiddleware",
     "apps.core.middleware.maintenance.MaintenanceModeMiddleware",
+    "apps.core.middleware.app_switch.AppSwitchMiddleware",
     "apps.users.middleware.reset_throttle.PasswordResetThrottleMiddleware",
     "apps.referral.middleware.ReferralCaptureMiddleware",
     "apps.devices.middleware.DeviceBrowserKeyCookieMiddleware",
@@ -117,6 +119,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "django.template.context_processors.csp",
                 "app.context_processors.release_metadata",
+                "app.context_processors.pwa_head_links",
                 "apps.site_settings.context_processors.site_settings",
                 "app.context_processors.site_chrome",
                 "apps.users.context_processors.announcement_banners",
@@ -167,6 +170,12 @@ FIRMWARE_STORAGE_ROOT = BASE_DIR / "storage"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SITE_NAME = os.getenv("SITE_NAME", "Mobofirm")
 SITE_DESCRIPTION = os.getenv("SITE_DESCRIPTION", "")
+PWA_ENABLED = os.getenv("PWA_ENABLED", "true").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
 SITE_URL = os.getenv("SITE_URL", "")
 # Published on the seeded Contact and DMCA pages; the .invalid default is a dummy
 # address that `seed_pages` warns about until a real mailbox is configured.

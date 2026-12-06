@@ -5,14 +5,12 @@
 
 // =============================================================================
 // Token emitters - the ONLY producers of `--mf-*` custom properties.
-//
 //   @include emit.theme-tokens;   colour themes (light / dark / system / high contrast)
 //                                 and every token derived from a colour
 //   @include emit.scale-tokens;   typography, spacing, radius, layout, motion, z-index,
 //                                 focus ring: values that do not depend on a theme
-//
 // Both bundles call these exactly once:
-//   public  frontend/src/styles/tokens.scss      (unlayered, static/build/tokens.css)
+//   public  frontend/src/styles/tokens.scss      (unlayered, content-hashed public CSS)
 //   console frontend/src/admin/styles/_tokens.scss (inside `@layer tokens`)
 // so a token has one definition no matter which surface renders it.
 // =============================================================================
@@ -40,6 +38,14 @@
   }
 }
 
+@mixin palette-oklch($colours, $surface: console) {
+  @each $name, $value in $colours {
+    @if $surface == console or not (string.index("#{$name}", "sidebar") or $name == "border-strong") {
+      --mf-#{$name}: #{color.to-space($value, oklch)};
+    }
+  }
+}
+
 // Tokens computed from the raw values with var(). They are declared once on every theme
 // scope (root and any nested [data-bs-theme]) so a nested scope recomputes them.
 @mixin derived($surface: console) {
@@ -52,10 +58,12 @@
     --mf-info-soft: color-mix(in srgb, var(--mf-info) 11%, var(--mf-surface-raised));
     --mf-neutral-soft: var(--mf-surface-soft);
   }
+
   @if $surface == console {
     --mf-hover: color-mix(in srgb, var(--mf-text) 5%, transparent);
     --mf-selected: color-mix(in srgb, var(--mf-accent) 10%, var(--mf-surface));
   }
+
   --mf-border-soft: color-mix(in srgb, var(--mf-border) 55%, transparent);
 
   // Glass (public header, overlays)
@@ -139,6 +147,12 @@
   }
 }
 
+@mixin content-palette-oklch($colours) {
+  @each $name, $value in $colours {
+    --mf-#{$name}: #{color.to-space($value, oklch)};
+  }
+}
+
 // High contrast re-points colours only; derived tokens follow because they use var().
 @mixin high($colours) {
   @each $name, $value in $colours {
@@ -166,16 +180,18 @@
   }
 
   :root,
-  :root[data-bs-theme="light"],
-  [data-bs-theme="light"] {
+  [data-bs-theme="light"],
+  :root[data-bs-theme="light"] {
     color-scheme: light;
+
     @include palette(p.$light, p.$light-extra, $surface);
     @include content-palette(p.$content-light);
   }
 
-  :root[data-bs-theme="dark"],
-  [data-bs-theme="dark"] {
+  [data-bs-theme="dark"],
+  :root[data-bs-theme="dark"] {
     color-scheme: dark;
+
     @include palette(p.$dark, p.$dark-extra, $surface);
     @include content-palette(p.$content-dark);
   }
@@ -186,8 +202,35 @@
     @media (prefers-color-scheme: dark) {
       :root:not([data-bs-theme]) {
         color-scheme: dark;
+
         @include palette(p.$dark, p.$dark-extra, $surface);
         @include content-palette(p.$content-dark);
+      }
+    }
+  }
+
+  // Keep sRGB declarations as a fallback for older browsers. Modern browsers use
+  // perceptually uniform OKLCH values generated from the same tested source palette.
+  @supports (color: oklch(0% 0 0)) {
+    :root,
+    :root[data-bs-theme="light"],
+    [data-bs-theme="light"] {
+      @include palette-oklch(p.$light, $surface);
+      @include content-palette-oklch(p.$content-light);
+    }
+
+    :root[data-bs-theme="dark"],
+    [data-bs-theme="dark"] {
+      @include palette-oklch(p.$dark, $surface);
+      @include content-palette-oklch(p.$content-dark);
+    }
+
+    @if $system {
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-bs-theme]) {
+          @include palette-oklch(p.$dark, $surface);
+          @include content-palette-oklch(p.$content-dark);
+        }
       }
     }
   }
@@ -208,9 +251,11 @@
     // Typography: system stacks only (no network fonts). Display is an editorial
     // old-style serif where the OS provides one.
     --mf-font-sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", roboto, "Helvetica Neue", "Noto Sans", arial, sans-serif;
+
     @if $surface == console {
     --mf-font-display: "Iowan Old Style", "Palatino Linotype", palatino, "Book Antiqua", charter, "Source Serif 4", georgia, serif;
     }
+
     --mf-font-mono: ui-monospace, "Cascadia Code", "SF Mono", menlo, consolas, "Liberation Mono", monospace;
 
     @if $surface != console {
@@ -223,6 +268,7 @@
     --mf-text-xl: clamp(1.25rem, 1.12rem + 0.6vw, 1.55rem);
     --mf-text-2xl: clamp(1.5rem, 1.28rem + 1.05vw, 2.1rem);
     --mf-text-3xl: clamp(1.85rem, 1.45rem + 1.9vw, 2.9rem);
+
     // Page titles top out at 3rem and the home hero at 2.5rem: bigger headings crowd the
     // search and stats they introduce and wrap into four lines on phones.
     --mf-text-4xl: clamp(1.9rem, 1.45rem + 2vw, 3rem);
@@ -251,6 +297,7 @@
     --mf-console-width: 80rem;
     --mf-header-h: 3.75rem;
     }
+
     // 4px-based spacing scale.
     --mf-space-1: 0.25rem;
     --mf-space-2: 0.5rem;
@@ -290,12 +337,12 @@
     // Layers.
     --mf-z-header: 30;
     --mf-z-mega: 40;
-
     --mf-z-toast: 1200;
     --mf-z-progress: 1300;
 
     // Focus ring geometry (colour is --mf-focus, see theme tokens).
     --mf-focus-width: 3px;
+
     @if $surface == console {
       --mf-focus-offset: 2px;
     }

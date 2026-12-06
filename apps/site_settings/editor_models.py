@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -44,6 +45,10 @@ class EditorProfile(models.Model):
         choices=tuple(CONTEXT_LABELS.items()),
         help_text="Where this editor is used.",
     )
+    if TYPE_CHECKING:
+
+        def get_context_display(self) -> str: ...
+
     enabled = models.BooleanField(
         default=True,
         help_text="Off uses a plain textarea; content stays valid.",
@@ -89,7 +94,7 @@ class EditorProfile(models.Model):
         verbose_name_plural = "editor profiles"
 
     def __str__(self) -> str:
-        return CONTEXT_LABELS.get(self.context, self.context)
+        return CONTEXT_LABELS.get(self.context or "", self.context or "")
 
     def clean(self) -> None:
         """Uploads and embeds are meaningless without their parent feature."""

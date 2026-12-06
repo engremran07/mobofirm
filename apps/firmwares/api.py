@@ -13,9 +13,24 @@ from django.db.models import Q
 from django.http import HttpRequest
 from rest_framework import permissions, serializers, viewsets
 
+from apps.core.drf_typing import ModelSerializerMeta
+from apps.core.permissions import user_is_staff
 from apps.users.request_user import current_user
 
 from . import shortener
+from .driver_catalog import (
+    chipsets_for_brand,
+    chipsets_for_model,
+    drivers_for_brand,
+    drivers_for_chipset,
+    drivers_for_model,
+    guides_for_brand,
+    guides_for_chipset,
+    guides_for_model,
+    tools_for_brand,
+    tools_for_chipset,
+    tools_for_model,
+)
 from .models import (
     AdGateLog,
     ChangelogEntry,
@@ -39,9 +54,9 @@ class DownloadTokenSerializer(serializers.ModelSerializer):
     firmware_type = serializers.CharField(source="content_type.model", read_only=True)
     firmware_id = serializers.UUIDField(source="object_id", read_only=True)
 
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = DownloadToken
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "token_prefix",
             "firmware_type",
@@ -53,7 +68,7 @@ class DownloadTokenSerializer(serializers.ModelSerializer):
             "expires_at",
             "used_at",
             "created_at",
-        ]
+        )
         read_only_fields = fields
 
     def get_token_prefix(self, obj: DownloadToken) -> str:
@@ -62,30 +77,30 @@ class DownloadTokenSerializer(serializers.ModelSerializer):
 
 
 class DownloadSessionSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = DownloadSession
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "token",
             "status",
             "bytes_delivered",
             "started_at",
             "completed_at",
-        ]
+        )
         read_only_fields = ("id", "started_at")
 
 
 class HotlinkBlockSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = HotlinkBlock
         fields = ("id", "domain", "is_active", "reason", "blocked_count")
         read_only_fields = ("id", "blocked_count")
 
 
 class AdGateLogSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = AdGateLog
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "session",
             "ad_type",
@@ -93,7 +108,7 @@ class AdGateLogSerializer(serializers.ModelSerializer):
             "watched_seconds",
             "completed",
             "created_at",
-        ]
+        )
         read_only_fields = fields
 
 
@@ -131,16 +146,16 @@ class HotlinkBlockViewSet(viewsets.ModelViewSet):
 
 
 class TrustedTesterSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = TrustedTester
         fields = ("id", "user", "fw_count", "avg_rating", "is_active")
         read_only_fields = fields
 
 
 class VerificationReportSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = VerificationReport
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "firmware",
             "device",
@@ -148,8 +163,11 @@ class VerificationReportSerializer(serializers.ModelSerializer):
             "verdict",
             "status",
             "created_at",
-        ]
+        )
         read_only_fields = ("id", "tester", "status", "created_at")
+        extra_kwargs: ClassVar[dict[str, dict[str, bool]]] = {
+            "firmware": {"required": True, "allow_null": False}
+        }
 
     def validate_firmware(self, firmware):
         if not (firmware.is_active and firmware.is_verified):
@@ -158,23 +176,23 @@ class VerificationReportSerializer(serializers.ModelSerializer):
 
 
 class TestResultSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = TestResult
         fields = ("id", "report", "test_name", "result", "notes")
         read_only_fields = ("id",)
 
 
 class VerificationCreditSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = VerificationCredit
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "user",
             "firmware",
             "report",
             "credits_earned",
             "created_at",
-        ]
+        )
         read_only_fields = fields
 
 
@@ -189,11 +207,13 @@ class IsReportOwnerOrStaff(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
             return True
-        if request.user.is_staff:
+        if user_is_staff(request.user):
             return True
-        return (
-            obj.tester.user_id == request.user.pk
-            and obj.status == VerificationReport.Status.SUBMITTED
+        report_user_id = obj.contributor_id or (
+            obj.tester.user_id if obj.tester_id else None
+        )
+        return report_user_id == request.user.pk and (
+            obj.status == VerificationReport.Status.SUBMITTED
         )
 
 
@@ -202,14 +222,18 @@ class VerificationReportViewSet(viewsets.ModelViewSet):
     permission_classes = (IsReportOwnerOrStaff,)
 
     def get_queryset(self):
-        queryset = VerificationReport.objects.select_related("tester__user")
+        queryset = VerificationReport.objects.select_related(
+            "tester__user", "contributor"
+        )
         user = self.request.user
         if isinstance(user, AnonymousUser):
             return queryset.filter(status=VerificationReport.Status.PUBLISHED)
-        if user.is_staff:
+        if user_is_staff(user):
             return queryset
         return queryset.filter(
-            Q(status=VerificationReport.Status.PUBLISHED) | Q(tester__user=user)
+            Q(status=VerificationReport.Status.PUBLISHED)
+            | Q(tester__user=user)
+            | Q(contributor=user)
         )
 
     def perform_create(self, serializer):
@@ -233,7 +257,7 @@ class TrustedTesterViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ChangelogEntrySerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = ChangelogEntry
         fields = (
             "id",
@@ -247,16 +271,16 @@ class ChangelogEntrySerializer(serializers.ModelSerializer):
 
 
 class FirmwareDiffSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = FirmwareDiff
         fields = ("id", "old_firmware", "new_firmware", "diff_text", "generated_at")
-        read_only_fields: ClassVar[list[str]] = [
+        read_only_fields = (
             "id",
             "old_firmware",
             "new_firmware",
             "diff_text",
             "generated_at",
-        ]
+        )
 
 
 class ChangelogEntryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -296,3 +320,19 @@ def shorten_download_url(
     distribution share text) must not store the answer as authoritative.
     """
     return shortener.shorten_download_url(firmware, request=request, user=user)
+
+
+__all__ = [
+    "chipsets_for_brand",
+    "chipsets_for_model",
+    "drivers_for_brand",
+    "drivers_for_chipset",
+    "drivers_for_model",
+    "guides_for_brand",
+    "guides_for_chipset",
+    "guides_for_model",
+    "shorten_download_url",
+    "tools_for_brand",
+    "tools_for_chipset",
+    "tools_for_model",
+]

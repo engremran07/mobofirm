@@ -32,12 +32,16 @@ BOOSTED_EVENT = RewardEvent(
 
 @pytest.fixture(autouse=True)
 def economy_rows(db) -> None:
+    """Provide economy rows."""
+    del db  # requested for its side effect
     registry.register_reward_event(BOOSTED_EVENT)
     sync_registry()
 
 
-@pytest.fixture
-def make_user(django_user_model) -> Callable[..., Any]:
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(
         username: str, *, staff: bool = False, verified: bool = True, days_old: int = 90
     ) -> Any:
@@ -58,23 +62,28 @@ def make_user(django_user_model) -> Callable[..., Any]:
     return build
 
 
-@pytest.fixture
-def user(make_user) -> Any:
+@pytest.fixture(name="user")
+def fixture_user(make_user) -> Any:
+    """Provide user."""
     return make_user("offer_user")
 
 
 @pytest.fixture
 def other(make_user) -> Any:
+    """Provide other."""
     return make_user("offer_other")
 
 
-@pytest.fixture
-def staff(make_user) -> Any:
+@pytest.fixture(name="staff")
+def fixture_staff(make_user) -> Any:
+    """Provide staff."""
     return make_user("offer_staff", staff=True)
 
 
 @pytest.fixture
 def client_for() -> Callable[[Any], Client]:
+    """Provide client for."""
+
     def build(account: Any) -> Client:
         client = Client()
         client.force_login(account)
@@ -85,6 +94,8 @@ def client_for() -> Callable[[Any], Client]:
 
 @pytest.fixture
 def premium(db) -> PackageTier:
+    """Provide premium."""
+    del db  # requested for its side effect
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -102,6 +113,8 @@ def premium(db) -> PackageTier:
 
 @pytest.fixture
 def make_promotion(db) -> Callable[..., Promotion]:
+    """Provide a promotion factory."""
+    del db  # requested for its side effect
     counter = iter(range(1, 1000))
 
     def build(
@@ -139,4 +152,6 @@ def make_promotion(db) -> Callable[..., Promotion]:
 
 @pytest.fixture
 def boosted_rule(db) -> RewardRule:
+    """Provide boosted rule."""
+    del db  # requested for its side effect
     return RewardRule.objects.get(event_key=BOOSTED_EVENT.key)

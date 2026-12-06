@@ -25,6 +25,11 @@ RELEASE_SECTION_PATTERN = re.compile(
     r"(?m)^## \[(?P<version>[^\]]+)\] - (?P<date>\d{4}-\d{2}-\d{2})\s*$"
 )
 LINK_PATTERN = re.compile(r"(?m)^\[(?P<label>Unreleased|[^\]\s]+)\]: (?P<url>\S+)\s*$")
+FENCE_PATTERN = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})")
+BLOCK_LINE_PATTERN = re.compile(
+    r"^\s*(?:#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)]\s|[>|<]|\[[^\]]+\]:\s"
+    r"|(?:[-=*_]\s*){3,}$)"
+)
 CATEGORIES = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_FILES = ("pyproject.toml", "CHANGELOG.md")
@@ -115,6 +120,49 @@ def release_notes(changelog: str, version: str) -> str:
     if not notes:
         raise ReleaseError(f"CHANGELOG.md release notes for {version} are empty")
     return notes
+
+
+def _continues_paragraph(previous: str, line: str) -> bool:
+    """Return whether ``line`` is soft-wrapped prose continuing ``previous``."""
+    if not line.strip() or BLOCK_LINE_PATTERN.match(line):
+        return False
+    if not previous.strip() or FENCE_PATTERN.match(previous):
+        return False
+    return not (
+        previous.lstrip().startswith(("#", "|")) or previous.endswith(("  ", "\\"))
+    )
+
+
+def published_notes(notes: str) -> str:
+    """Join soft-wrapped changelog lines for a GitHub release body.
+
+    CHANGELOG.md wraps long entries, but GitHub renders every line break in a
+    release body. Headings, list items, fenced code, tables, quotes, HTML,
+    rules and explicit hard breaks keep their own lines.
+    """
+    lines: list[str] = []
+    fence: str | None = None
+    for line in notes.splitlines():
+        marker = FENCE_PATTERN.match(line)
+        if fence is not None:
+            lines.append(line)
+            closing = marker.group("fence") if marker else ""
+            if (
+                line.strip() == closing
+                and closing[:1] == fence[:1]
+                and len(closing) >= len(fence)
+            ):
+                fence = None
+            continue
+        if marker:
+            fence = marker.group("fence")
+            lines.append(line)
+            continue
+        if lines and _continues_paragraph(lines[-1], line):
+            lines[-1] = f"{lines[-1].rstrip()} {line.strip()}"
+        else:
+            lines.append(line)
+    return "\n".join(lines)
 
 
 def validate_changelog(root: Path) -> None:
@@ -236,7 +284,8 @@ def repository_url(root: Path, override: str | None = None) -> str | None:
         except ReleaseError:
             return None
     match = re.fullmatch(
-        r"(?:https?://|git@|ssh://git@)(?P<host>[^/:]+)[/:](?P<path>[^\s]+?)(?:\.git)?/?",
+        r"(?:https?://|git@|ssh://git@)(?P<host>[^/:]+)[/:]"
+        r"(?P<path>[^\s]+?)(?:\.git)?/?",
         raw.strip(),
     )
     if match is None:
@@ -486,7 +535,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Release tag valid: v{validate_tag(root, args.tag)}")
         else:
             version = validate_tag(root, args.tag)
-            print(release_notes(changelog_text(root), version))
+            print(published_notes(release_notes(changelog_text(root), version)))
     except (ReleaseError, ValueError) as error:
         print(f"release: error: {error}", file=sys.stderr)
         return 1

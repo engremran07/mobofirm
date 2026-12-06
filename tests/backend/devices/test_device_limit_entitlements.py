@@ -34,6 +34,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0 
 
 @pytest.fixture
 def seed_free_tier() -> PackageTier:
+    """Provide seed free tier."""
     return PackageTier.objects.create(
         name="Free",
         slug="free",
@@ -47,6 +48,7 @@ def seed_free_tier() -> PackageTier:
 
 @pytest.fixture(name="premium")
 def premium_fixture() -> PackageTier:
+    """Provide premium."""
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -60,10 +62,12 @@ def premium_fixture() -> PackageTier:
 
 @pytest.fixture
 def isolated_modifiers(monkeypatch):
+    """Provide isolated modifiers."""
     monkeypatch.setattr(entitlements, "_modifiers", [])
 
 
 def request_for(user, key: str):
+    """Request for."""
     request = RequestFactory().get("/", HTTP_USER_AGENT=UA)
     request.COOKIES["mobofirm_device"] = key
     request.user = user
@@ -72,8 +76,11 @@ def request_for(user, key: str):
 
 
 class TestLimitComesFromEntitlements:
+    """Limit comes from entitlements tests."""
+
     @pytest.mark.usefixtures("seed_free_tier")
     def test_free_account_uses_the_default_package(self, user):
+        """Free account uses the default package."""
         assert get_device_limit(user) == 2
         assert (
             get_device_limit(user)
@@ -82,10 +89,12 @@ class TestLimitComesFromEntitlements:
 
     @override_settings(SHOP_FREE_DEVICE_LIMIT=4)
     def test_settings_are_only_the_free_default_input(self, user):
+        """Settings are only the free default input."""
         assert get_device_limit(user) == 4
 
     @pytest.mark.usefixtures("seed_free_tier")
     def test_premium_package_raises_the_limit(self, user, premium):
+        """Premium package raises the limit."""
         assert get_device_limit(user) == 2
 
         services.activate_package(user, premium)
@@ -97,6 +106,7 @@ class TestLimitComesFromEntitlements:
     def test_staff_override_on_the_package_changes_the_limit(
         self, user, staff, premium
     ):
+        """Staff override on the package changes the limit."""
         services.activate_package(user, premium)
         package = UserPackage.objects.get(user=user, package=premium)
         PackageQuotaOverride.objects.create(
@@ -107,6 +117,7 @@ class TestLimitComesFromEntitlements:
 
     @pytest.mark.usefixtures("seed_free_tier")
     def test_expired_override_is_ignored(self, user, premium):
+        """Expired override is ignored."""
         services.activate_package(user, premium)
         package = UserPackage.objects.get(user=user, package=premium)
         PackageQuotaOverride.objects.create(
@@ -119,6 +130,7 @@ class TestLimitComesFromEntitlements:
 
     @pytest.mark.usefixtures("seed_free_tier", "isolated_modifiers")
     def test_campaign_modifier_adds_device_slots(self, user):
+        """Campaign modifier adds device slots."""
         entitlements.register_entitlement_modifier(
             lambda _user, current: entitlements.grant(
                 current, "Campaign: launch", device_limit=3
@@ -128,6 +140,7 @@ class TestLimitComesFromEntitlements:
         assert get_device_limit(user) == 5
 
     def test_unlimited_package_means_no_limit(self, user):
+        """Unlimited package means no limit."""
         PackageTier.objects.create(
             name="Open",
             slug="open",
@@ -140,16 +153,20 @@ class TestLimitComesFromEntitlements:
 
     @pytest.mark.usefixtures("seed_free_tier")
     def test_superusers_are_never_limited(self, staff):
+        """Superusers are never limited."""
         assert get_device_limit(staff) == UNLIMITED_DEVICES
 
     @pytest.mark.usefixtures("seed_free_tier")
     def test_the_removed_device_config_field_cannot_set_the_limit(self):
+        """The removed device config field cannot set the limit."""
         from apps.devices.models import DeviceConfig
 
         assert not hasattr(DeviceConfig.get_solo(), "max_devices_default")
 
 
 class TestEnforcementUsesThePackageLimit:
+    """Enforcement uses the package limit tests."""
+
     def _pending(self, user, key: str) -> Device:
         request = request_for(user, key)
         device, _, _ = resolve_or_create_device(request, user)
@@ -158,6 +175,7 @@ class TestEnforcementUsesThePackageLimit:
 
     @pytest.mark.usefixtures("seed_free_tier")
     def test_free_account_cannot_approve_past_its_limit(self, user, approve_browsers):
+        """Free account cannot approve past its limit."""
         approve_browsers(user, 2)
         key = "p" * 43
         pending = self._pending(user, key)
@@ -173,6 +191,7 @@ class TestEnforcementUsesThePackageLimit:
     def test_premium_account_can_approve_the_same_browser(
         self, user, premium, approve_browsers
     ):
+        """Premium account can approve the same browser."""
         approve_browsers(user, 2)
         key = "q" * 43
         self._pending(user, key)
@@ -185,6 +204,7 @@ class TestEnforcementUsesThePackageLimit:
 
     @pytest.mark.usefixtures("seed_free_tier")
     def test_browser_key_stays_a_digest_in_the_database(self, user):
+        """Browser key stays a digest in the database."""
         key = "d" * 43
         device = self._pending(user, key)
 

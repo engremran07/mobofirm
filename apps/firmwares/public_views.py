@@ -10,10 +10,11 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -84,9 +85,28 @@ from .download_service import (
     generate_signed_url,
     seconds_until,
     sign_token,
+    update_countdown_visibility,
     validate_download_token,
     verify_link,
     verify_signature,
+)
+from .driver_catalog import (
+    attach_guide_resources,
+    chipsets_for_model,
+    chipsets_for_vendor,
+    drivers_for_brand,
+    drivers_for_chipset,
+    drivers_for_chipset_vendor,
+    drivers_for_model,
+    guides_for_brand,
+    guides_for_chipset,
+    guides_for_chipset_vendor,
+    guides_for_model,
+    models_for_chipset_vendor,
+    tools_for_brand,
+    tools_for_chipset,
+    tools_for_chipset_vendor,
+    tools_for_model,
 )
 from .models import (
     Brand,
@@ -98,7 +118,9 @@ from .models import (
     FlashingTool,
     GeneratedFlashingGuide,
     Model,
+    OfficialFirmware,
     Variant,
+    VerificationReport,
 )
 from .references import ref_kwargs
 from .search_providers import (
@@ -128,6 +150,8 @@ __all__ = [
 BRAND_MODEL_PAGE_SIZE = 24
 CHIPSET_PAGE_SIZE = 48
 BROWSE_PAGE_SIZE = 20
+HOME_BRAND_PREVIEW_LIMIT = 60
+HOME_FEATURED_BRAND_LIMIT = 12
 MIN_DEVICE_QUERY = 2
 
 
@@ -174,20 +198,8 @@ def _guides(**filters):
     )
 
 
-def _tools_for(brand=None, chipsets=None, limit: int = 12) -> list:
-    condition = Q()
-    if brand is not None:
-        condition |= Q(supported_brands=brand)
-    if chipsets:
-        condition |= Q(chipsets__in=chipsets)
-    if not condition:
-        return []
-    return list(
-        FlashingTool.objects.filter(condition, is_active=True)
-        .select_related("category")
-        .distinct()
-        .order_by("-is_featured", "name")[:limit]
-    )
+def _guides_with_drivers(guides, limit: int):
+    return attach_guide_resources(guides, limit)
 
 
 def _category_summary(*conditions, **filters) -> list[tuple[str, str, int]]:
@@ -245,16 +257,15 @@ def library_hub(request: HttpRequest) -> HttpResponse:
     brands = Brand.objects.annotate(
         model_count=Count("models", filter=Q(models__is_active=True))
     ).order_by("name")
-    featured_brands = brands.filter(is_featured=True)
+    featured_brands = brands.filter(is_featured=True)[:HOME_FEATURED_BRAND_LIMIT]
     result = search_queryset(brands, request.GET.get("q"), BRAND_FIELDS)
-    brands = result.queryset
+    brand_results = result.queryset
+    brand_total = brand_results.count()
 
     context = {
-        "brands": brands,
+        "brands": brand_results[:HOME_BRAND_PREVIEW_LIMIT],
         "featured_brands": featured_brands,
-        **list_search_context(
-            result, brands.count(), user=request.user, kinds=("brand",)
-        ),
+        **list_search_context(result, brand_total, user=request.user, kinds=("brand",)),
         "total_brands": Brand.objects.count(),
         "total_models": Model.objects.filter(is_active=True).count(),
         "total_firmwares": total_public_firmware(),
@@ -534,11 +545,30 @@ def brand_detail(request: HttpRequest, slug: str) -> HttpResponse:
             {"brand": brand, "models": models_page, **search},
         )
 
-    brand_filter = Q(models__brand=brand, models__is_active=True)
+    brand_filter = Q(models__brand=brand, models__is_active=True) | Q(
+        variants__model__brand=brand,
+        variants__model__is_active=True,
+        variants__is_active=True,
+    )
     chipsets = list(
         Chipset.objects.filter(brand_filter)
         .select_related("vendor")
-        .annotate(model_total=Count("models", filter=brand_filter, distinct=True))
+        .annotate(
+            model_total=Count(
+                "models",
+                filter=Q(models__brand=brand, models__is_active=True),
+                distinct=True,
+            )
+            + Count(
+                "variants",
+                filter=Q(
+                    variants__model__brand=brand,
+                    variants__model__is_active=True,
+                    variants__is_active=True,
+                ),
+                distinct=True,
+            )
+        )
         .order_by("vendor__name", "name")[:24]
     )
     categories = _category_summary(brand=brand)
@@ -557,8 +587,9 @@ def brand_detail(request: HttpRequest, slug: str) -> HttpResponse:
         "total_firmwares": sum(count for _k, _l, count in categories),
         "categories": categories,
         "chipsets": chipsets,
-        "tools": _tools_for(brand, chipsets),
-        "guides": _guides(brand=brand)[:6],
+        "tools": list(tools_for_brand(brand)[:12]),
+        "drivers": drivers_for_brand(brand)[:6],
+        "guides": _guides_with_drivers(_guides(brand=brand), 6),
         "brand_post": _automated_post("brand", brand),
         "blog_posts": _published_posts(firmware_brand=brand).order_by("-published_at")[
             :6
@@ -613,6 +644,73 @@ def chipset_list(request: HttpRequest) -> HttpResponse:
 
 
 @require_GET
+def chipset_vendor_detail(request: HttpRequest, slug: str) -> HttpResponse:
+    """Show the catalog graph derived from one canonical chipset vendor."""
+    vendor = get_object_or_404(ChipsetVendor.objects.filter(is_active=True), slug=slug)
+    vendor_filter = Q(model__chipset_ref__vendor=vendor) | Q(
+        variant__chipset_ref__vendor=vendor
+    )
+    categories = _category_summary(vendor_filter)
+    firmware_rows = catalog.get_public_firmwares(vendor_filter)
+    models = models_for_chipset_vendor(vendor)
+    model_page = Paginator(models, BRAND_MODEL_PAGE_SIZE).get_page(
+        request.GET.get("page")
+    )
+    model_counts = public_counts("model_id", vendor_filter)
+    for model in model_page:
+        model.firmware_count = model_counts.get(model.pk, 0)
+    vendor_variants = (
+        Variant.objects.filter(
+            model__in=model_page.object_list,
+            chipset_ref__vendor=vendor,
+            is_active=True,
+        )
+        .select_related("model__brand", "chipset_ref__vendor")
+        .order_by("model__brand__name", "model__name", "name")
+    )
+
+    brand_ids = Brand.objects.filter(
+        Q(models__chipset_ref__vendor=vendor, models__is_active=True)
+        | Q(
+            models__variants__chipset_ref__vendor=vendor,
+            models__variants__is_active=True,
+            models__is_active=True,
+        )
+    ).values("pk")
+    blog_posts = (
+        _published_posts()
+        .filter(
+            Q(firmware_automation_link__chipset__vendor=vendor)
+            | Q(firmware_model__chipset_ref__vendor=vendor)
+            | Q(firmware_model__variants__chipset_ref__vendor=vendor)
+            | Q(firmware_brand_id__in=brand_ids)
+        )
+        .distinct()
+        .order_by("-published_at", "-created_at")[:8]
+    )
+    context = {
+        "vendor": vendor,
+        "chipsets": chipsets_for_vendor(vendor).order_by("family", "name"),
+        "models": model_page,
+        "model_total": model_page.paginator.count,
+        "variants": vendor_variants,
+        "model_counts": model_counts,
+        "brands": Brand.objects.filter(models__in=models)
+        .distinct()
+        .order_by("name")[:24],
+        "drivers": drivers_for_chipset_vendor(vendor)[:12],
+        "tools": tools_for_chipset_vendor(vendor)[:12],
+        "guides": attach_guide_resources(guides_for_chipset_vendor(vendor), 8),
+        "categories": categories,
+        "total_firmwares": sum(count for _key, _label, count in categories),
+        "firmware_groups": group_by_category(firmware_rows[:12]),
+        "firmware_total": len(firmware_rows),
+        "blog_posts": blog_posts,
+    }
+    return render(request, "firmwares/chipset_vendor_detail.html", context)
+
+
+@require_GET
 @vary_on_headers("HX-Request")
 def chipset_detail(request: HttpRequest, slug: str) -> HttpResponse:
     """Chipset page: devices using it, firmware categories, tools and guides.
@@ -659,8 +757,9 @@ def chipset_detail(request: HttpRequest, slug: str) -> HttpResponse:
         **search,
         "categories": categories,
         "total_firmwares": sum(count for _k, _l, count in categories),
-        "tools": _tools_for(None, [chipset]),
-        "guides": _guides(model__in=[m.pk for m in models_page])[:6],
+        "tools": list(tools_for_chipset(chipset)[:12]),
+        "drivers": drivers_for_chipset(chipset)[:6],
+        "guides": _guides_with_drivers(guides_for_chipset(chipset), 6),
         "chipset_post": _automated_post("chipset", chipset),
         "brands": Brand.objects.filter(
             Q(models__chipset_ref=chipset) | Q(models__variants__chipset_ref=chipset)
@@ -705,18 +804,14 @@ def model_detail(
     )
     variants = (
         Variant.objects.filter(model=model, is_active=True)
-        .select_related("chipset_ref")
+        .select_related("chipset_ref__vendor")
         .order_by("name")
     )
     firmwares = get_all_firmwares_for_model(model)
     for firmware in firmwares:
         firmware.file_size_display = catalog.format_file_size(firmware.file_size)
 
-    chipsets = {model.chipset_ref_id: model.chipset_ref} if model.chipset_ref_id else {}
-    for variant in variants:
-        if variant.chipset_ref_id:
-            chipsets.setdefault(variant.chipset_ref_id, variant.chipset_ref)
-    chipset_list_ = list(chipsets.values())
+    chipset_list_ = list(chipsets_for_model(model))
 
     context = {
         "brand": brand,
@@ -728,8 +823,9 @@ def model_detail(
         "firmware_types": sorted({fw.firmware_type for fw in firmwares}),
         "model_specifications": _model_specifications(model),
         "chipsets": chipset_list_,
-        "tools": _tools_for(brand, chipset_list_, limit=6),
-        "guides": _guides(model=model)[:4],
+        "tools": tools_for_model(model)[:6],
+        "drivers": drivers_for_model(model)[:6],
+        "guides": _guides_with_drivers(guides_for_model(model), 4),
         "model_post": _automated_post("model", model),
     }
     return render(request, "firmwares/model_detail.html", context)
@@ -759,7 +855,11 @@ def firmware_detail(
 
     firmware = get_object_or_404(
         get_public_firmware_queryset(model_class).select_related(
-            "brand", "model", "variant", "uploader"
+            "brand",
+            "model__chipset_ref__vendor",
+            "variant__model__brand",
+            "variant__chipset_ref__vendor",
+            "uploader",
         ),
         id=firmware_id,
     )
@@ -777,27 +877,94 @@ def firmware_detail(
 
     related_firmwares = []
     related_blog_posts = []
-    if firmware.model:
+    related_model = firmware.model or (
+        firmware.variant.model if firmware.variant_id else None
+    )
+    if related_model is not None:
         related_firmwares = [
             f
-            for f in get_all_firmwares_for_model(firmware.model)
+            for f in get_all_firmwares_for_model(related_model)
             if str(f.id) != str(firmware_id)
         ][:8]
         related_blog_posts = list(
-            _published_posts(firmware_model=firmware.model).order_by("-created_at")[:4]
+            _published_posts(firmware_model=related_model).order_by("-created_at")[:4]
         )
+    elif firmware.brand_id:
+        related_blog_posts = list(
+            _published_posts(firmware_brand=firmware.brand).order_by("-created_at")[:4]
+        )
+
+    firmware_type_content = ContentType.objects.get_for_model(
+        firmware, for_concrete_model=False
+    )
+    report_target = Q(content_type=firmware_type_content, object_id=firmware.pk)
+    if isinstance(firmware, OfficialFirmware):
+        report_target |= Q(firmware=firmware)
+    verification_reports = list(
+        VerificationReport.objects.filter(status=VerificationReport.Status.PUBLISHED)
+        .filter(report_target)
+        .order_by("-created_at")[:5]
+    )
+    firmware_chipsets = (
+        list(chipsets_for_model(related_model)) if related_model is not None else []
+    )
+    firmware_variants = (
+        list(
+            related_model.variants.filter(is_active=True)
+            .select_related("chipset_ref__vendor")
+            .order_by("name")[:24]
+        )
+        if related_model is not None
+        else []
+    )
+    firmware_tools = (
+        list(tools_for_model(related_model)[:8])
+        if related_model is not None
+        else list(tools_for_brand(firmware.brand)[:8])
+        if firmware.brand_id
+        else []
+    )
+    format_tool = _format_tool(firmware)
+    if format_tool is not None and format_tool not in firmware_tools:
+        firmware_tools.insert(0, format_tool)
+    firmware_guides = (
+        _guides_with_drivers(guides_for_model(related_model), 6)
+        if related_model is not None
+        else _guides_with_drivers(guides_for_brand(firmware.brand), 6)
+        if firmware.brand_id
+        else []
+    )
+    firmware_drivers = (
+        drivers_for_model(related_model)[:6]
+        if related_model is not None
+        else drivers_for_brand(firmware.brand)[:6]
+        if firmware.brand_id
+        else []
+    )
+    firmware_chipset_vendors = sorted(
+        {chipset.vendor for chipset in firmware_chipsets},
+        key=lambda vendor: vendor.name.casefold(),
+    )
 
     context = {
         "firmware": firmware,
+        "related_model": related_model,
+        "firmware_chipsets": firmware_chipsets,
+        "firmware_variants": firmware_variants,
+        "firmware_chipset_vendors": firmware_chipset_vendors,
+        "firmware_tools": firmware_tools,
+        "firmware_guides": firmware_guides,
         "firmware_type": firmware_type,
         "firmware_type_display": FIRMWARE_TYPE_DISPLAY.get(
             firmware_type, firmware_type
         ),
         "related_firmwares": related_firmwares,
         "related_blog_posts": related_blog_posts,
+        "verification_reports": verification_reports,
+        "firmware_drivers": firmware_drivers,
         "file_size_display": catalog.format_file_size(firmware.file_size),
         "external_host": _external_host(firmware),
-        "format_tool": _format_tool(firmware),
+        "format_tool": format_tool,
         "access": check_download_access(request.user, firmware),
         "changelog": (firmware.metadata or {}).get("changelog", ""),
         "login_url": f"{reverse('users:account_login')}?next={quote(request.path)}",
@@ -932,7 +1099,11 @@ def firmware_download(
 
     firmware = get_object_or_404(
         get_public_firmware_queryset(model_class).select_related(
-            "brand", "model", "variant"
+            "brand",
+            "model",
+            "variant",
+            "model__chipset_ref",
+            "variant__chipset_ref",
         ),
         id=firmware_id,
     )
@@ -965,7 +1136,18 @@ def firmware_download(
     remaining = countdown_remaining(token)
     ad_required = token.ad_gate_required and not token.ad_gate_completed
     ad_remaining = seconds_until(token, config["ad_gate_seconds"]) if ad_required else 0
-    can_start = remaining == 0 and not ad_required
+    can_start = not remaining and not ad_required
+    driver_chipset = getattr(firmware.variant, "chipset_ref", None) or getattr(
+        firmware.model, "chipset_ref", None
+    )
+    driver_filters: dict[str, str] = {}
+    if firmware.brand_id:
+        driver_filters["brand"] = firmware.brand.slug
+    if driver_chipset is not None:
+        driver_filters["chipset"] = driver_chipset.slug
+    driver_directory_url = reverse("firmwares:driver_directory")
+    if driver_filters:
+        driver_directory_url = f"{driver_directory_url}?{urlencode(driver_filters)}"
 
     context = {
         "firmware": firmware,
@@ -976,13 +1158,17 @@ def firmware_download(
         "file_size_display": catalog.format_file_size(firmware.file_size),
         "download_token": token.token,
         "download_signature": sign_token(token.token),
+        "download_timer_url": reverse(
+            "firmwares:firmware_download_timer",
+            kwargs={"firmware_type": firmware_type, "firmware_id": firmware.pk},
+        ),
+        "driver_directory_url": driver_directory_url,
         "countdown_seconds": config["countdown_seconds"],
         "remaining_seconds": remaining,
         "ad_required": ad_required,
         "ad_remaining_seconds": ad_remaining,
         "ad_gate_seconds": config["ad_gate_seconds"],
         "can_start": can_start,
-        "refresh_seconds": max(remaining, ad_remaining),
         "external_host": _external_host(firmware),
         "gate_enabled": config["gate_enabled"],
         **_share_context(
@@ -995,6 +1181,58 @@ def firmware_download(
     response = render(request, "firmwares/download.html", context)
     attach_identity_cookie(response, request, token_identity)
     return response
+
+
+@csrf_protect
+@require_POST
+def firmware_download_timer(
+    request: HttpRequest, firmware_type: str, firmware_id: str
+) -> HttpResponse:
+    """Record whether the signed download page is visible and return server time."""
+    model_class = get_firmware_model(firmware_type)
+    if not model_class:
+        raise Http404("Invalid firmware type")
+    firmware = get_object_or_404(
+        get_public_firmware_queryset(model_class), id=firmware_id
+    )
+    token_str = request.POST.get("token", "")
+    signature = request.POST.get("sig", "")
+    visible_value = request.POST.get("visible", "")
+    if (
+        not token_str
+        or not verify_signature(token_str, signature)
+        or visible_value not in {"true", "false"}
+    ):
+        return JsonResponse(
+            {"ok": False, "error": "Invalid timer request."}, status=400
+        )
+
+    try:
+        token = update_countdown_visibility(
+            token_str,
+            firmware,
+            resolve_identity(request),
+            visible=visible_value == "true",
+        )
+    except TokenError as error:
+        status_code = 403 if error.code == "invalid" else 410
+        return JsonResponse(
+            {"ok": False, "error": "Download token is unavailable."}, status=status_code
+        )
+
+    config = _get_download_config()
+    remaining = countdown_remaining(token)
+    ad_required = token.ad_gate_required and not token.ad_gate_completed
+    ad_remaining = seconds_until(token, config["ad_gate_seconds"]) if ad_required else 0
+    return JsonResponse(
+        {
+            "ok": True,
+            "remaining_seconds": remaining,
+            "ad_required": ad_required,
+            "ad_remaining_seconds": ad_remaining,
+            "can_start": not remaining and not ad_required,
+        }
+    )
 
 
 @require_POST
@@ -1050,6 +1288,13 @@ def firmware_download_start(
             messages.error(request, "Please complete the ad gate first.")
         elif error.code == "concurrent":
             messages.error(request, error.message)
+        elif error.code in {"external_limit", "quota"}:
+            messages.error(request, error.message)
+            return redirect(
+                "firmwares:firmware_detail",
+                firmware_type=firmware_type,
+                firmware_id=firmware_id,
+            )
         elif error.code == "invalid":
             messages.error(
                 request,
@@ -1073,7 +1318,6 @@ def firmware_download_start(
     if firmware.is_external:
         if not firmware.external_url:
             raise Http404("Firmware has no external download link")
-        finalize_served_download(request.user, firmware)
         return redirect(firmware.external_url)
     signed_url = generate_signed_url(firmware, token)
     if signed_url is None:

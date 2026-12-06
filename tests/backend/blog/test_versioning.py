@@ -1,4 +1,5 @@
-from django.contrib.auth import get_user_model
+"""Tests for versioning."""
+
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
@@ -7,11 +8,14 @@ from apps.blog.forms import PostForm
 from apps.blog.models import Post, PostStatus
 from apps.blog.services.history import PostHistoryService
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 
 class PostHistoryServiceTests(TestCase):
+    """Post history service tests."""
+
     def setUp(self):
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="history-author",
             email="history-author@example.com",
             password="test-password",
@@ -41,12 +45,14 @@ class PostHistoryServiceTests(TestCase):
         )
 
     def test_recording_current_version_is_idempotent(self):
+        """Recording current version is idempotent."""
         duplicate = PostHistoryService.record_current_version(self.post, user=self.user)
 
         self.assertEqual(duplicate.pk, self.initial_revision.pk)
         self.assertEqual(self.post.revisions.count(), 1)
 
     def test_update_records_old_state_and_restore_creates_a_new_version(self):
+        """Update records old state and restore creates a new version."""
         PostHistoryService.update_post(
             self.post,
             user=self.user,
@@ -79,6 +85,7 @@ class PostHistoryServiceTests(TestCase):
         )
 
     def test_unchanged_content_does_not_create_an_extra_revision(self):
+        """Unchanged content does not create an extra revision."""
         PostHistoryService.update_post(
             self.post,
             user=self.user,
@@ -93,6 +100,7 @@ class PostHistoryServiceTests(TestCase):
         self.assertEqual(self.post.revisions.count(), 1)
 
     def test_published_posts_cannot_be_restored(self):
+        """Published posts cannot be restored."""
         self.post.status = PostStatus.PUBLISHED
         self.post.save()
         original_title = self.post.title
@@ -107,6 +115,7 @@ class PostHistoryServiceTests(TestCase):
         self.assertEqual(self.post.title, original_title)
 
     def test_revision_from_another_post_is_rejected(self):
+        """Revision from another post is rejected."""
         other_post = Post.objects.create(
             title="Another post title",
             body="<p>Another post body.</p>",
@@ -120,6 +129,7 @@ class PostHistoryServiceTests(TestCase):
             )
 
     def test_editorial_form_does_not_accept_publication_controls(self):
+        """Editorial form does not accept publication controls."""
         form = PostForm(
             {
                 "title": "Submitted as published",
@@ -138,8 +148,10 @@ class PostHistoryServiceTests(TestCase):
 
 
 class PostHistoryViewTests(TestCase):
+    """Post history view tests."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.author = user_model.objects.create_user(
             username="history-view-author",
             email="history-view-author@example.com",
@@ -161,6 +173,7 @@ class PostHistoryViewTests(TestCase):
         )
 
     def test_history_is_limited_to_the_owner_or_editor(self):
+        """History is limited to the owner or editor."""
         history_url = reverse("blog:post_history", kwargs={"slug": self.post.slug})
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(history_url).status_code, 404)
@@ -172,6 +185,7 @@ class PostHistoryViewTests(TestCase):
         self.assertContains(response, "Restore this draft version")
 
     def test_restore_is_post_only_and_redirects_after_success(self):
+        """Restore is post only and redirects after success."""
         PostHistoryService.update_post(
             self.post,
             user=self.author,

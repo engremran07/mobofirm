@@ -1,3 +1,5 @@
+"""Tests for workspace hooks."""
+
 import importlib.util
 import io
 import json
@@ -8,6 +10,7 @@ HOOKS_DIR = Path(__file__).resolve().parents[2] / ".github" / "hooks"
 
 
 def load_hook(name: str) -> ModuleType:
+    """Load hook."""
     spec = importlib.util.spec_from_file_location(name, HOOKS_DIR / f"{name}.py")
     assert spec is not None
     assert spec.loader is not None
@@ -17,6 +20,7 @@ def load_hook(name: str) -> ModuleType:
 
 
 def test_session_start_context_reports_installed_app_packages(capsys, monkeypatch):
+    """Session start context reports installed app packages."""
     workspace_context = load_hook("workspace_context")
     monkeypatch.setattr(workspace_context.sys, "stdin", io.StringIO(""))
 
@@ -31,6 +35,7 @@ def test_session_start_context_reports_installed_app_packages(capsys, monkeypatc
 
 
 def test_pre_tool_guard_denies_destructive_shell_command():
+    """Pre tool guard denies destructive shell command."""
     pre_tool_guard = load_hook("pre_tool_guard")
 
     decision = pre_tool_guard.evaluate(
@@ -44,6 +49,7 @@ def test_pre_tool_guard_denies_destructive_shell_command():
 
 
 def test_pre_tool_guard_emits_copilot_permission_decision(capsys, monkeypatch):
+    """Pre tool guard emits copilot permission decision."""
     pre_tool_guard = load_hook("pre_tool_guard")
     event = {
         "toolName": "powershell",
@@ -59,6 +65,7 @@ def test_pre_tool_guard_emits_copilot_permission_decision(capsys, monkeypatch):
 
 
 def test_pre_tool_guard_denies_edits_to_secret_files():
+    """Pre tool guard denies edits to secret files."""
     pre_tool_guard = load_hook("pre_tool_guard")
 
     decision = pre_tool_guard.evaluate(
@@ -72,6 +79,7 @@ def test_pre_tool_guard_denies_edits_to_secret_files():
 
 
 def test_pre_tool_guard_denies_patch_to_hook_configuration():
+    """Pre tool guard denies patch to hook configuration."""
     pre_tool_guard = load_hook("pre_tool_guard")
 
     decision = pre_tool_guard.evaluate(
@@ -87,6 +95,7 @@ def test_pre_tool_guard_denies_patch_to_hook_configuration():
 
 
 def test_pre_tool_guard_leaves_non_destructive_tool_call_unchanged():
+    """Pre tool guard leaves non destructive tool call unchanged."""
     pre_tool_guard = load_hook("pre_tool_guard")
 
     decision = pre_tool_guard.evaluate(
@@ -100,6 +109,7 @@ def test_pre_tool_guard_leaves_non_destructive_tool_call_unchanged():
 
 
 def test_post_edit_lint_extracts_nested_file_paths():
+    """Post edit lint extracts nested file paths."""
     post_edit_lint = load_hook("post_edit_lint")
 
     paths = post_edit_lint.extract_paths(
@@ -110,6 +120,7 @@ def test_post_edit_lint_extracts_nested_file_paths():
 
 
 def test_post_edit_lint_extracts_patch_targets():
+    """Post edit lint extracts patch targets."""
     post_edit_lint = load_hook("post_edit_lint")
 
     paths = post_edit_lint.extract_paths(

@@ -3,8 +3,8 @@
 ``StaffDialogView`` is the console counterpart of ``DialogView``: one accessible dialog
 pattern for every staff action.
 
-* ``GET`` renders the form and never changes data. Over HTMX the fragment is the Bootstrap
-  modal of ``admin/staff_dialog.html``, loaded into ``#console-dialog``; without
+* ``GET`` renders the form without changing data. Over HTMX, the fragment is a Bootstrap
+  modal in ``admin/staff_dialog.html``, loaded into ``#console-dialog``; without
   JavaScript it is a full console page (``admin/staff_dialog_page.html``) carrying the
   same form.
 * ``POST`` is CSRF-protected and permission-checked. Invalid input re-renders the form
@@ -12,8 +12,8 @@ pattern for every staff action.
   ``dialog:done`` and, when the page stays, a ``toast``) plus ``HX-Redirect`` or
   ``HX-Refresh``, or a POST-Redirect-GET for plain browsers.
 
-Concrete dialogs live in the owning app: subclass, set ``form_class``/copy, override
-``has_permission`` and ``perform`` and (optionally) ``template_name`` with a template that
+Concrete dialogs live in the owning app: subclass, set ``form_class``/copy, and override
+``has_permission`` and ``perform``. Optionally set ``template_name`` to a template that
 extends ``admin/staff_dialog.html``. Open them with
 ``{% staff_button dialog_url=... %}``, which targets ``#console-dialog``.
 """
@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.template.response import TemplateResponse
 from django.utils.cache import patch_vary_headers
 
@@ -45,7 +45,9 @@ class StaffDialogView(DialogView):
             "StaffDialogView subclasses must implement perform()."
         )
 
-    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+    def dispatch(
+        self, request: HttpRequest, *args: Any, **kwargs: Any
+    ) -> HttpResponseBase:
         """Dialog GETs differ between HTMX and plain requests, so caches must vary."""
         response = super().dispatch(request, *args, **kwargs)
         patch_vary_headers(response, ("HX-Request", "HX-Boosted"))

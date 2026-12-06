@@ -3,9 +3,9 @@
 The proof of a watch is a server-controlled timer, never a client claim and never a
 third-party SDK: ``start`` mints a random single-use token (only its keyed digest is
 stored), ``heartbeat`` accrues the time the server actually saw the user on the page
-(each beat adds at most ``HEARTBEAT_MAX_GAP_SECONDS``), and ``complete`` grants the reward
-only when the accrued time reaches the minimum. Completion is idempotent and
-replay-proof: a second call returns the first outcome and grants nothing.
+(each beat adds at most ``HEARTBEAT_MAX_GAP_SECONDS``), and ``complete`` grants
+the reward only when the accrued time reaches the minimum. Completion is idempotent
+and replay-proof: a second call returns the first outcome and grants nothing.
 
 Rewards go through the owner's contract: ``credits`` through the wallet's
 ``ads.rewarded_view_completed`` rule, ``device_reset`` through ``apps.devices.slots``,
@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.apps import apps as django_apps
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpRequest
@@ -123,6 +124,8 @@ def register_reward_handler(reward_type: str, handler: RewardHandler) -> None:
 
 @dataclass(frozen=True)
 class StartResult:
+    """Values returned when a rewarded-ad watch starts."""
+
     view_id: int
     token: str
     min_watch_seconds: int
@@ -132,6 +135,8 @@ class StartResult:
 
 @dataclass(frozen=True)
 class CompletionResult:
+    """Outcome returned after a rewarded-ad watch completes."""
+
     view_id: int
     status: str
     reward_granted: bool
@@ -143,6 +148,8 @@ class CompletionResult:
 
 @dataclass(frozen=True)
 class Analytics:
+    """Aggregated rewarded-ad usage counters."""
+
     starts: int
     completions: int
     rejected: int
@@ -153,6 +160,7 @@ class Analytics:
 
     @property
     def completion_rate(self) -> int:
+        """Return completions as a percentage of starts."""
         return round(self.completions / self.starts * 100) if self.starts else 0
 
 
@@ -161,8 +169,6 @@ class Analytics:
 
 def effective_min_watch(config: RewardedAdConfig) -> int:
     """The watch time the server demands: the config value, never below the floor."""
-    from django.conf import settings
-
     floor = int(getattr(settings, "REWARDED_AD_MIN_WATCH_FLOOR_SECONDS", 5))
     return max(config.min_watch_seconds or DEFAULT_MIN_WATCH_SECONDS, floor)
 
@@ -195,7 +201,7 @@ def _reward_backend_missing(config: RewardedAdConfig) -> str:
 
 
 def unavailable_reason(config: RewardedAdConfig | None) -> str:
-    """Why rewarded ads cannot run right now ('' when they can); shown honestly to users."""
+    """Why rewarded ads cannot run ('' when available); shown honestly to users."""
     settings_row = AdsSettings.get_solo()
     if not settings_row.ads_enabled or not settings_row.rewarded_ads_enabled:
         return "Rewarded ads are not enabled right now."
@@ -207,6 +213,7 @@ def unavailable_reason(config: RewardedAdConfig | None) -> str:
 
 
 def is_available(config: RewardedAdConfig | None) -> bool:
+    """Return whether a rewarded-ad configuration can run right now."""
     return not unavailable_reason(config)
 
 
@@ -315,7 +322,8 @@ def check_eligibility(
     if not has_consent(request, ADVERTISING):
         raise RewardedAdError(
             "consent_required",
-            "Rewarded ads need your advertising consent. Allow it in the privacy centre.",
+            "Rewarded ads need your advertising consent. "
+            "Allow it in the privacy centre.",
             status=403,
         )
     _check_caps(user, config, timezone.now())
@@ -328,6 +336,7 @@ def check_eligibility(
 
 
 def digest_token(token: str) -> str:
+    """Return the keyed digest persisted instead of the raw watch token."""
     return salted_hmac(
         "apps.ads.rewarded-token.v1", token, algorithm="sha256"
     ).hexdigest()
@@ -418,7 +427,7 @@ def _accrue(view: RewardedAdView, now: datetime) -> None:
 
 
 def _refuse_inactive(view: RewardedAdView) -> RewardedAdError:
-    """The error for a heartbeat/complete on a view that is not running; flags replays."""
+    """Return the stopped-view error and flag replay attempts."""
     if view.status == RewardedAdView.Status.COMPLETED:
         _flag(view, FLAG_REPLAY)
         view.save(update_fields=["flags", "is_flagged"])
@@ -598,7 +607,10 @@ def _grant(view: RewardedAdView, config: RewardedAdConfig) -> None:
             expires_at=timezone.now() + timedelta(hours=config.valid_hours),
         )
         view.reward_granted = True
-        view.reward_note = f"+{config.reward_amount} downloads for the next {config.valid_hours} hours."
+        view.reward_note = (
+            f"+{config.reward_amount} downloads for the next "
+            f"{config.valid_hours} hours."
+        )
         _forget_entitlements()
     elif kind == RewardedAdConfig.RewardType.DOWNLOAD_UNLOCK:
         handler = _handlers.get(kind)
@@ -657,7 +669,7 @@ def entitlement_modifier(user: Any, current: Any) -> Any:
 
 
 def user_is_ad_free(user: Any) -> bool:
-    """Package perk or a live rewarded ad-free period; one answer for the ads renderer."""
+    """Return whether the user has a package perk or live ad-free grant."""
     if django_apps.is_installed("apps.shop"):
         from apps.shop.entitlements import effective_entitlements
 
@@ -703,4 +715,5 @@ def analytics(*, since: datetime | None = None) -> Analytics:
 
 
 def page_url(config: RewardedAdConfig) -> str:
+    """Return the page URL for a rewarded-ad configuration."""
     return reverse("ads:rewarded", kwargs={"config_id": config.pk})

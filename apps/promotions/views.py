@@ -7,9 +7,11 @@ from typing import Any
 from django.core.cache import cache
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_GET
 
 from apps.core.decorators import require_app_enabled
+from apps.core.utils.ip import get_client_ip
 
 from . import gateways
 from .audience import audience_label
@@ -41,7 +43,10 @@ def visible_promotion(user: Any, slug: str) -> Promotion:
 def _viewer_key(request: HttpRequest) -> str:
     if request.user.is_authenticated:
         return f"u{request.user.pk}"
-    return f"ip{request.META.get('REMOTE_ADDR', '')}"
+    identifier = salted_hmac(
+        "apps.promotions.offer_view", get_client_ip(request), algorithm="sha256"
+    ).hexdigest()
+    return f"ip{identifier}"
 
 
 def _count_view(request: HttpRequest, promotion: Promotion) -> None:

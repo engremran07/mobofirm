@@ -1,3 +1,5 @@
+"""Tests for API and uploads."""
+
 from __future__ import annotations
 
 import tempfile
@@ -5,7 +7,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -27,9 +28,12 @@ from apps.firmwares.services import (
     FirmwareUploadError,
     handle_upload,
 )
+from apps.users.models import CustomUser
 
 
 class StorageTestCase(TestCase):
+    """Storage test case."""
+
     def setUp(self):
         cache.clear()
         storage = tempfile.TemporaryDirectory()
@@ -38,7 +42,7 @@ class StorageTestCase(TestCase):
         override = override_settings(FIRMWARE_STORAGE_ROOT=self.root)
         override.enable()
         self.addCleanup(override.disable)
-        user_model = get_user_model()
+        user_model = CustomUser
         self.user = user_model.objects.create_user(
             username="api-user", email="api-user@example.test"
         )
@@ -48,6 +52,7 @@ class StorageTestCase(TestCase):
         self.api = APIClient()
 
     def upload(self, name="update.zip", content=b"firmware", **extra):
+        """Upload."""
         values: dict[str, Any] = {
             "uploader": self.user,
             "uploaded_brand": None,
@@ -62,7 +67,10 @@ class StorageTestCase(TestCase):
 
 
 class UploadValidationTests(StorageTestCase):
+    """Upload validation tests."""
+
     def test_hash_and_size_are_computed_from_the_stored_bytes(self):
+        """Hash and size are computed from the stored bytes."""
         pending = self.upload(content=b"abc")
 
         self.assertEqual(pending.file_size, 3)
@@ -73,6 +81,7 @@ class UploadValidationTests(StorageTestCase):
         self.assertEqual(pending.source_type, FirmwareSourceType.STORED)
 
     def test_disallowed_extensions_content_types_and_empty_files_are_refused(self):
+        """Disallowed extensions content types and empty files are refused."""
         for name, content_type in (
             ("payload.exe", "application/octet-stream"),
             ("page.html", "text/html"),
@@ -90,18 +99,20 @@ class UploadValidationTests(StorageTestCase):
 
     @override_settings(FIRMWARE_MAX_UPLOAD_BYTES=10)
     def test_the_size_limit_applies_to_declared_and_actual_bytes(self):
+        """The size limit applies to declared and actual bytes."""
         with self.assertRaises(FirmwareUploadError):
             self.upload(content=b"x" * 11)
 
-        class LyingUpload(SimpleUploadedFile):
-            size = 1
+        lying = SimpleUploadedFile("big.zip", b"x" * 50)
+        lying.size = 1  # claims to be tiny; the stored bytes must still be counted
 
         with self.assertRaises(FirmwareUploadError):
-            self.upload(file_obj=LyingUpload("big.zip", b"x" * 50))
+            self.upload(file_obj=lying)
         self.assertFalse(PendingFirmware.objects.exists())
         self.assertEqual(list((self.root / "pending").glob("*")), [])
 
     def test_path_components_in_file_names_are_stripped(self):
+        """Path components in file names are stripped."""
         pending = self.upload(name="../../evil.zip")
 
         self.assertEqual(pending.original_file_name, "evil.zip")
@@ -109,10 +120,12 @@ class UploadValidationTests(StorageTestCase):
         self.assertTrue(stored.is_relative_to((self.root / "pending").resolve()))
 
     def test_hidden_file_names_are_refused(self):
+        """Hidden file names are refused."""
         with self.assertRaises(FirmwareUploadError):
             self.upload(name=".hidden.zip")
 
     def test_unknown_package_format_is_a_value_error_before_any_write(self):
+        """Unknown package format is a value error before any write."""
         with self.assertRaisesMessage(
             ValueError, "Unsupported firmware package format"
         ):
@@ -121,7 +134,10 @@ class UploadValidationTests(StorageTestCase):
 
 
 class ArchiveInspectionTests(StorageTestCase):
+    """Archive inspection tests."""
+
     def test_upload_stores_archive_bytes_without_opening_or_inspecting_them(self):
+        """Upload stores archive bytes without opening or inspecting them."""
         payload = b"not a parsed archive"
         with (
             patch(
@@ -145,7 +161,10 @@ class ArchiveInspectionTests(StorageTestCase):
 
 
 class UploadApiTests(StorageTestCase):
+    """Upload API tests."""
+
     def test_upload_endpoint_persists_and_returns_a_serialisable_pending_record(self):
+        """Upload endpoint persists and returns a serialisable pending record."""
         self.api.force_authenticate(self.user)
         brand = Brand.objects.create(name="Upload Brand", slug="upload-brand")
 
@@ -176,6 +195,7 @@ class UploadApiTests(StorageTestCase):
         self.assertNotIn("stored_file_path", body)
 
     def test_upload_endpoint_rejects_bad_files_and_unknown_ids(self):
+        """Upload endpoint rejects bad files and unknown IDs."""
         self.api.force_authenticate(self.user)
         url = reverse("firmwares:firmware-upload")
 
@@ -202,6 +222,7 @@ class UploadApiTests(StorageTestCase):
         self.assertFalse(PendingFirmware.objects.exists())
 
     def test_upload_requires_authentication(self):
+        """Upload requires authentication."""
         response = self.api.post(
             reverse("firmwares:firmware-upload"),
             {
@@ -214,6 +235,7 @@ class UploadApiTests(StorageTestCase):
         self.assertIn(response.status_code, (401, 403))
 
     def test_browser_visit_to_the_api_is_sent_to_the_upload_page(self):
+        """Browser visit to the API is sent to the upload page."""
         self.api.force_authenticate(self.user)
 
         for name in ("firmwares:firmware-upload", "firmwares:firmware-upload-external"):
@@ -225,6 +247,7 @@ class UploadApiTests(StorageTestCase):
             )
 
     def test_api_clients_get_json_never_the_browsable_form(self):
+        """API clients get JSON never the browsable form."""
         self.api.force_authenticate(self.user)
 
         response = self.api.get(
@@ -236,6 +259,7 @@ class UploadApiTests(StorageTestCase):
         self.assertNotIn(b"Django REST framework", response.content)
 
     def test_external_submission_endpoint(self):
+        """External submission endpoint."""
         self.api.force_authenticate(self.user)
         url = reverse("firmwares:firmware-upload-external")
         payload = {
@@ -263,7 +287,27 @@ class UploadApiTests(StorageTestCase):
         self.assertEqual(bad_scheme.status_code, 400)
         self.assertEqual(PendingFirmware.objects.count(), 1)
 
+    def test_external_submission_endpoint_requires_positive_size(self):
+        """External submission endpoint requires positive size."""
+        self.api.force_authenticate(self.user)
+        url = reverse("firmwares:firmware-upload-external")
+        payload = {
+            "url": "https://downloads.example.invalid/api/missing-size.zip",
+            "file_name": "missing-size.zip",
+            "file_hash": "",
+        }
+
+        missing = self.api.post(url, payload, format="json")
+        zero = self.api.post(url, {**payload, "file_size": 0}, format="json")
+
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("file_size", missing.json())
+        self.assertEqual(zero.status_code, 400)
+        self.assertIn("file_size", zero.json())
+        self.assertFalse(PendingFirmware.objects.exists())
+
     def test_pending_list_is_staff_only_and_serialises(self):
+        """Pending list is staff only and serialises."""
         self.upload()
         url = reverse("firmwares:pending-firmware-list")
 
@@ -278,7 +322,10 @@ class UploadApiTests(StorageTestCase):
 
 
 class ModerationApiTests(StorageTestCase):
+    """Moderation API tests."""
+
     def test_staff_can_approve_reject_and_withdraw(self):
+        """Staff can approve reject and withdraw."""
         pending = self.upload()
         url = reverse("firmwares:firmware-moderate", kwargs={"pk": pending.pk})
         self.api.force_authenticate(self.staff)
@@ -314,6 +361,7 @@ class ModerationApiTests(StorageTestCase):
         self.assertEqual(pending.admin_decision, "rejected")
 
     def test_non_staff_cannot_moderate(self):
+        """Non staff cannot moderate."""
         pending = self.upload()
         self.api.force_authenticate(self.user)
 
@@ -329,12 +377,15 @@ class ModerationApiTests(StorageTestCase):
 
 
 class CreationRequestApiTests(StorageTestCase):
+    """Creation request API tests."""
+
     def setUp(self):
         super().setUp()
         self.user.mark_email_verified()
 
     def test_unverified_accounts_cannot_submit_requests(self):
-        stranger = get_user_model().objects.create_user(
+        """Unverified accounts cannot submit requests."""
+        stranger = CustomUser.objects.create_user(
             username="unverified-requester", email="unverified-requester@example.test"
         )
         self.api.force_authenticate(stranger)
@@ -347,7 +398,8 @@ class CreationRequestApiTests(StorageTestCase):
         self.assertFalse(BrandCreationRequest.objects.exists())
 
     def test_users_create_and_see_only_their_own_requests(self):
-        other = get_user_model().objects.create_user(
+        """Users create and see only their own requests."""
+        other = CustomUser.objects.create_user(
             username="other-requester", email="other-requester@example.test"
         )
         other.mark_email_verified()
@@ -377,6 +429,7 @@ class CreationRequestApiTests(StorageTestCase):
         self.assertEqual(request.name, "New Brand")
 
     def test_model_and_variant_requests_do_not_error_for_regular_users(self):
+        """Model and variant requests do not error for regular users."""
         brand = Brand.objects.create(name="Req Brand", slug="req-brand")
         model = Model.objects.create(brand=brand, name="Req", slug="req")
         self.api.force_authenticate(self.user)
@@ -406,9 +459,11 @@ class CreationRequestApiTests(StorageTestCase):
 
 
 class VerificationReportApiTests(StorageTestCase):
+    """Verification report API tests."""
+
     def setUp(self):
         super().setUp()
-        user_model = get_user_model()
+        user_model = CustomUser
         self.tester_user = user_model.objects.create_user(
             username="tester-a", email="tester-a@example.test"
         )
@@ -437,6 +492,7 @@ class VerificationReportApiTests(StorageTestCase):
         )
 
     def test_other_users_cannot_change_or_delete_someone_elses_report(self):
+        """Other users cannot change or delete someone elses report."""
         self.api.force_authenticate(self.other)
 
         patched = self.api.patch(self.url, {"verdict": "fail"}, format="json")
@@ -448,6 +504,7 @@ class VerificationReportApiTests(StorageTestCase):
         self.assertEqual(self.report.verdict, "pass")
 
     def test_anonymous_users_can_read_published_reports_but_not_write(self):
+        """Anonymous users can read published reports but not write."""
         read = self.api.get(self.url)
         write = self.api.patch(self.url, {"verdict": "fail"}, format="json")
 
@@ -455,6 +512,7 @@ class VerificationReportApiTests(StorageTestCase):
         self.assertIn(write.status_code, (401, 403))
 
     def test_the_tester_can_edit_only_while_the_report_is_submitted(self):
+        """The tester can edit only while the report is submitted."""
         self.api.force_authenticate(self.tester_user)
         published = self.api.patch(self.url, {"verdict": "fail"}, format="json")
         VerificationReport.objects.filter(pk=self.report.pk).update(
@@ -468,6 +526,7 @@ class VerificationReportApiTests(StorageTestCase):
         self.assertEqual(self.report.verdict, "partial")
 
     def test_unpublished_reports_are_visible_only_to_their_tester_and_staff(self):
+        """Unpublished reports are visible only to their tester and staff."""
         VerificationReport.objects.filter(pk=self.report.pk).update(
             status=VerificationReport.Status.SUBMITTED
         )
@@ -484,6 +543,7 @@ class VerificationReportApiTests(StorageTestCase):
         self.assertEqual(staff.status_code, 200)
 
     def test_creating_a_report_sets_the_tester_and_requires_public_firmware(self):
+        """Creating a report sets the tester and requires public firmware."""
         self.api.force_authenticate(self.tester_user)
         url = reverse("firmwares:verification-reports-list")
         hidden = OfficialFirmware.objects.create(

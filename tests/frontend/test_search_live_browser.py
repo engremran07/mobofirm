@@ -19,7 +19,7 @@ from apps.firmwares.models import (
 from tests.frontend.browser_support import WIDTHS, chromium, overflow, ready, watch
 
 CHIPSET_URL = "/firmwares/chipsets/"
-HEADER = "#site-search"
+SEARCH = "#home-search"
 
 
 def _catalog() -> None:
@@ -142,7 +142,7 @@ def test_did_you_mean_link_opens_the_brand(live_server):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_header_groups_slash_shortcut_and_recent_searches(live_server):
+def test_home_search_groups_slash_shortcut_and_recent_searches(live_server):
     """Groups carry icons, '/' focuses search, recents are kept and can be cleared."""
     _catalog()
     failures: list[str] = []
@@ -154,9 +154,9 @@ def test_header_groups_slash_shortcut_and_recent_searches(live_server):
         ready(page)
 
         page.keyboard.press("/")
-        assert page.evaluate("() => document.activeElement.id") == "site-search"
+        assert page.evaluate("() => document.activeElement.id") == "home-search"
         page.keyboard.type("galaxy")
-        group_label = "#site-search-results .combobox-group__label"
+        group_label = "#home-search-results .combobox-group__label"
         page.wait_for_function(f"() => document.querySelector('{group_label}')")
         assert page.locator(f"{group_label} svg").count() >= 1
         page.keyboard.press("Enter")
@@ -166,15 +166,15 @@ def test_header_groups_slash_shortcut_and_recent_searches(live_server):
         page.goto(f"{live_server.url}/")
         ready(page)
         page.keyboard.press("/")
-        recent = "#site-search-results .combobox-recent-option"
+        recent = "#home-search-results .combobox-recent-option"
         page.wait_for_function(f"() => document.querySelector('{recent}')")
         recents = page.locator(
-            "#site-search-results [data-recent-value]"
+            "#home-search-results [data-recent-value]"
         ).all_inner_texts()
         assert any("galaxy" in text for text in recents)
-        assert page.locator(HEADER).get_attribute("aria-expanded") == "true"
+        assert page.locator(SEARCH).get_attribute("aria-expanded") == "true"
 
-        page.locator("#site-search-results [data-action='clear-recent']").click()
+        page.locator("#home-search-results [data-action='clear-recent']").click()
         page.locator("body").click(position={"x": 5, "y": 400})
         stored = page.evaluate(
             "() => window.localStorage.getItem('mf:recent-searches')"
@@ -188,9 +188,9 @@ def test_header_groups_slash_shortcut_and_recent_searches(live_server):
         page.goto(f"{live_server.url}/")
         ready(page)
         page.keyboard.press("/")
-        disable = "#site-search-results [data-action=disable-recent]"
+        disable = "#home-search-results [data-action=disable-recent]"
         page.wait_for_function(f"() => document.querySelector('{disable}')")
-        page.locator("#site-search-results [data-action='disable-recent']").click()
+        page.locator("#home-search-results [data-action='disable-recent']").click()
         assert (
             page.evaluate("() => window.localStorage.getItem('mf:recent-searches:off')")
             == "1"
@@ -215,6 +215,17 @@ def test_slash_does_not_hijack_typing_in_other_fields(live_server):
         page.keyboard.type("a/b")
         assert page.locator("#chipset-query").input_value() == "a/b"
         assert page.evaluate("() => document.activeElement.id") == "chipset-query"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_search_shortcut_from_another_page_opens_home_search(live_server):
+    with chromium() as browser:
+        page = browser.new_page(viewport={"width": 1365, "height": 900})
+        page.goto(f"{live_server.url}{CHIPSET_URL}")
+        ready(page)
+        page.keyboard.press("Control+k")
+        page.wait_for_url("**/#home-search")
+        page.wait_for_function("() => document.activeElement.id === 'home-search'")
 
 
 @pytest.mark.django_db(transaction=True)
@@ -253,7 +264,7 @@ def test_popular_blocks_load_after_the_page_and_stay_inside_the_viewport(live_se
             titles = page.locator("[data-popular-blocks] h3").all_inner_texts()
             assert "Popular models" in titles
             assert "Popular firmware" in titles
-            assert page.locator("[data-popular-slot]").count() == 0
+            assert not page.locator("[data-popular-slot]").count()
             dimensions = overflow(page)
             assert dimensions["document"] <= dimensions["viewport"] + 1, width
 

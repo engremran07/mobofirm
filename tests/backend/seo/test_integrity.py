@@ -1,3 +1,5 @@
+"""Tests for integrity."""
+
 from __future__ import annotations
 
 import re
@@ -17,8 +19,11 @@ HEAD_TAGS = re.compile(
 
 
 class SingleSourceTests(SimpleTestCase):
-    def test_only_the_seo_head_template_emits_the_managed_head_tags(self):
-        allowed = {Path("templates/seo/head.html")}
+    """Single source tests."""
+
+    def test_base_and_seo_head_template_emit_the_managed_head_tags(self):
+        """Base and SEO head template emit the managed head tags."""
+        allowed = {Path("templates/base.html"), Path("templates/seo/head.html")}
         offenders: list[str] = []
         roots = [ROOT / "templates", *ROOT.glob("apps/*/templates")]
         for root in roots:
@@ -29,17 +34,24 @@ class SingleSourceTests(SimpleTestCase):
                     for part in ("templates/admin", "templates/console")
                 ):
                     continue
-                if HEAD_TAGS.search(template.read_text(encoding="utf-8")):
+                matches = list(HEAD_TAGS.finditer(template.read_text(encoding="utf-8")))
+                if relative == Path("templates/pwa/offline.html"):
+                    matches = [match for match in matches if match.group() != "<title"]
+                if matches:
                     offenders.append(relative.as_posix())
 
         self.assertEqual(offenders, [])
 
-    def test_base_template_renders_the_head_through_the_single_tag(self):
+    def test_base_template_renders_the_resolved_title_and_metadata_once(self):
+        """Base template renders the resolved title and metadata once."""
         base = (ROOT / "templates/base.html").read_text(encoding="utf-8")
 
-        self.assertEqual(base.count("{% seo_head %}"), 1)
+        self.assertEqual(base.count("{% seo_head as page_head %}"), 1)
+        self.assertEqual(base.count("<title>{{ page_head.title }}</title>"), 1)
+        self.assertEqual(base.count("{{ page_head.metadata }}"), 1)
 
     def test_no_outbound_http_exists_in_the_seo_app_outside_the_safe_fetcher(self):
+        """No outbound HTTP exists in the SEO app outside the safe fetcher."""
         pattern = re.compile(
             r"^\s*(import|from)\s+(requests|httpx|urllib\.request|urllib3|aiohttp)\b"
             r"|\burlopen\(|\brequests\.(get|post|head|put|request)\(|http\.client",
@@ -56,6 +68,7 @@ class SingleSourceTests(SimpleTestCase):
         self.assertEqual(offenders, [])
 
     def test_seo_app_has_one_settings_model_and_no_fake_score_fields(self):
+        """SEO app has one settings model and no fake score fields."""
         from django.apps import apps
 
         models = {model.__name__ for model in apps.get_app_config("seo").get_models()}
@@ -78,11 +91,13 @@ class MigrationPreservationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
 
     def test_redirects_metadata_and_settings_survive_the_upgrade(self):
+        """Redirects metadata and settings survive the upgrade."""
         old_apps = self.migrate(self.migrate_from)
         Redirect = old_apps.get_model("seo", "Redirect")
         SEOModel = old_apps.get_model("seo", "SEOModel")
@@ -111,4 +126,5 @@ class MigrationPreservationTests(TransactionTestCase):
 
 
 def executor_targets():
+    """Return executor targets."""
     return MigrationExecutor(connection).loader.graph.leaf_nodes()

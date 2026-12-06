@@ -40,6 +40,18 @@ _ATTR_NAME = re.compile(r"^[A-Za-z_:][-A-Za-z0-9_:.]*$")
 VARIANTS: Final = frozenset(
     {"primary", "success", "warning", "danger", "info", "neutral"}
 )
+BUTTON_INTENTS: Final = frozenset(
+    {
+        "primary",
+        "positive",
+        "caution",
+        "destructive",
+        "informational",
+        "neutral",
+        "minimal",
+    }
+)
+BUTTON_HIERARCHIES: Final = frozenset({"solid", "soft", "outline", "ghost", "link"})
 _LEVEL_VARIANTS: Final = {
     "debug": "info",
     "info": "info",
@@ -291,7 +303,7 @@ def console_query(context: Context, **updates: Any) -> str:
     request = context["request"]
     params = request.GET.copy()
     for key, value in updates.items():
-        if value is None or value == "":
+        if value in (None, ""):
             params.pop(key, None)
         else:
             params[key] = str(value)
@@ -323,6 +335,25 @@ def console_variant(value: object, default: str = "neutral") -> str:
     """Clamp a colour name to the supported variants."""
     name = str(value or "").lower()
     return name if name in VARIANTS else default
+
+
+def _button_choice(value: object, choices: frozenset[str], label: str) -> str:
+    name = str(value or "").lower()
+    if name not in choices:
+        raise TemplateSyntaxError(f"Invalid button {label} {name!r}.")
+    return name
+
+
+@register.filter
+def console_button_intent(value: object) -> str:
+    """Validate an action's meaning independently from its visual hierarchy."""
+    return _button_choice(value, BUTTON_INTENTS, "intent")
+
+
+@register.filter
+def console_button_hierarchy(value: object) -> str:
+    """Validate a button's visual treatment."""
+    return _button_choice(value, BUTTON_HIERARCHIES, "hierarchy")
 
 
 @register.filter

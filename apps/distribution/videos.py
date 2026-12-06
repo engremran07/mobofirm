@@ -134,6 +134,7 @@ def create(
     params["auto"] = auto
     try:
         with transaction.atomic():
+            cfg = None
             if auto:
                 singleton = DistributionSettings.get_solo()
                 cfg = DistributionSettings.objects.select_for_update().get(
@@ -142,7 +143,7 @@ def create(
             existing = VideoJob.objects.filter(idempotency_key=key).first()
             if existing is not None:
                 return existing, "A video for this content and template already exists."
-            if auto:
+            if cfg is not None:
                 used = VideoJob.objects.filter(
                     created_at__gte=_today_start(now or timezone.now()),
                     params__auto=True,

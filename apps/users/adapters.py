@@ -28,7 +28,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.utils.ip import get_client_ip
-from apps.users.models import UsersSettings
+from apps.users.models import CustomUser, UsersSettings
 from apps.users.services.consent import hash_ip
 from apps.users.services.device_gate import device_gate_applied, evaluate_device_policy
 from apps.users.services.email_verification import issue_email_verification_code
@@ -86,6 +86,8 @@ class CustomAccountAdapter(DefaultAccountAdapter):
 
     def save_user(self, request, user, form, commit=True):
         super().save_user(request, user, form, commit=commit)
+        if not isinstance(user, CustomUser):
+            raise TypeError("Signup produced an unexpected user type.")
         user.manual_signup = True
         user.signup_method = "manual"
         if commit:
@@ -236,6 +238,5 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
             and getattr(user, "id", None)
             and getattr(user, "profile_completed", False)
         ):
-            sociallogin.redirect_url = _safe_reverse("users:dashboard", default="/")
             return
         logger.debug("pre_social_login: social login requires onboarding.")

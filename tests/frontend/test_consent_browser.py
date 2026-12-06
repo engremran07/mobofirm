@@ -60,15 +60,15 @@ def test_reject_is_remembered_and_the_footer_link_reopens_the_choice(live_server
         ready(page)
         page.locator(BANNER).get_by_role("button", name="Reject optional").click()
         page.wait_for_load_state("load")
-        assert page.locator(BANNER).count() == 0
+        assert not page.locator(BANNER).count()
         cookie = next(
-            c for c in context.cookies() if c["name"] == services.cookie_name()
+            c for c in context.cookies() if c.get("name") == services.cookie_name()
         )
-        assert cookie["httpOnly"] and cookie["sameSite"] == "Lax"
+        assert cookie.get("httpOnly") and cookie.get("sameSite") == "Lax"
         assert not page.evaluate("document.cookie").count(services.cookie_name())
 
         page.reload()
-        assert page.locator(BANNER).count() == 0
+        assert not page.locator(BANNER).count()
 
         page.get_by_role("link", name="Cookie settings").click()
         page.wait_for_url(f"**{reverse('consent:privacy_centre')}")
@@ -101,7 +101,7 @@ def test_customise_expands_the_choices_inside_the_banner(live_server):
         banner.locator("#consent-banner-analytics").check()
         banner.get_by_role("button", name="Save my choices").click()
         page.wait_for_load_state("load")
-        assert page.locator(BANNER).count() == 0
+        assert not page.locator(BANNER).count()
         page.goto(f"{live_server.url}{reverse('consent:privacy_centre')}")
         assert page.locator("#consent-analytics").is_checked()
         assert not page.locator("#consent-advertising").is_checked()
@@ -123,7 +123,7 @@ def test_analytics_script_loads_only_after_consent_and_csp_stays_strict(live_ser
         assert response is not None
         csp = response.headers["content-security-policy"]
         assert "googletagmanager" not in csp
-        assert page.locator("script[src*='site_settings/analytics.js']").count() == 0
+        assert not page.locator("script[src*='site_settings/analytics.js']").count()
         assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
 
         page.locator(BANNER).get_by_role("button", name="Accept all").click()
@@ -133,5 +133,5 @@ def test_analytics_script_loads_only_after_consent_and_csp_stays_strict(live_ser
         page.goto(f"{live_server.url}{reverse('consent:privacy_centre')}")
         page.get_by_role("button", name="Reject optional").click()
         page.wait_for_load_state("load")
-        assert page.locator("script[src*='site_settings/analytics.js']").count() == 0
+        assert not page.locator("script[src*='site_settings/analytics.js']").count()
     assert not failures, "\n".join(failures)

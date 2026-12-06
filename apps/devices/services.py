@@ -236,7 +236,12 @@ def attach_device_cookie(
     request=None,
 ) -> HttpResponse:
     key = getattr(request, "device_browser_key", None) if request else None
-    if response and key and getattr(request, "device_browser_key_needs_cookie", False):
+    if (
+        request is not None
+        and response
+        and key
+        and getattr(request, "device_browser_key_needs_cookie", False)
+    ):
         response.set_cookie(
             DEVICE_COOKIE_NAME,
             key,
@@ -862,7 +867,6 @@ def _emit_security_event(
             event_type,
             getattr(user, "pk", None),
         )
-        return
 
 
 def _notify_user_device_issue(

@@ -1,191 +1,275 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% url 'ads:placement_manager' as placements_url %}{% url 'admin:index' as admin_url %}
-  {% if perms.ads.change_adplacement %}{% staff_button _("Place ads on templates") href=placements_url tone="primary" %}{% endif %}
-  {% staff_button _("Open administration") href=admin_url %}
-{% endblock %}
-{% block page_nav %}{% include "ads/_nav.html" %}{% endblock %}
-{% block page_body %}
-{% staff_section title=_("Why am I (not) seeing ads?") ident="ads-ready-title" %}
-  {% staff_card %}
-    {% staff_list %}
-      {% for check in overview.checks %}
-        {% staff_item %}
-          {% if check.ok %}{% staff_badge _("Ready") "success" %}{% else %}{% staff_badge _("To do") "warning" %}{% endif %}
-          <span><strong>{{ check.label }}.</strong> {{ check.detail }}{% if not check.ok and check.url_name %} <a href="{% url check.url_name %}">{% translate "Open" %}</a>{% endif %}</span>
-        {% endstaff_item %}
-      {% endfor %}
-    {% endstaff_list %}
-    <p class="small text-body-secondary mb-0">{% translate "Visitors also need to allow the “advertising” cookie category in the consent banner; without it nothing renders and nothing is counted." %}</p>
-  {% endstaff_card %}
-{% endstaff_section %}
-
-{% staff_section title=_("Performance") ident="ads-stats-title" %}
-  {% staff_grid %}
-    {% staff_stat label=_("Impressions") value=impressions %}
-    {% staff_stat label=_("Clicks") value=clicks %}
-    {% staff_stat label=_("Click-through rate") value=ctr unit="%" %}
-    {% with total=overview.placements_total|stringformat:"s" %}
-      {% blocktranslate with live=overview.servable asvar servable_hint %}{{ live }} with a live creative{% endblocktranslate %}
-      {% staff_stat label=_("Zone placements on") value=overview.placements_on unit="/ "|add:total hint=servable_hint %}
-    {% endwith %}
+    {% url 'ads:placement_manager' as placements_url %}{% url 'admin:index' as admin_url %}
     {% if perms.ads.change_adplacement %}
-      {% url 'ads:discoveries' as discoveries_url %}
-      {% staff_stat label=_("Suggestions waiting") value=overview.pending_discoveries hint_url=discoveries_url hint_label=_("Review queue") %}
-    {% else %}
-      {% staff_stat label=_("Suggestions waiting") value=overview.pending_discoveries %}
+        {% staff_button _("Place ads on templates") href=placements_url tone="primary" %}
     {% endif %}
-  {% endstaff_grid %}
+    {% staff_button _("Open administration") href=admin_url %}
+{% endblock %}
+{% block page_nav %}
+    {% include "ads/_nav.html" %}
+{% endblock %}
+{% block page_body %}
+    {% staff_section title=_("Why am I (not) seeing ads?") ident="ads-ready-title" %}
+    {% staff_card %}
+    {% staff_list %}
+    {% for check in overview.checks %}
+        {% staff_item %}
+        {% if check.ok %}
+            {% staff_badge _("Ready") "success" %}
+        {% else %}
+            {% staff_badge _("To do") "warning" %}
+        {% endif %}
+        <span><strong>{{ check.label }}.</strong> {{ check.detail }}{% if not check.ok and check.url_name %} <a href="{% url check.url_name %}">{% translate "Open" %}</a>{% endif %}</span>
+    {% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+<p class="small text-body-secondary mb-0">{% translate "Visitors also need to allow the “advertising” cookie category in the consent banner; without it nothing renders and nothing is counted." %}</p>
+{% endstaff_card %}
 {% endstaff_section %}
-
+{% staff_section title=_("Performance") ident="ads-stats-title" %}
+{% staff_grid %}
+{% staff_stat label=_("Impressions") value=impressions %}
+{% staff_stat label=_("Clicks") value=clicks %}
+{% staff_stat label=_("Click-through rate") value=ctr unit="%" %}
+{% with total=overview.placements_total|stringformat:"s" %}
+    {% blocktranslate with live=overview.servable asvar servable_hint %}{{ live }} with a live creative{% endblocktranslate %}
+    {% staff_stat label=_("Zone placements on") value=overview.placements_on unit="/ "|add:total hint=servable_hint %}
+{% endwith %}
+{% if perms.ads.change_adplacement %}
+    {% url 'ads:discoveries' as discoveries_url %}
+    {% staff_stat label=_("Suggestions waiting") value=overview.pending_discoveries hint_url=discoveries_url hint_label=_("Review queue") %}
+{% else %}
+    {% staff_stat label=_("Suggestions waiting") value=overview.pending_discoveries %}
+{% endif %}
+{% endstaff_grid %}
+{% endstaff_section %}
 {% staff_grid wide=True %}
-  {% staff_card title=_("Serving controls") ident="ads-controls-title" cell=True %}
-    {% if can_change_ads_settings %}
-    <form method="post" action="{% url 'ads:toggle_settings' %}" class="d-flex flex-column gap-3">
-      {% csrf_token %}
-      {% staff_check ident="ads-enabled" name="ads_enabled" label=_("Ads enabled") checked=ads_enabled unchecked_value="0" %}
-      {% staff_check ident="ads-networks-enabled" name="ad_networks_enabled" label=_("Ad networks enabled") checked=ad_networks_enabled unchecked_value="0" %}
-      {% staff_check ident="ads-affiliate-enabled" name="affiliate_enabled" label=_("Affiliate links enabled") checked=affiliate_enabled unchecked_value="0" %}
-      {% staff_select ident="ads-intensity" name="ad_aggressiveness_level" label=_("Intensity") %}
+{% staff_card title=_("Serving controls") ident="ads-controls-title" cell=True %}
+{% if can_change_ads_settings %}
+    <form method="post"
+          action="{% url 'ads:toggle_settings' %}"
+          class="d-flex flex-column gap-3">
+        {% csrf_token %}
+        {% staff_check ident="ads-enabled" name="ads_enabled" label=_("Ads enabled") checked=ads_enabled unchecked_value="0" %}
+        {% staff_check ident="ads-networks-enabled" name="ad_networks_enabled" label=_("Ad networks enabled") checked=ad_networks_enabled unchecked_value="0" %}
+        {% staff_check ident="ads-affiliate-enabled" name="affiliate_enabled" label=_("Affiliate links enabled") checked=affiliate_enabled unchecked_value="0" %}
+        {% staff_select ident="ads-intensity" name="ad_aggressiveness_level" label=_("Intensity") %}
         <option value="minimal"{% if ad_aggressiveness_level == "minimal" %} selected{% endif %}>{% translate "Minimal" %}</option>
         <option value="balanced"{% if ad_aggressiveness_level == "balanced" %} selected{% endif %}>{% translate "Balanced" %}</option>
         <option value="aggressive"{% if ad_aggressiveness_level == "aggressive" %} selected{% endif %}>{% translate "Aggressive" %}</option>
-      {% endstaff_select %}
-      <div>{% staff_button _("Save serving settings") tone="primary" %}</div>
-    </form>
-    {% else %}
-      <p class="small text-body-secondary mb-0">{% translate "You need the change Ads settings permission to update serving controls." %}</p>
-    {% endif %}
-  {% endstaff_card %}
-
-  {% staff_card title=_("Test profile") ident="ads-profile-title" cell=True %}
-    {% if profile.on %}
-      <p class="mb-0">{% staff_badge _("On for you") "warning" %} {% translate "Every public page shows marked TEST AD boxes to you only. Nothing is counted and no consent is needed." %}</p>
-    {% else %}
-      <p class="mb-0">{% staff_badge _("Off") %} {% translate "Switch it on to browse the real site with every ad zone marked, to check where ads would appear. Other visitors never see it." %}</p>
-    {% endif %}
-    {% if can_place %}
-      <form method="post" action="{% url 'ads:test_profile' %}">
+{% endstaff_select %}
+<div>{% staff_button _("Save serving settings") tone="primary" %}</div>
+</form>
+{% else %}
+<p class="small text-body-secondary mb-0">{% translate "You need the change Ads settings permission to update serving controls." %}</p>
+{% endif %}
+{% endstaff_card %}
+{% staff_card title=_("Test profile") ident="ads-profile-title" cell=True %}
+{% if profile.on %}
+    <p class="mb-0">{% staff_badge _("On for you") "warning" %} {% translate "Every public page shows marked TEST AD boxes to you only. Nothing is counted and no consent is needed." %}</p>
+{% else %}
+    <p class="mb-0">{% staff_badge _("Off") %} {% translate "Switch it on to browse the real site with every ad zone marked, to check where ads would appear. Other visitors never see it." %}</p>
+{% endif %}
+{% if can_place %}
+    <form method="post" action="{% url 'ads:test_profile' %}">
         {% csrf_token %}
-        <input type="hidden" name="state" value="{% if profile.on %}off{% else %}on{% endif %}">
-        {% if profile.on %}{% staff_button _("Switch test profile off") %}{% else %}{% staff_button _("Switch test profile on") tone="primary" %}{% endif %}
-      </form>
-    {% else %}
-      <p class="small text-body-secondary mb-0">{% translate "You need the “change ad placement” permission to use the test profile." %}</p>
-    {% endif %}
-  {% endstaff_card %}
+        <input type="hidden"
+               name="state"
+               value="{% if profile.on %}off{% else %}on{% endif %}">
+        {% if profile.on %}
+            {% staff_button _("Switch test profile off") %}
+        {% else %}
+            {% staff_button _("Switch test profile on") tone="primary" %}
+        {% endif %}
+    </form>
+{% else %}
+    <p class="small text-body-secondary mb-0">{% translate "You need the “change ad placement” permission to use the test profile." %}</p>
+{% endif %}
+{% endstaff_card %}
 {% endstaff_grid %}
-
 <div id="rewarded-ads">
-{% staff_section title=_("Rewarded ads") ident="rewarded-title" %}
-  {% staff_card %}
+    {% staff_section title=_("Rewarded ads") ident="rewarded-title" %}
+    {% staff_card %}
     {% if not rewarded.rows %}
-      {% url 'admin:ads_rewardedadconfig_add' as rewarded_add_url %}
-      {% staff_notice tone="warning" %}<strong>{% translate "Not configured." %}</strong> {% translate "No rewarded ad exists yet, so users are told rewarded ads are not enabled." %} <a href="{{ rewarded_add_url }}">{% translate "Create a rewarded ad" %}</a>.{% endstaff_notice %}
-    {% elif not rewarded.switch_on %}
-      {% url 'admin:ads_adssettings_changelist' as ads_settings_url %}
-      {% staff_notice tone="warning" %}<strong>{% translate "Switched off." %}</strong> {% translate "Rewarded ads need both “Ads enabled” and the rewarded-ads switch in" %} <a href="{{ ads_settings_url }}">{% translate "Ads settings" %}</a>.{% endstaff_notice %}
-    {% elif not rewarded.configured %}
-      {% staff_notice tone="warning" %}<strong>{% translate "Not configured." %}</strong> {% translate "No rewarded ad is enabled with a live placement yet." %}{% endstaff_notice %}
-    {% endif %}
-    {% staff_list %}
-      {% for row in rewarded.rows %}
-        {% staff_item %}
-          <span>{{ row.config.name }} · {{ row.config.get_reward_type_display }} ·
-            {% if row.reason %}{{ row.reason }}{% else %}<strong>{% translate "Live" %}</strong>{% endif %}</span>
-          <a href="{% url 'admin:ads_rewardedadconfig_change' row.config.pk %}">{% translate "Edit" %}</a>
-        {% endstaff_item %}
-      {% endfor %}
-    {% endstaff_list %}
-    <p class="small text-body-secondary mb-0">{% translate "Starts" %} {{ rewarded.stats.starts }} · {% translate "Completed" %} {{ rewarded.stats.completions }} ({{ rewarded.stats.completion_rate }}%) · {% translate "Rewards granted" %} {{ rewarded.stats.rewards_granted }} · {% translate "Flagged" %} {{ rewarded.stats.flagged }} · <a href="{% url 'admin:ads_rewardedadview_changelist' %}">{% translate "Views" %}</a></p>
-  {% endstaff_card %}
+        {% url 'admin:ads_rewardedadconfig_add' as rewarded_add_url %}
+        {% staff_notice tone="warning" %}<strong>{% translate "Not configured." %}</strong> {% translate "No rewarded ad exists yet, so users are told rewarded ads are not enabled." %} <a href="{{ rewarded_add_url }}">{% translate "Create a rewarded ad" %}</a>.{% endstaff_notice %}
+{% elif not rewarded.switch_on %}
+    {% url 'admin:ads_adssettings_changelist' as ads_settings_url %}
+    {% staff_notice tone="warning" %}<strong>{% translate "Switched off." %}</strong> {% translate "Rewarded ads need both “Ads enabled” and the rewarded-ads switch in" %} <a href="{{ ads_settings_url }}">{% translate "Ads settings" %}</a>.{% endstaff_notice %}
+{% elif not rewarded.configured %}
+{% staff_notice tone="warning" %}<strong>{% translate "Not configured." %}</strong> {% translate "No rewarded ad is enabled with a live placement yet." %}{% endstaff_notice %}
+{% endif %}
+{% staff_list %}
+{% for row in rewarded.rows %}
+    {% staff_item %}
+    <span>{{ row.config.name }} · {{ row.config.get_reward_type_display }} ·
+    {% if row.reason %}{{ row.reason }}{% else %}<strong>{% translate "Live" %}</strong>{% endif %}</span>
+    <a href="{% url 'admin:ads_rewardedadconfig_change' row.config.pk %}">{% translate "Edit" %}</a>
+{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+<p class="small text-body-secondary mb-0">{% translate "Starts" %} {{ rewarded.stats.starts }} · {% translate "Completed" %} {{ rewarded.stats.completions }} ({{ rewarded.stats.completion_rate }}%) · {% translate "Rewards granted" %} {{ rewarded.stats.rewards_granted }} · {% translate "Flagged" %} {{ rewarded.stats.flagged }} · <a href="{% url 'admin:ads_rewardedadview_changelist' %}">{% translate "Views" %}</a></p>
+{% endstaff_card %}
 {% endstaff_section %}
 </div>
-
 {% url 'ads:placement_manager' as placements_url %}
-{% if can_place %}{% url 'ads:placement_manager' as manage_zones_url %}{% endif %}
+{% if can_place %}
+    {% url 'ads:placement_manager' as manage_zones_url %}
+{% endif %}
 {% staff_section title=_("Placements") ident="placements-title" action_url=manage_zones_url action_label=_("Manage zones") %}
-  {% if placement_rows %}
+{% if placement_rows %}
     {% staff_table label=_("Ad placements") %}
-      <thead><tr><th scope="col">{% translate "Placement" %}</th><th scope="col">{% translate "Where" %}</th><th scope="col">{% translate "State" %}</th><th scope="col">{% translate "Creatives" %}</th><th scope="col" class="text-end">{% translate "Impr." %}</th><th scope="col" class="text-end">{% translate "Clicks" %}</th><th scope="col" class="text-end">{% translate "CTR" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
-      <tbody>
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Placement" %}</th>
+            <th scope="col">{% translate "Where" %}</th>
+            <th scope="col">{% translate "State" %}</th>
+            <th scope="col">{% translate "Creatives" %}</th>
+            <th scope="col" class="text-end">{% translate "Impr." %}</th>
+            <th scope="col" class="text-end">{% translate "Clicks" %}</th>
+            <th scope="col" class="text-end">{% translate "CTR" %}</th>
+            <th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>
+        </tr>
+    </thead>
+    <tbody>
         {% for row in placement_rows %}
-          {% with placement=row.placement stats=row.stats %}
-          <tr>
-            <th scope="row"><a href="{% url 'admin:ads_adplacement_change' placement.pk %}">{{ placement.name }}</a><br><code>{{ placement.code }}</code></th>
-            <td>{% if placement.zone %}{{ placement.get_zone_display }}<br>{% endif %}<small class="text-body-secondary">{{ placement.template_reference|default:_("every page / code") }}</small></td>
-            <td>{% if placement.is_enabled %}{% staff_badge _("On") "success" %}{% else %}{% staff_badge _("Off") "warning" %}{% endif %}{% if placement.locked %} {% staff_badge _("Locked") %}{% endif %}</td>
-            <td>{% for item in row.creatives %}<div>{{ item.creative }}{% if item.campaign %} <small class="text-body-secondary">({{ item.campaign }})</small>{% endif %}</div>{% empty %}<small class="text-body-secondary">{% translate "None assigned" %}</small>{% endfor %}</td>
-            <td class="text-end">{{ stats.impressions }}</td><td class="text-end">{{ stats.clicks }}</td><td class="text-end">{{ stats.ctr }}%</td>
-            <td>
-              {% if can_place %}
-              <form method="post" action="{% url 'ads:toggle_settings' %}" class="d-flex flex-wrap gap-2">
-                {% csrf_token %}<input type="hidden" name="placement" value="{{ placement.pk }}">
-                {% if placement.is_enabled %}{% staff_button _("Disable") name="action" value="disable_placement" size="sm" %}{% else %}{% staff_button _("Enable") name="action" value="enable_placement" size="sm" %}{% endif %}
-                {% if placement.locked %}{% staff_button _("Unlock") name="action" value="toggle_lock" size="sm" %}{% else %}{% staff_button _("Lock") name="action" value="toggle_lock" size="sm" %}{% endif %}
-              </form>
-              {% endif %}
-            </td>
-          </tr>
-          {% endwith %}
+            {% with placement=row.placement stats=row.stats %}
+                <tr>
+                    <th scope="row"><a href="{% url 'admin:ads_adplacement_change' placement.pk %}">{{ placement.name }}</a><br><code>{{ placement.code }}</code></th>
+                    <td>{% if placement.zone %}{{ placement.get_zone_display }}<br>{% endif %}<small class="text-body-secondary">{{ placement.template_reference|default:_("every page / code") }}</small></td>
+                    <td>
+                        {% if placement.is_enabled %}
+                            {% staff_badge _("On") "success" %}
+                        {% else %}
+                            {% staff_badge _("Off") "warning" %}
+                        {% endif %}
+                        {% if placement.locked %}
+                            {% staff_badge _("Locked") %}
+                        {% endif %}
+                    </td>
+                    <td>{% for item in row.creatives %}<div>{{ item.creative }}{% if item.campaign %} <small class="text-body-secondary">({{ item.campaign }})</small>{% endif %}</div>{% empty %}<small class="text-body-secondary">{% translate "None assigned" %}</small>{% endfor %}</td>
+                    <td class="text-end">{{ stats.impressions }}</td>
+                    <td class="text-end">{{ stats.clicks }}</td>
+                    <td class="text-end">{{ stats.ctr }}%</td>
+                    <td>
+                        {% if can_place %}
+                            <form method="post"
+                                  action="{% url 'ads:toggle_settings' %}"
+                                  class="d-flex flex-wrap gap-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="placement" value="{{ placement.pk }}">
+                                {% if placement.is_enabled %}
+                                    {% staff_button _("Disable") name="action" value="disable_placement" size="sm" %}
+                                {% else %}
+                                    {% staff_button _("Enable") name="action" value="enable_placement" size="sm" %}
+                                {% endif %}
+                                {% if placement.locked %}
+                                    {% staff_button _("Unlock") name="action" value="toggle_lock" size="sm" %}
+                                {% else %}
+                                    {% staff_button _("Lock") name="action" value="toggle_lock" size="sm" %}
+                                {% endif %}
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endwith %}
         {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-  {% else %}
-    {% staff_empty title=_("No ad placements yet") %}{% translate "Scan the templates in the" %} <a href="{{ placements_url }}">{% translate "placement manager" %}</a> {% translate "to get started." %}{% endstaff_empty %}
-  {% endif %}
+    </tbody>
+{% endstaff_table %}
+{% else %}
+{% staff_empty title=_("No ad placements yet") %}{% translate "Scan the templates in the" %} <a href="{{ placements_url }}">{% translate "placement manager" %}</a> {% translate "to get started." %}{% endstaff_empty %}
+{% endif %}
 {% endstaff_section %}
-
-{% if can_add_campaign %}{% url 'admin:ads_campaign_add' as campaign_add_url %}{% endif %}
+{% if can_add_campaign %}
+    {% url 'admin:ads_campaign_add' as campaign_add_url %}
+{% endif %}
 {% staff_section title=_("Campaigns") ident="campaigns-title" action_url=campaign_add_url action_label=_("New campaign") %}
-  {% if campaigns %}
+{% if campaigns %}
     {% staff_table label=_("Campaigns") %}
-      <thead><tr><th scope="col">{% translate "Campaign" %}</th><th scope="col">{% translate "Type" %}</th><th scope="col">{% translate "State" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
-      <tbody>
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Campaign" %}</th>
+            <th scope="col">{% translate "Type" %}</th>
+            <th scope="col">{% translate "State" %}</th>
+            <th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>
+        </tr>
+    </thead>
+    <tbody>
         {% for campaign in campaigns %}
-          <tr>
-            <th scope="row"><a href="{% url 'admin:ads_campaign_change' campaign.pk %}">{{ campaign.name }}</a></th>
-            <td>{{ campaign.get_type_display }}</td>
-            <td>{% if campaign.is_active %}{% staff_badge _("Active") "success" %}{% else %}{% staff_badge _("Paused") "warning" %}{% endif %}{% if campaign.locked %} {% staff_badge _("Locked") %}{% endif %}</td>
-            <td>
-              {% if can_change_campaigns %}
-              <form method="post" action="{% url 'ads:toggle_settings' %}" class="d-flex flex-wrap gap-2">
-                {% csrf_token %}<input type="hidden" name="campaign" value="{{ campaign.pk }}">
-                {% if campaign.is_active %}{% staff_button _("Pause") name="action" value="disable_campaign" size="sm" %}{% else %}{% staff_button _("Activate") name="action" value="enable_campaign" size="sm" %}{% endif %}
-                {% if campaign.locked %}{% staff_button _("Unlock") name="action" value="toggle_campaign_lock" size="sm" %}{% else %}{% staff_button _("Lock") name="action" value="toggle_campaign_lock" size="sm" %}{% endif %}
-              </form>
-              {% endif %}
-            </td>
-          </tr>
+            <tr>
+                <th scope="row"><a href="{% url 'admin:ads_campaign_change' campaign.pk %}">{{ campaign.name }}</a></th>
+                <td>{{ campaign.get_type_display }}</td>
+                <td>
+                    {% if campaign.is_active %}
+                        {% staff_badge _("Active") "success" %}
+                    {% else %}
+                        {% staff_badge _("Paused") "warning" %}
+                    {% endif %}
+                    {% if campaign.locked %}
+                        {% staff_badge _("Locked") %}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if can_change_campaigns %}
+                        <form method="post"
+                              action="{% url 'ads:toggle_settings' %}"
+                              class="d-flex flex-wrap gap-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="campaign" value="{{ campaign.pk }}">
+                            {% if campaign.is_active %}
+                                {% staff_button _("Pause") name="action" value="disable_campaign" size="sm" %}
+                            {% else %}
+                                {% staff_button _("Activate") name="action" value="enable_campaign" size="sm" %}
+                            {% endif %}
+                            {% if campaign.locked %}
+                                {% staff_button _("Unlock") name="action" value="toggle_campaign_lock" size="sm" %}
+                            {% else %}
+                                {% staff_button _("Lock") name="action" value="toggle_campaign_lock" size="sm" %}
+                            {% endif %}
+                        </form>
+                    {% endif %}
+                </td>
+            </tr>
         {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-  {% else %}
-    {% staff_empty title=_("No campaigns yet") %}<a href="{{ campaign_add_url }}">{% translate "Create a campaign" %}</a> {% translate "(a house campaign works for testing)." %}{% endstaff_empty %}
-  {% endif %}
+    </tbody>
+{% endstaff_table %}
+{% else %}
+{% staff_empty title=_("No campaigns yet") %}<a href="{{ campaign_add_url }}">{% translate "Create a campaign" %}</a> {% translate "(a house campaign works for testing)." %}{% endstaff_empty %}
+{% endif %}
 {% endstaff_section %}
-
 {% staff_section title=_("Creatives") ident="creatives-title" %}
-  {% if creative_rows %}
+{% if creative_rows %}
     {% staff_table label=_("Creatives") %}
-      <thead><tr><th scope="col">{% translate "Creative" %}</th><th scope="col">{% translate "Type" %}</th><th scope="col">{% translate "Campaign" %}</th><th scope="col" class="text-end">{% translate "Impr." %}</th><th scope="col" class="text-end">{% translate "Clicks" %}</th><th scope="col" class="text-end">{% translate "CTR" %}</th></tr></thead>
-      <tbody>
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Creative" %}</th>
+            <th scope="col">{% translate "Type" %}</th>
+            <th scope="col">{% translate "Campaign" %}</th>
+            <th scope="col" class="text-end">{% translate "Impr." %}</th>
+            <th scope="col" class="text-end">{% translate "Clicks" %}</th>
+            <th scope="col" class="text-end">{% translate "CTR" %}</th>
+        </tr>
+    </thead>
+    <tbody>
         {% for row in creative_rows %}
-          {% with creative=row.creative stats=row.stats %}
-          <tr>
-            <th scope="row"><a href="{% url 'admin:ads_adcreative_change' creative.pk %}">{{ creative.name }}</a></th>
-            <td>{{ creative.get_creative_type_display }}</td>
-            <td>{{ creative.campaign.name }}</td>
-            <td class="text-end">{{ stats.impressions }}</td><td class="text-end">{{ stats.clicks }}</td><td class="text-end">{{ stats.ctr }}%</td>
-          </tr>
-          {% endwith %}
+            {% with creative=row.creative stats=row.stats %}
+                <tr>
+                    <th scope="row"><a href="{% url 'admin:ads_adcreative_change' creative.pk %}">{{ creative.name }}</a></th>
+                    <td>{{ creative.get_creative_type_display }}</td>
+                    <td>{{ creative.campaign.name }}</td>
+                    <td class="text-end">{{ stats.impressions }}</td>
+                    <td class="text-end">{{ stats.clicks }}</td>
+                    <td class="text-end">{{ stats.ctr }}%</td>
+                </tr>
+            {% endwith %}
         {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-  {% else %}
-    {% url 'admin:ads_adcreative_add' as creative_add_url %}
-    {% staff_empty title=_("No creatives yet") %}<a href="{{ creative_add_url }}">{% translate "Add a creative" %}</a> {% translate "to a campaign." %}{% endstaff_empty %}
-  {% endif %}
+    </tbody>
+{% endstaff_table %}
+{% else %}
+{% url 'admin:ads_adcreative_add' as creative_add_url %}
+{% staff_empty title=_("No creatives yet") %}<a href="{{ creative_add_url }}">{% translate "Add a creative" %}</a> {% translate "to a campaign." %}{% endstaff_empty %}
+{% endif %}
 {% endstaff_section %}
 {% endblock %}

@@ -32,6 +32,7 @@ from apps.core.admin_nav_catalog import (
     UrlEntry,
 )
 from apps.core.app_service import app_enabled
+from apps.core.permissions import user_has_perm, user_is_staff
 
 __all__ = [
     "BADGE_VARIANTS",
@@ -72,6 +73,7 @@ def _registered_models() -> dict[str, Any]:
 
 
 def listed_model_labels() -> set[str]:
+    """Return all model labels declared in the navigation catalog."""
     return {
         entry.label
         for group in NAV_GROUPS
@@ -108,9 +110,9 @@ def _model_item(
 
 def _url_item(request: HttpRequest, entry: UrlEntry) -> NavItem | None:
     user = request.user
-    if not user.is_active or not user.is_staff:
+    if not user.is_active or not user_is_staff(user):
         return None
-    if entry.permission and not user.has_perm(entry.permission):
+    if entry.permission and not user_has_perm(user, entry.permission):
         return None
     try:
         url = reverse(entry.url_name)
@@ -403,6 +405,7 @@ def tabs_for_path(request: HttpRequest, model_label: str) -> list[dict[str, Any]
 
 
 def account_links(request: HttpRequest) -> list[dict[str, str]]:
+    """Return member account shortcuts whose route is currently available."""
     entries = [
         (_("My dashboard"), "layout-dashboard", "users:dashboard"),
         (_("My profile"), "user-round", "users:profile"),

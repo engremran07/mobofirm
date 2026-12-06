@@ -1,3 +1,5 @@
+"""Tests for privacy migration."""
+
 from __future__ import annotations
 
 from importlib import import_module
@@ -12,6 +14,8 @@ from django.utils.crypto import salted_hmac
 
 
 class DevicePrivacyMigrationTests(TransactionTestCase):
+    """Device privacy migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("devices", "0007_os_credential_identity"),
     )
@@ -20,6 +24,7 @@ class DevicePrivacyMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -29,6 +34,7 @@ class DevicePrivacyMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_existing_ips_are_hashed_and_raw_metadata_is_removed(self):
+        """Existing ips are hashed and raw metadata is removed."""
         migration_module = import_module(
             "apps.devices.migrations.0008_hash_device_event_ips_and_remove_raw_identifiers"
         )

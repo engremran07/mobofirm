@@ -1,26 +1,32 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% staff_button _("Back to editing") href=change_url %}
-  {% if is_live %}{% staff_button _("Open the live page") href=page.get_absolute_url target="_blank" %}{% endif %}
+    {% staff_button _("Back to editing") href=change_url %}
+    {% if is_live %}
+        {% staff_button _("Open the live page") href=page.get_absolute_url target="_blank" %}
+    {% endif %}
 {% endblock %}
 {% block page_body %}
-{% staff_card title=_("Publication state") ident="preview-status" %}
-  {% staff_row %}
+    {% staff_card title=_("Publication state") ident="preview-status" %}
+    {% staff_row %}
     {% staff_badge page.get_status_display "info" %}
-    {% if is_live %}{% staff_badge _("Live now") "success" %}{% else %}{% staff_badge _("Not visible on the public site") "warning" %}{% endif %}
+    {% if is_live %}
+        {% staff_badge _("Live now") "success" %}
+    {% else %}
+        {% staff_badge _("Not visible on the public site") "warning" %}
+    {% endif %}
     {% staff_badge page.get_access_level_display "info" %}
-  {% endstaff_row %}
-  <p class="small text-body-secondary mb-0">
+{% endstaff_row %}
+<p class="small text-body-secondary mb-0">
     {{ rendered.reading_minutes }} {% translate "min read" %}
-    {% if page.publish_at %}&middot; {% translate "publishes" %} {{ page.publish_at|date:"j M Y H:i" }}{% endif %}
-    {% if page.unpublish_at %}&middot; {% translate "unpublishes" %} {{ page.unpublish_at|date:"j M Y H:i" }}{% endif %}
-  </p>
+    {% if page.publish_at %}· {% translate "publishes" %} {{ page.publish_at|date:"j M Y H:i" }}{% endif %}
+    {% if page.unpublish_at %}· {% translate "unpublishes" %} {{ page.unpublish_at|date:"j M Y H:i" }}{% endif %}
+</p>
 {% endstaff_card %}
 <article class="card" aria-labelledby="preview-title">
-  <div class="card-body">
-    <h2 class="h4" id="preview-title">{{ page.title }}</h2>
-    <div class="console-staff-prose d-flex flex-column gap-3">{{ rendered.html|safe }}</div>
-  </div>
+    <div class="card-body">
+        <h2 class="h4" id="preview-title">{{ page.title }}</h2>
+        <div class="console-staff-prose d-flex flex-column gap-3">{{ rendered.html|safe }}</div>
+    </div>
 </article>
 {% endblock %}

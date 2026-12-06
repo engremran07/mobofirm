@@ -1,13 +1,11 @@
 // =============================================================================
 // AdminLTE 4.10.2 seam - selective SCSS, re-skinned.
-//
 // Only the app shell is taken from AdminLTE: wrapper grid, header, sidebar
 // (incl. mini rail, off-canvas, treeview) and footer. Cards, widgets, info/small
 // boxes, timelines, ribbons, direct-chat, callouts and all demo CSS are NOT
 // imported: the console owns them as c-* components. AdminLTE's `--lte-*`
 // sidebar variables are pointed at the `--mf-sidebar-*` tokens so one token
 // source drives light, dark and high-contrast.
-//
 // Shell class contract kept from AdminLTE (JS in frontend/src/admin/js toggles
 // these on <body>): sidebar-expand-lg, sidebar-mini, sidebar-collapse,
 // sidebar-open, sidebar-without-hover, fixed-header; elements app-wrapper,
@@ -42,26 +40,7 @@ $lte-app-footer-border-top: 1px solid var(--mf-border);
 @import "admin-lte/src/scss/mixins/search-field";
 
 @layer vendor {
-  @keyframes fadeIn {
-    from {
-      opacity: 0;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes fadeOut {
-    from {
-      opacity: 1;
-    }
-
-    to {
-      opacity: 0;
-    }
-  }
-
+  @import "admin-lte/src/scss/mixins/animations";
   @import "admin-lte/src/scss/root";
   @import "admin-lte/src/scss/app-wrapper";
   @import "admin-lte/src/scss/app-header";

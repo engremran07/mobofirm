@@ -125,7 +125,7 @@ def test_cancelling_a_topup_uses_the_app_dialog_not_a_native_one(live_server):
         page.wait_for_load_state("load")
         assert page.get_by_text("Top-up request cancelled.").is_visible()
 
-    assert native == []
+    assert not native
     assert not failures, "\n".join(failures)
 
 

@@ -9,7 +9,7 @@ const adminOut = fileURLToPath(new URL("./static/build/admin/", import.meta.url)
 const entry = (path) => fileURLToPath(new URL(path, import.meta.url));
 
 // Two independent builds share this file:
-//   `vite build`               -> public site, static/build/*
+//   `vite build`               -> public site, static/build/* (hashed names + manifest)
 //   `vite build --mode admin`  -> staff console, static/build/admin/* (hashed names + manifest)
 // The public build must never wipe the admin output, so it cleans its own files only.
 const cleanPublicOutput = () => ({
@@ -50,6 +50,7 @@ const publicConfig = {
   build: {
     outDir: buildRoot,
     emptyOutDir: false,
+    manifest: true,
     cssCodeSplit: true,
     rollupOptions: {
       input: {
@@ -60,9 +61,9 @@ const publicConfig = {
         "editor-core": entry("./frontend/src/editor-core.js"),
       },
       output: {
-        entryFileNames: "[name].js",
-        chunkFileNames: "chunks/[name].js",
-        assetFileNames: "[name][extname]",
+        entryFileNames: "assets/[name]-[hash].js",
+        chunkFileNames: "assets/chunks/[name]-[hash].js",
+        assetFileNames: "assets/[name]-[hash][extname]",
       },
     },
   },

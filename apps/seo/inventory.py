@@ -3,7 +3,7 @@ resolver. Discovery never implies indexation: every URL is classified by policy.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -16,8 +16,8 @@ from django.urls.resolvers import RoutePattern, URLPattern, URLResolver
 
 from .contracts import ResolvedSEO
 from .managers import default_manager
-from .models import Issue, PageObservation
-from .policy import is_private_path, route_ref
+from .models import Issue, Metadata, PageObservation, SEOSettings
+from .policy import ROUTE_LABEL, is_private_path, route_ref
 from .resolver import resolve as resolve_seo
 from .rules import GROUP_BY_PAGE_TYPE, OBJECT_GROUPS
 from .sitemap_registry import get_raw_sitemaps, get_sitemaps
@@ -36,7 +36,12 @@ def serving_host() -> str:
     return origin_host or "localhost"
 
 
-def resolve_path(path: str) -> ResolvedSEO | None:
+def resolve_path(
+    path: str,
+    *,
+    settings_row: SEOSettings | None = None,
+    metadata_by_ref: Mapping[tuple[str, str], Metadata | None] | None = None,
+) -> ResolvedSEO | None:
     """What the resolver intends for a site path, without an HTTP round trip."""
     try:
         match = resolve(urlsplit(path).path)
@@ -44,7 +49,31 @@ def resolve_path(path: str) -> ResolvedSEO | None:
         return None
     request = RequestFactory().get(path, HTTP_HOST=serving_host())
     request.resolver_match = match
-    return resolve_seo(request, {})
+    return resolve_seo(
+        request,
+        {},
+        settings_row=settings_row,
+        metadata_by_ref=metadata_by_ref,
+    )
+
+
+def route_metadata_overrides(
+    paths: Iterable[str],
+) -> dict[tuple[str, str], Metadata | None]:
+    """Load route-level overrides for a set of static paths in one query."""
+    overrides: dict[tuple[str, str], Metadata | None] = {
+        route_ref(path): None for path in paths
+    }
+    route_ids = [object_id for label, object_id in overrides if label == ROUTE_LABEL]
+    if route_ids:
+        for metadata in Metadata.objects.select_related("seo").filter(
+            seo__content_type__app_label="seo",
+            seo__content_type__model="seosettings",
+            seo__object_id__in=route_ids,
+            seo__is_deleted=False,
+        ):
+            overrides[(ROUTE_LABEL, metadata.seo.object_id)] = metadata
+    return overrides
 
 
 @dataclass(frozen=True)
@@ -151,8 +180,8 @@ def discover_entries() -> list[tuple[str, str]]:
     entries: dict[str, str] = {}
     for _name, path in iter_static_routes():
         entries.setdefault(path, "urlconf")
-    for path in in_sitemap:
-        entries[path] = f"sitemap:{in_sitemap[path]}"
+    for path, source in in_sitemap.items():
+        entries[path] = f"sitemap:{source}"
     return sorted(entries.items())
 
 

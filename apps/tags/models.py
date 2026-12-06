@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
 from django.utils.text import slugify
@@ -8,6 +8,9 @@ from solo.models import SingletonModel
 
 from apps.core.models import SoftDeleteModel, TimestampedModel
 from apps.tags.models_tagged_item import TaggedItem
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import ManyRelatedManager
 
 # Legacy enhanced models removed - archived in apps/core/versions/
 # Keeping import placeholder for historical migration compatibility
@@ -19,6 +22,10 @@ from apps.tags.models_tagged_item import TaggedItem
 
 
 class Tag(TimestampedModel, SoftDeleteModel):
+    if TYPE_CHECKING:
+        # Reverse side of the blog's ``Post.tags``; tags never imports the blog app.
+        posts: ManyRelatedManager[Any, Any]
+
     name = models.CharField(
         max_length=64, unique=True, help_text="Use concise, reusable names."
     )
@@ -49,6 +56,7 @@ class Tag(TimestampedModel, SoftDeleteModel):
         related_name="merged_from",
         help_text="Soft-merge: redirects this tag to another canonical tag.",
     )
+    merge_into_id: int | None
     parent = models.ForeignKey(
         "self",
         null=True,
@@ -85,7 +93,7 @@ class Tag(TimestampedModel, SoftDeleteModel):
         blank=True, default="", help_text="Editable comma-separated synonyms."
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta):
         ordering: ClassVar[list[str]] = ["name"]
         verbose_name = "Tag"
         verbose_name_plural = "Tags"
@@ -137,7 +145,7 @@ class TagsSettings(SingletonModel):
         default=True, help_text="Expose tag usage counts in public views."
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Tags Settings"
 
     def __str__(self) -> str:

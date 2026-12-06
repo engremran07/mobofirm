@@ -6,16 +6,42 @@ from typing import Any, ClassVar
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import UploadedFile
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.fields.files import FieldFile
+
+MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+def validate_profile_image_size(value: FieldFile | UploadedFile) -> None:
+    if not getattr(value, "_committed", False):
+        size = value.size
+        if size is None or size > MAX_PROFILE_IMAGE_BYTES:
+            raise ValidationError(
+                "Profile image size must be known and no larger than 2 MiB."
+            )
 
 
 class Profile(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile"
     )
-    avatar = models.ImageField(upload_to="profiles/avatars/", null=True, blank=True)
-    cover = models.ImageField(upload_to="profiles/covers/", null=True, blank=True)
+    avatar = models.ImageField(
+        upload_to="profiles/avatars/",
+        null=True,
+        blank=True,
+        validators=[validate_profile_image_size],
+        help_text="Profile image (2 MiB maximum).",
+    )
+    cover = models.ImageField(
+        upload_to="profiles/covers/",
+        null=True,
+        blank=True,
+        validators=[validate_profile_image_size],
+        help_text="Profile cover image (2 MiB maximum).",
+    )
     bio = models.TextField(max_length=1000, blank=True, default="")
     website = models.URLField(blank=True, default="")
     location = models.CharField(max_length=100, blank=True, default="")

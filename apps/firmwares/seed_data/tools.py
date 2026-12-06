@@ -7,8 +7,6 @@ and carry no download link of their own.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from apps.firmwares.models import FlashingGuideTemplate, FlashingTool
 
 from .chipsets import (
@@ -22,49 +20,7 @@ from .chipsets import (
     tensor,
     unisoc,
 )
-
-
-@dataclass(frozen=True)
-class ToolCategorySeed:
-    slug: str
-    name: str
-    description: str
-    icon: str
-    sort_order: int
-
-
-@dataclass(frozen=True)
-class ToolSeed:
-    slug: str
-    name: str
-    category: str
-    description: str
-    tool_type: str
-    platform: str
-    risk_level: str
-    official_url: str = ""
-    download_url: str = ""
-    features: tuple[str, ...] = ()
-    requirements: tuple[str, ...] = ()
-    instructions: str = ""
-    brands: tuple[str, ...] = ()
-    chipsets: tuple[str, ...] = ()
-    featured: bool = False
-
-
-@dataclass(frozen=True)
-class GuideSeed:
-    """One flashing guide generated through the guide service for a brand or model."""
-
-    guide_type: str
-    brand: str
-    title: str
-    intro: str
-    tools: tuple[str, ...]
-    model_name: str = ""
-    chipset_filter: str = ""
-    body: str = ""
-
+from .types import GuideSeed, ToolCategorySeed, ToolSeed
 
 TOOL_CATEGORIES: tuple[ToolCategorySeed, ...] = (
     ToolCategorySeed(
@@ -166,7 +122,7 @@ _QUALCOMM_CHIPSETS = (
     sd("632"),
 )
 
-TOOLS: tuple[ToolSeed, ...] = (
+_TOOL_SEEDS: tuple[ToolSeed, ...] = (
     ToolSeed(
         slug="android-sdk-platform-tools",
         name="Android SDK Platform-Tools",
@@ -733,6 +689,8 @@ TOOLS: tuple[ToolSeed, ...] = (
         chipsets=_APPLE_CHIPSETS,
     ),
 )
+
+TOOLS: tuple[ToolSeed, ...] = (*_TOOL_SEEDS,)
 
 GUIDE_PLATFORM_TOOLS = ("android-sdk-platform-tools",)
 GUIDE_XIAOMI_TOOLS = ("miflash-tool", "mi-unlock-tool", "android-sdk-platform-tools")

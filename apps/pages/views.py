@@ -1,3 +1,5 @@
+"""Public views for listing and rendering CMS pages."""
+
 from __future__ import annotations
 
 from django.http import Http404, HttpRequest, HttpResponse

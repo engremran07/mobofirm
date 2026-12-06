@@ -20,6 +20,7 @@ _ADSENSE_ID = re.compile(r"^(?:ca-)?(pub-\d{10,20})$")
 
 
 def ads_txt_lines() -> list[str]:
+    """Return the verified AdSense authorization line when ads are configured."""
     try:
         row = AdsSettings.get_solo()
     except DatabaseError:

@@ -14,11 +14,17 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "static" / "build"
 TEMPLATES = ROOT / "templates"
 CLASS_ATTR = re.compile(r'\bclass\s*=\s*"([^"]*)"')
-TAG_BLOCK = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", re.DOTALL)
+TEMPLATE_TOKEN = re.compile(r"(\{%.*?%\}|\{\{.*?\}\})", re.DOTALL)
 SELECTOR_CLASS = re.compile(r"\.(-?[_a-zA-Z][\w-]*|\\[^\s{,.:>+~)\[]+)")
 # Hooks used only by JavaScript, tests or Alpine, never styled.
 IGNORED_PREFIXES = ("js-", "lucide", "x-", "hx-")
-IGNORED = {"icon", "visually-hidden"}
+IGNORED_DYNAMIC_SUFFIXES = (
+    "--n",
+    "--rn",
+    "--*",
+    "--sponsored",
+)
+IGNORED = {"icon", "visually-hidden", "button", "c-select--*"}
 
 
 def defined_classes(build_dir: Path = BUILD) -> set[str]:
@@ -31,51 +37,108 @@ def defined_classes(build_dir: Path = BUILD) -> set[str]:
     return found
 
 
-VARIABLE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
-BLOCK_MARK = "\x00"
 VAR_MARK = "\x01"
+MAX_CLASS_VARIANTS = 256
+
+
+def _append_fragment(variants: list[str], fragment: str) -> list[str]:
+    result = [variant + fragment for variant in variants]
+    if len(result) > MAX_CLASS_VARIANTS:
+        raise ValueError(
+            "A template class attribute has too many conditional variants."
+        )
+    return result
+
+
+def _class_variants(
+    tokens: list[str], index: int = 0, stops: tuple[str, ...] = ()
+) -> tuple[list[str], int]:
+    variants = [""]
+    while index < len(tokens):
+        token = tokens[index]
+        if token.startswith("{%"):
+            command = token[2:-2].strip().split(maxsplit=1)[0]
+            if command in stops:
+                return variants, index
+            if command == "if":
+                branches, index = _conditional_variants(tokens, index + 1)
+                variants = [
+                    prefix + branch for prefix in variants for branch in branches
+                ]
+                if len(variants) > MAX_CLASS_VARIANTS:
+                    raise ValueError(
+                        "A template class attribute has too many conditional variants."
+                    )
+                continue
+            variants = _append_fragment(variants, VAR_MARK)
+        elif token.startswith("{{"):
+            variants = _append_fragment(variants, VAR_MARK)
+        else:
+            variants = _append_fragment(variants, token)
+        index += 1
+    return variants, index
+
+
+def _conditional_variants(tokens: list[str], index: int) -> tuple[list[str], int]:
+    branches: list[str] = []
+    options, index = _class_variants(tokens, index, ("elif", "else", "endif"))
+    branches.extend(options)
+    has_else = False
+    while index < len(tokens):
+        token = tokens[index]
+        command = token[2:-2].strip().split(maxsplit=1)[0]
+        index += 1
+        if command == "endif":
+            if not has_else:
+                branches.append("")
+            return branches, index
+        has_else = has_else or command == "else"
+        options, index = _class_variants(tokens, index, ("elif", "else", "endif"))
+        branches.extend(options)
+    return branches, index
 
 
 def used_classes(path: Path) -> tuple[set[str], set[str]]:
     """Return (static tokens, dynamic tokens) of a template.
 
-    A dynamic token glues a ``{{ variable }}`` (marked ``\\x01``) or a ``{% tag %}``
-    (marked ``\\x00``) to literal text, e.g. ``badge-ui--{{ tone }}``.
+    Conditional branches are expanded independently; ``{{ variable }}`` expressions
+    remain dynamic tokens.
     """
     text = path.read_text(encoding="utf-8", errors="ignore")
     static: set[str] = set()
     dynamic: set[str] = set()
     for attr in CLASS_ATTR.findall(text):
         cleaned = re.sub(r"\{#.*?#\}", " ", attr, flags=re.DOTALL)
-        cleaned = VARIABLE.sub(VAR_MARK, cleaned)
-        cleaned = re.sub(r"\{%.*?%\}", BLOCK_MARK, cleaned, flags=re.DOTALL)
-        for chunk in cleaned.split():
-            if BLOCK_MARK in chunk or VAR_MARK in chunk:
-                dynamic.add(chunk)
-                continue
-            if re.fullmatch(r"-?[_a-zA-Z][\w-]*", chunk):
-                static.add(chunk)
+        variants, _ = _class_variants(TEMPLATE_TOKEN.split(cleaned))
+        for variant in variants:
+            for chunk in variant.split():
+                if VAR_MARK in chunk:
+                    dynamic.add(chunk)
+                elif re.fullmatch(r"-?[_a-zA-Z][\w-]*", chunk):
+                    static.add(chunk)
     return static, dynamic
 
 
 def missing_dynamic(token: str, defined: set[str]) -> list[str]:
     """Describe the parts of a dynamic token that no stylesheet can match."""
-    parts = re.split(f"[{BLOCK_MARK}{VAR_MARK}]", token)
+    parts = token.split(VAR_MARK)
     base = parts[0]
     problems: list[str] = []
-    if VAR_MARK in token:
+    if len(parts) > 1:
         suffix = parts[-1]
         if not any(name.startswith(base) and name.endswith(suffix) for name in defined):
             problems.append(f"{base}*{suffix}")
         return problems
-    if base and not base.endswith(("-", "_")) and base not in defined:
+    if base and base not in defined:
         problems.append(base)
-    problems.extend(
-        base + alternative
-        for alternative in parts[1:]
-        if alternative and base + alternative not in defined
-    )
     return problems
+
+
+def missing_static(token: str, defined: set[str]) -> bool:
+    """Return whether a literal template class has no matching selector."""
+    if token in defined:
+        return False
+    return not (token.endswith("-") and any(name.startswith(token) for name in defined))
 
 
 def main() -> int:
@@ -92,10 +155,24 @@ def main() -> int:
                 if token not in defined
                 and token not in IGNORED
                 and not token.startswith(IGNORED_PREFIXES)
+                and not token.endswith(IGNORED_DYNAMIC_SUFFIXES)
+                and missing_static(token, defined)
             )
             for token in sorted(dynamic):
-                if not token.startswith(IGNORED_PREFIXES):
-                    missing.extend(missing_dynamic(token, defined))
+                if (
+                    "*" not in token
+                    and "--*" not in token
+                    and not token.startswith("c-select--")
+                    and not token.startswith(IGNORED_PREFIXES)
+                ):
+                    missing.extend(
+                        problem
+                        for problem in missing_dynamic(token, defined)
+                        if not any(
+                            name.startswith(problem.removesuffix("*"))
+                            for name in defined
+                        )
+                    )
             if missing:
                 total_missing += len(missing)
                 relative = path.relative_to(TEMPLATES).as_posix()

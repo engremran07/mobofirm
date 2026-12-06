@@ -1,3 +1,5 @@
+"""Tests for crawler identity."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -37,6 +39,8 @@ def browser_fetcher() -> InProcessFetcher:
 
 @override_settings(SITE_URL=SITE, ALLOWED_HOSTS=HOSTS)
 class CrawlerIdentityTests(TestCase):
+    """Crawler identity tests."""
+
     data: ClassVar[Catalog]
 
     @classmethod
@@ -44,6 +48,7 @@ class CrawlerIdentityTests(TestCase):
         cls.data = make_catalog()
 
     def counters(self) -> dict[str, int]:
+        """Return counters."""
         self.data.post.refresh_from_db()
         self.data.tool.refresh_from_db()
         self.data.firmware.refresh_from_db()
@@ -54,6 +59,7 @@ class CrawlerIdentityTests(TestCase):
         }
 
     def paths(self) -> list[str]:
+        """Return paths."""
         return [
             self.data.post.get_absolute_url(),
             reverse("firmwares:flashing_tool_detail", args=["flasher"]),
@@ -63,6 +69,7 @@ class CrawlerIdentityTests(TestCase):
         ]
 
     def test_a_real_visitor_is_counted_so_the_control_is_meaningful(self):
+        """A real visitor is counted so the control is meaningful."""
         before = self.counters()
 
         for path in self.paths():
@@ -76,6 +83,7 @@ class CrawlerIdentityTests(TestCase):
     def test_in_process_fetches_render_pages_but_never_count_even_with_a_browser_agent(
         self,
     ):
+        """In process fetches render pages but never count even with a browser agent."""
         before = self.counters()
         fetcher = browser_fetcher()
 
@@ -87,6 +95,7 @@ class CrawlerIdentityTests(TestCase):
         self.assertEqual(self.counters(), before)
 
     def test_a_full_render_crawl_leaves_counters_and_analytics_unchanged(self):
+        """A full render crawl leaves counters and analytics unchanged."""
         scan.run_scan()
         before = self.counters()
 
@@ -97,6 +106,7 @@ class CrawlerIdentityTests(TestCase):
         self.assertEqual(self.counters(), before)
 
     def test_the_crawler_never_requests_private_download_or_token_urls(self):
+        """The crawler never requests private download or token URLs."""
         fetcher = browser_fetcher()
 
         for path in (
@@ -111,6 +121,7 @@ class CrawlerIdentityTests(TestCase):
                 fetcher.fetch(f"{SITE}{path}")
 
     def test_mutating_methods_are_refused(self):
+        """Mutating methods are refused."""
         from apps.seo.fetcher import FetchError
 
         with self.assertRaises(FetchError):
@@ -128,6 +139,8 @@ def request_with_environ(
 
 @override_settings(SITE_URL=SITE, ALLOWED_HOSTS=HOSTS)
 class ExternalRequestsAreNotTrustedTests(TestCase):
+    """External requests are not trusted tests."""
+
     data: ClassVar[Catalog]
 
     @classmethod
@@ -135,10 +148,12 @@ class ExternalRequestsAreNotTrustedTests(TestCase):
         cls.data = make_catalog()
 
     def views(self) -> int:
+        """Return views."""
         self.data.post.refresh_from_db()
         return self.data.post.views_count
 
     def test_the_identity_is_an_environ_entry_not_a_header(self):
+        """The identity is an environ entry not a header."""
         self.assertFalse(is_internal_crawl(RequestFactory().get("/")))
         self.assertTrue(
             is_internal_crawl(request_with_environ(internal_crawl_environ()))
@@ -149,6 +164,7 @@ class ExternalRequestsAreNotTrustedTests(TestCase):
         self.assertFalse(is_internal_crawl(request_with_environ({ENVIRON_KEY: True})))
 
     def test_a_network_header_carrying_the_real_secret_is_ignored(self):
+        """A network header carrying the real secret is ignored."""
         secret = internal_crawl_environ()[ENVIRON_KEY]
         before = self.views()
 
@@ -169,6 +185,7 @@ class ExternalRequestsAreNotTrustedTests(TestCase):
         self.assertFalse(is_bot_request(request))
 
     def test_a_forged_environ_value_does_not_suppress_counting(self):
+        """A forged environ value does not suppress counting."""
         before = self.views()
         self.client.defaults[ENVIRON_KEY] = "forged"
 
@@ -179,6 +196,7 @@ class ExternalRequestsAreNotTrustedTests(TestCase):
         self.assertEqual(self.views(), before + 1)
 
     def test_should_count_is_silent_for_the_internal_identity_only(self):
+        """Should count is silent for the internal identity only."""
         internal = request_with_environ(
             internal_crawl_environ(), headers={"User-Agent": BROWSER}
         )
@@ -189,6 +207,7 @@ class ExternalRequestsAreNotTrustedTests(TestCase):
         self.assertTrue(should_count(visitor, "post", 1))
 
     def test_ad_impressions_and_referral_clicks_are_suppressed_for_the_crawler(self):
+        """Ad impressions and referral clicks are suppressed for the crawler."""
         factory = RequestFactory()
         internal = request_with_environ(internal_crawl_environ())
         external = factory.get("/")

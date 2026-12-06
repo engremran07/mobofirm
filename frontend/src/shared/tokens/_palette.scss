@@ -1,22 +1,18 @@
 // =============================================================================
 // SINGLE SOURCE OF TRUTH - colour palettes.
-//
 // This file and ../tokens/_scale.scss are the ONLY places in the repository where a raw
 // colour literal (hex / rgb() / hsl()) may be written. Everything else - public SCSS/CSS,
 // console SCSS, templates, Python format_html badges - must use a `--mf-*` custom
 // property, a Bootstrap `--bs-*` bridge value, or a `u-*` / `c-*` / component class.
 // `tests/backend/admin/test_admin_theme.py` fails the build when that rule is broken.
-//
 // One hex per line, `name: #rrggbb,` - the drift guard parses these maps to check
 // light/dark parity and WCAG AA contrast, so keep that exact shape.
-//
 // How to add a colour:
 //   1. add `name: #rrggbb,` to BOTH $light and $dark (and to the high-contrast maps when
 //      it is a text/surface colour);
 //   2. use it as `var(--mf-name)`; if it is a text/surface pair, add the pair to the
 //      contrast list in tests/backend/admin/test_admin_theme.py;
 //   3. never copy the hex anywhere else.
-//
 // Brand: teal accent #0b7376 (light) / #72d9ce (dark), warm paper neutrals in light,
 // blue-slate neutrals in dark.
 // =============================================================================
@@ -33,8 +29,8 @@ $light: (
   accent: #0b7376,
   accent-strong: #07595d,
   accent-ink: #ffffff,
-  accent-warm: #b86143,
-  accent-cool: #686bb2,
+  accent-warm: #9f482f,
+  accent-cool: #585a9a,
   share-x: #000000,
   share-facebook: #0866ff,
   share-whatsapp: #25d366,
@@ -46,6 +42,12 @@ $light: (
   danger: #a43838,
   danger-ink: #ffffff,
   info: #1d5a96,
+  tier-free: #28664d,
+  tier-free-soft: #e6f2e9,
+  tier-featured: #80530c,
+  tier-featured-soft: #fbf0d8,
+  tier-paid: #585a9a,
+  tier-paid-soft: #eeedfa,
   focus: #07595d,
   rust: #a2492c,
   amber-ink: #8a4a00,
@@ -55,7 +57,6 @@ $light: (
   skeleton-base: #e7e1d6,
   skeleton-shine: #f6f2ea,
 );
-
 $dark: (
   page: #151c24,
   surface: #1d2730,
@@ -81,6 +82,12 @@ $dark: (
   danger: #ff9292,
   danger-ink: #2b0d0d,
   info: #8fc2f5,
+  tier-free: #81d6a3,
+  tier-free-soft: #20382c,
+  tier-featured: #f1c476,
+  tier-featured-soft: #3a301d,
+  tier-paid: #a8a9eb,
+  tier-paid-soft: #303049,
   focus: #a8eee5,
   rust: #f0a183,
   amber-ink: #f1c476,
@@ -104,7 +111,6 @@ $light-extra: (
   card-edge: "var(--mf-border)",
   overlay: "rgb(14 22 28 / 52%)",
 );
-
 $dark-extra: (
   shadow-rgb: "0 0 0",
   shadow-alpha: 28%,
@@ -139,10 +145,15 @@ $light-high: (
   danger-ink: #ffffff,
   focus: #0033cc,
   info: #0b3d75,
+  tier-free: #0e4d2e,
+  tier-free-soft: #e5f2e9,
+  tier-featured: #5c3a00,
+  tier-featured-soft: #f7eedc,
+  tier-paid: #2e2f79,
+  tier-paid-soft: #e8e8f7,
   skeleton-base: #dcdcdc,
   skeleton-shine: #f2f2f2,
 );
-
 $dark-high: (
   page: #000000,
   surface: #0b0b0b,
@@ -162,6 +173,12 @@ $dark-high: (
   danger-ink: #2b0000,
   focus: #ffe14d,
   info: #b8dcff,
+  tier-free: #9af0b9,
+  tier-free-soft: #142418,
+  tier-featured: #ffd98a,
+  tier-featured-soft: #2c250c,
+  tier-paid: #c3c4ff,
+  tier-paid-soft: #202047,
   skeleton-base: #262626,
   skeleton-shine: #3a3a3a,
 );
@@ -180,7 +197,6 @@ $content-light: (
   c-pink: #b8286f,
   c-gray: #57626f,
 );
-
 $content-dark: (
   c-red: #ff8a8a,
   c-orange: #ffae66,

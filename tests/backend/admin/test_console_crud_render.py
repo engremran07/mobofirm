@@ -1,4 +1,5 @@
-"""Every registered ModelAdmin renders its console CRUD pages (list, add, change, history, delete).
+"""Every registered ModelAdmin renders its console CRUD pages (list, add, change,
+history, delete).
 
 Beyond "200 OK" the pages must honour the console contract: server-rendered with
 Django's own templates overridden 1:1, CSRF on every POST form, no executable inline
@@ -11,18 +12,23 @@ from __future__ import annotations
 import re
 
 import pytest
-from django.contrib import admin
-from django.contrib.auth import get_user_model
 from django.db import models
 from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.ads.models import Campaign
+from apps.core.utils.managers import default_manager
 from apps.firmwares.models import Brand
-from tests.backend.admin.admin_model_factory import admin_pk, build_row
+from apps.users.models import CustomUser
+from tests.backend.admin.admin_model_factory import (
+    admin_pk,
+    build_row,
+    registered_admins,
+)
 
+REGISTERED_ADMINS = registered_admins()
 REGISTERED: list[type[models.Model]] = sorted(
-    admin.site._registry, key=lambda model: model._meta.label_lower
+    REGISTERED_ADMINS, key=lambda model: model._meta.label_lower
 )
 
 INLINE_SCRIPT = re.compile(
@@ -35,17 +41,20 @@ STOCK_ASSET = re.compile(r"/static/admin/(?:js|css)/", re.IGNORECASE)
 NATIVE_DIALOG = re.compile(r"\b(?:confirm|alert|prompt)\(")
 
 
-@pytest.fixture
-def superuser(db):
-    return get_user_model().objects.create_superuser(
+@pytest.fixture(name="superuser")
+def fixture_superuser(db):
+    """Provide superuser."""
+    del db  # requested for its side effect
+    return CustomUser.objects.create_superuser(
         username="crud-render-admin",
         email="crud-render-admin@example.test",
         password="x-test-password-123",
     )
 
 
-@pytest.fixture
-def client(superuser) -> Client:
+@pytest.fixture(name="client")
+def fixture_client(superuser) -> Client:
+    """Provide client."""
     test_client = Client()
     test_client.force_login(superuser)
     return test_client
@@ -77,8 +86,9 @@ def assert_console_markup(response, label: str) -> str:
 @pytest.mark.parametrize("model", REGISTERED, ids=lambda m: m._meta.label_lower)
 @pytest.mark.django_db
 def test_list_and_add_pages_follow_the_console_contract(model, client, superuser):
+    """List and add pages follow the console contract."""
     label = model._meta.label_lower
-    model_admin = admin.site._registry[model]
+    model_admin = REGISTERED_ADMINS[model]
     listing = client.get(reverse(_name(model, "changelist")))
     assert listing.status_code == 200, label
     assert_console_markup(listing, f"{label} list")
@@ -93,10 +103,11 @@ def test_list_and_add_pages_follow_the_console_contract(model, client, superuser
 def test_change_history_and_delete_pages_follow_the_console_contract(
     model, client, superuser
 ):
+    """Change history and delete pages follow the console contract."""
     label = model._meta.label_lower
     instance = build_row(model)
     pk = admin_pk(instance)
-    model_admin = admin.site._registry[model]
+    model_admin = REGISTERED_ADMINS[model]
     change = client.get(reverse(_name(model, "change"), args=[pk]))
     assert change.status_code == 200, label
     assert_console_markup(change, f"{label} change")
@@ -108,11 +119,24 @@ def test_change_history_and_delete_pages_follow_the_console_contract(
         assert delete.status_code == 200, label
         html = assert_console_markup(delete, f"{label} delete")
         assert 'name="post"' in html or "protected" in html or "permission" in html
-        assert model._default_manager.filter(pk=instance.pk).exists(), label
+        assert default_manager(model).filter(pk=instance.pk).exists(), label
+
+
+@pytest.mark.django_db
+def test_empty_list_keeps_all_out_of_band_targets_present(client):
+    """Empty changelists retain every node referenced by HTMX out-of-band swaps."""
+    html = client.get(reverse(_name(Campaign, "changelist"))).content.decode()
+
+    for target in ("c-cl-box", "c-cl-filters", "c-cl-params"):
+        assert f'id="{target}"' in html
+    assert 'hx-indicator="#c-cl-box"' in html
+    assert "#c-cl-filters:outerMorph" in html
+    assert "#c-cl-params:outerMorph" in html
 
 
 @pytest.mark.django_db
 def test_results_region_and_out_of_band_targets_exist(client):
+    """Results region and out of band targets exist."""
     build_row(Campaign)
     html = client.get(reverse(_name(Campaign, "changelist"))).content.decode()
     for hook in (
@@ -133,6 +157,7 @@ def test_results_region_and_out_of_band_targets_exist(client):
 
 @pytest.mark.django_db
 def test_htmx_request_returns_the_fragment_without_the_shell(client):
+    """HTMX request returns the fragment without the shell."""
     build_row(Campaign)
     url = reverse(_name(Campaign, "changelist"))
     full = client.get(url).content.decode()
@@ -144,6 +169,7 @@ def test_htmx_request_returns_the_fragment_without_the_shell(client):
 
 @pytest.mark.django_db
 def test_search_and_filter_links_keep_state_and_report_chips(client):
+    """Search and filter links keep state and report chips."""
     build_row(Campaign)
     url = reverse(_name(Campaign, "changelist"))
     html = client.get(url, {"q": "zzz-no-such-campaign"}).content.decode()
@@ -154,6 +180,7 @@ def test_search_and_filter_links_keep_state_and_report_chips(client):
 
 @pytest.mark.django_db
 def test_related_popup_is_a_dialog_fragment(client):
+    """Related popup is a dialog fragment."""
     url = reverse(_name(Brand, "add"))
     dialog = client.get(
         f"{url}?_popup=1", headers={"HX-Request": "true", "HX-Target": "console-dialog"}
@@ -168,6 +195,7 @@ def test_related_popup_is_a_dialog_fragment(client):
 
 @pytest.mark.django_db
 def test_popup_save_answers_with_the_popup_response_marker(client):
+    """Popup save answers with the popup response marker."""
     url = reverse(_name(Brand, "add"))
     response = client.post(
         f"{url}?_popup=1",
@@ -192,12 +220,13 @@ def test_popup_save_answers_with_the_popup_response_marker(client):
 
 @pytest.mark.django_db
 def test_delete_confirmation_needs_a_post_and_a_csrf_token(client):
+    """Delete confirmation needs a post and a CSRF token."""
     campaign = build_row(Campaign)
     url = reverse(_name(Campaign, "delete"), args=[campaign.pk])
     page = client.get(url).content.decode()
     assert "csrfmiddlewaretoken" in page
     assert Campaign.objects.filter(pk=campaign.pk).exists()
     guarded = Client(enforce_csrf_checks=True)
-    guarded.force_login(get_user_model().objects.get(username="crud-render-admin"))
+    guarded.force_login(CustomUser.objects.get(username="crud-render-admin"))
     assert guarded.post(url, {"post": "yes"}).status_code == 403
     assert Campaign.objects.filter(pk=campaign.pk).exists()

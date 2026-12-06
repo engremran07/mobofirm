@@ -1,19 +1,31 @@
 {% extends "base.html" %}
 {% block title %}My bounties | {{ site_name }}{% endblock %}
 {% block content %}
-<div class="site-container py-4 py-lg-5 bounty-page">
-  {% include "components/breadcrumbs.html" with current="My bounties" parent_label="Bounties" parent_url="/bounty/" %}
-  {% include "components/page_header.html" with eyebrow="Bounty" title="My bounties" %}
-  <div class="bounty-mine">
-    <section class="surface-card p-4" aria-labelledby="mine-posted"><h2 class="h5" id="mine-posted"><i data-lucide="gift" class="icon" aria-hidden="true"></i> Posted by me</h2>
-      <ul class="bounty-list">{% for bounty in posted %}<li><a href="{% url 'bounty:detail' pk=bounty.pk %}">{{ bounty.target_label }}</a><span class="bounty-list__meta">{{ bounty.credits }} credits {% include "bounty/_status.html" with bounty=bounty %}</span></li>{% empty %}<li class="muted">You have not posted a bounty.</li>{% endfor %}</ul>
-    </section>
-    <section class="surface-card p-4" aria-labelledby="mine-claimed"><h2 class="h5" id="mine-claimed"><i data-lucide="wrench" class="icon" aria-hidden="true"></i> I am working on</h2>
-      <ul class="bounty-list">{% for bounty in claimed %}<li><a href="{% url 'bounty:detail' pk=bounty.pk %}">{{ bounty.target_label }}</a><span class="bounty-list__meta">{{ bounty.credits }} credits {% include "bounty/_status.html" with bounty=bounty %}</span></li>{% empty %}<li class="muted">Nothing yet.</li>{% endfor %}</ul>
-    </section>
-    <section class="surface-card p-4" aria-labelledby="mine-won"><h2 class="h5" id="mine-won"><i data-lucide="trophy" class="icon" aria-hidden="true"></i> Paid to me</h2>
-      <ul class="bounty-list">{% for bounty in won %}<li><a href="{% url 'bounty:detail' pk=bounty.pk %}">{{ bounty.target_label }}</a><span class="bounty-list__meta">{{ bounty.credits }} credits on {{ bounty.settled_at|date:"j M Y" }}</span></li>{% empty %}<li class="muted">No bounty payouts yet.</li>{% endfor %}</ul>
-    </section>
-  </div>
-</div>
+    <div class="site-container py-4 py-lg-5 bounty-page">
+        {% include "components/breadcrumbs.html" with current="My bounties" parent_label="Bounties" parent_url="/bounty/" %}
+        {% include "components/page_header.html" with eyebrow="Bounty" title="My bounties" %}
+        <div class="bounty-mine">
+            <section class="surface-card p-4" aria-labelledby="mine-posted">
+                <h2 class="h5"
+                    id="mine-posted"><i data-lucide="gift"
+                                        class="icon"
+                                        aria-hidden="true"></i> Posted by me</h2>
+                <ul class="bounty-list">{% for bounty in posted %}<li><a href="{% url 'bounty:detail' pk=bounty.pk %}">{{ bounty.target_label }}</a><span class="bounty-list__meta">{{ bounty.credits }} credits {% include "bounty/_status.html" with bounty=bounty %}</span></li>{% empty %}<li class="muted">You have not posted a bounty.</li>{% endfor %}</ul>
+            </section>
+            <section class="surface-card p-4" aria-labelledby="mine-claimed">
+                <h2 class="h5"
+                    id="mine-claimed"><i data-lucide="wrench"
+                                         class="icon"
+                                         aria-hidden="true"></i> I am working on</h2>
+                <ul class="bounty-list">{% for bounty in claimed %}<li><a href="{% url 'bounty:detail' pk=bounty.pk %}">{{ bounty.target_label }}</a><span class="bounty-list__meta">{{ bounty.credits }} credits {% include "bounty/_status.html" with bounty=bounty %}</span></li>{% empty %}<li class="muted">Nothing yet.</li>{% endfor %}</ul>
+            </section>
+            <section class="surface-card p-4" aria-labelledby="mine-won">
+                <h2 class="h5"
+                    id="mine-won"><i data-lucide="trophy"
+                                     class="icon"
+                                     aria-hidden="true"></i> Paid to me</h2>
+                <ul class="bounty-list">{% for bounty in won %}<li><a href="{% url 'bounty:detail' pk=bounty.pk %}">{{ bounty.target_label }}</a><span class="bounty-list__meta">{{ bounty.credits }} credits on {{ bounty.settled_at|date:"j M Y" }}</span></li>{% empty %}<li class="muted">No bounty payouts yet.</li>{% endfor %}</ul>
+            </section>
+        </div>
+    </div>
 {% endblock %}

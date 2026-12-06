@@ -6,6 +6,7 @@ import uuid
 import zoneinfo
 from datetime import datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
 from django.apps import apps
@@ -13,7 +14,7 @@ from django.contrib.admin.utils import flatten_fieldsets
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connection, models
+from django.db import DatabaseError, connection, models
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -44,8 +45,10 @@ from apps.shop.unlock_models import AdUnlockProgress, AdUnlockTicket
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def gold(db) -> PackageTier:
+@pytest.fixture(name="gold")
+def fixture_gold(db) -> PackageTier:
+    """Provide gold."""
+    del db  # requested for its side effect
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -56,18 +59,21 @@ def gold(db) -> PackageTier:
     )
 
 
-@pytest.fixture
-def root(staff) -> Client:
+@pytest.fixture(name="root")
+def fixture_root(staff) -> Client:
+    """Provide root."""
     client = Client(headers={"HX-Request": "true"})
     client.force_login(staff)
     return client
 
 
 def pay(order: Order, staff) -> Order:
+    """Pay."""
     return services.mark_order_paid(order.pk, staff_user=staff, reference="ref")
 
 
 def buy(user, tier: PackageTier, staff) -> Order:
+    """Return buy."""
     return pay(services.create_order(user, tier), staff)
 
 
@@ -76,6 +82,7 @@ class TestPackageRules:
 
     @staticmethod
     def build(**fields) -> PackageTier:
+        """Build."""
         values = {
             "name": "Rule",
             "slug": "rule",
@@ -86,6 +93,7 @@ class TestPackageRules:
         return PackageTier(**values)
 
     def test_a_consistent_package_is_valid(self):
+        """A consistent package is valid."""
         self.build(
             extra_daily_files=5, unlock_by_ads_free=True, slot_reset_credits=10
         ).full_clean()
@@ -120,12 +128,14 @@ class TestPackageRules:
         ],
     )
     def test_inconsistent_combinations_name_the_field(self, fields, field):
+        """Inconsistent combinations name the field."""
         with pytest.raises(ValidationError) as caught:
             self.build(**fields).full_clean()
 
         assert field in caught.value.message_dict
 
     def test_every_seeded_package_passes_validation(self):
+        """Every seeded package passes validation."""
         call_command("seed_packages", verbosity=0)
 
         packages = list(PackageTier.objects.all())
@@ -135,18 +145,24 @@ class TestPackageRules:
 
 
 class TestPackageBuilder:
+    """Package builder tests."""
+
     def test_every_editable_field_is_in_the_builder_form(self):
+        """Every editable field is in the builder form."""
         editable = {
             field.name
             for field in PackageTier._meta.concrete_fields
             if field.editable and not field.primary_key
         }
 
-        in_form = set(flatten_fieldsets(PackageTierAdmin.fieldsets))
+        tier_fieldsets = PackageTierAdmin.fieldsets
+        assert tier_fieldsets is not None
+        in_form = set(flatten_fieldsets(tier_fieldsets))
 
         assert editable <= in_form, sorted(editable - in_form)
 
     def test_the_preview_reads_every_limit_a_holder_meets(self, root):
+        """The preview reads every limit a holder meets."""
         package = PackageTier.objects.create(
             name="Wide",
             slug="wide",
@@ -179,6 +195,7 @@ class TestPackageBuilder:
             assert expected in text
 
     def test_pricing_and_detail_render_the_fair_use_and_blog_rules(self, client):
+        """Pricing and detail render the fair use and blog rules."""
         package = PackageTier.objects.create(
             name="Wide",
             slug="wide",
@@ -204,6 +221,7 @@ class TestPackageBuilder:
             assert "3 articles per month" in text
 
     def test_the_default_package_cannot_be_deleted(self, root, default_tier):
+        """The default package cannot be deleted."""
         url = reverse("admin:shop_packagetier_delete", args=[default_tier.pk])
 
         assert root.get(url).status_code == 403
@@ -212,6 +230,7 @@ class TestPackageBuilder:
     def test_a_package_with_holders_is_protected_from_deletion(
         self, root, staff, user, pro_tier
     ):
+        """A package with holders is protected from deletion."""
         buy(user, pro_tier, staff)
 
         response = root.post(
@@ -225,7 +244,10 @@ class TestPackageBuilder:
 
 
 class TestPackageLifecycle:
+    """Package lifecycle tests."""
+
     def test_provisioning_is_keyed_on_the_order(self, user, pro_tier):
+        """Provisioning is keyed on the order."""
         order = services.create_order(user, pro_tier)
 
         first = services.activate_package(user, pro_tier, order=order)
@@ -237,6 +259,7 @@ class TestPackageLifecycle:
     def test_refunding_a_renewal_gives_back_the_period_it_extended(
         self, user, staff, pro_tier
     ):
+        """Refunding a renewal gives back the period it extended."""
         first_order = buy(user, pro_tier, staff)
         first = UserPackage.objects.get(order=first_order)
         second_order = buy(user, pro_tier, staff)
@@ -252,6 +275,7 @@ class TestPackageLifecycle:
     def test_refunding_an_upgrade_restores_the_previous_package(
         self, user, staff, pro_tier, gold
     ):
+        """Refunding an upgrade restores the previous package."""
         pro_order = buy(user, pro_tier, staff)
         gold_order = buy(user, gold, staff)
 
@@ -264,6 +288,7 @@ class TestPackageLifecycle:
     def test_a_period_that_ended_by_time_is_not_brought_back(
         self, user, staff, pro_tier
     ):
+        """A period that ended by time is not brought back."""
         first_order = buy(user, pro_tier, staff)
         second_order = buy(user, pro_tier, staff)
         UserPackage.objects.filter(order=first_order).update(
@@ -281,6 +306,7 @@ class TestPackageLifecycle:
     def test_a_staff_cancelled_period_is_not_brought_back(
         self, user, staff, pro_tier, gold
     ):
+        """A staff cancelled period is not brought back."""
         pro_order = buy(user, pro_tier, staff)
         services.cancel_package(UserPackage.objects.get(order=pro_order))
         gold_order = buy(user, gold, staff)
@@ -290,6 +316,7 @@ class TestPackageLifecycle:
         assert entitlements.active_package(user) is None
 
     def test_refunding_twice_changes_nothing_more(self, user, staff, pro_tier, gold):
+        """Refunding twice changes nothing more."""
         buy(user, pro_tier, staff)
         gold_order = buy(user, gold, staff)
 
@@ -301,6 +328,7 @@ class TestPackageLifecycle:
         )
 
     def test_the_expiry_task_also_ends_stale_unlock_tickets(self, user, make_firmware):
+        """The expiry task also ends stale unlock tickets."""
         firmware = make_firmware("free")
         content_type, object_id = entitlements.file_ref(firmware)
         stale = AdUnlockTicket.objects.create(
@@ -322,13 +350,17 @@ class TestPackageLifecycle:
         assert tasks.expire_packages() == {"packages": 0, "unlock_tickets": 0}
 
     def test_the_sweep_declares_time_limits(self):
+        """The sweep declares time limits."""
         assert tasks.expire_packages.soft_time_limit == tasks.SWEEP_SOFT_TIME_LIMIT
         assert tasks.expire_packages.time_limit == tasks.SWEEP_TIME_LIMIT
         assert tasks.SWEEP_SOFT_TIME_LIMIT < tasks.SWEEP_TIME_LIMIT
 
 
 class TestWindows:
+    """Windows tests."""
+
     def test_day_and_month_bounds_follow_the_local_calendar_across_dst(self):
+        """Day and month bounds follow the local calendar across dst."""
         berlin = zoneinfo.ZoneInfo("Europe/Berlin")
         utc = zoneinfo.ZoneInfo("UTC")
 
@@ -348,6 +380,7 @@ class TestWindows:
             assert real_seconds(entitlements._day_bounds(autumn)) == 25 * 3600
 
     def test_december_rolls_over_to_january(self):
+        """December rolls over to january."""
         moment = datetime(2027, 12, 31, 23, 59, tzinfo=zoneinfo.ZoneInfo("UTC"))
 
         with timezone.override(zoneinfo.ZoneInfo("UTC")):
@@ -358,6 +391,7 @@ class TestWindows:
     def test_a_file_served_just_before_local_midnight_counts_in_the_old_day(
         self, user, default_tier, make_firmware
     ):
+        """A file served just before local midnight counts in the old day."""
         tokyo = zoneinfo.ZoneInfo("Asia/Tokyo")
         PackageTier.objects.filter(pk=default_tier.pk).update(
             limit_files=1, fair_monthly_files=0
@@ -381,6 +415,7 @@ class TestWindows:
     def test_the_package_window_starts_at_the_renewal_not_the_first_purchase(
         self, user, staff, make_firmware
     ):
+        """The package window starts at the renewal not the first purchase."""
         package = PackageTier.objects.create(
             name="Total",
             slug="total",
@@ -400,15 +435,20 @@ class TestWindows:
 
 
 class TestResolverCost:
+    """Resolver cost tests."""
+
     @staticmethod
     def shop_default_reads(queries: CaptureQueriesContext) -> int:
+        """Return shop default reads."""
         return sum(
             ' FROM "shop_packagetier"' in q["sql"] for q in queries.captured_queries
         )
 
+    @pytest.mark.usefixtures("default_tier")
     def test_a_package_holder_never_reads_the_default_package(
-        self, user, staff, pro_tier, default_tier
+        self, user, staff, pro_tier
     ):
+        """A package holder never reads the default package."""
         buy(user, pro_tier, staff)
 
         with CaptureQueriesContext(connection) as queries:
@@ -422,15 +462,16 @@ class TestResolverCost:
         assert len(shop_queries) == 3
         assert self.shop_default_reads(queries) == 0
 
-    def test_an_account_without_a_package_reads_the_default_package_once(
-        self, user, default_tier
-    ):
+    @pytest.mark.usefixtures("default_tier")
+    def test_an_account_without_a_package_reads_the_default_package_once(self, user):
+        """An account without a package reads the default package once."""
         with CaptureQueriesContext(connection) as queries:
             entitlements.effective_entitlements(user)
 
         assert self.shop_default_reads(queries) == 1
 
     def test_the_usage_meters_cost_one_query_per_window_pair(self, user, default_tier):
+        """The usage meters cost one query per window pair."""
         PackageTier.objects.filter(pk=default_tier.pk).update(
             limit_files=5, limit_size=2, fair_daily_files=3, fair_monthly_files=9
         )
@@ -448,6 +489,7 @@ class TestResolverCost:
         assert len(queries) == len(usage) == 2
 
     def test_the_pricing_page_reads_the_packages_in_one_query(self, client):
+        """The pricing page reads the packages in one query."""
         for number in range(6):
             PackageTier.objects.create(
                 name=f"Tier {number}",
@@ -464,7 +506,10 @@ class TestResolverCost:
 
 
 class TestFileReferences:
+    """File references tests."""
+
     def test_every_generic_reference_has_a_declared_disposition(self):
+        """Every generic reference has a declared disposition."""
         holders = {
             model.__name__
             for model in apps.get_app_config("shop").get_models()
@@ -477,9 +522,11 @@ class TestFileReferences:
 
         assert holders == set(file_references.FILE_REFERENCES)
 
+    @pytest.mark.usefixtures("staff")
     def test_deleting_a_file_purges_its_unlocks_and_quota_but_keeps_the_order(
-        self, user, staff, make_firmware
+        self, user, make_firmware
     ):
+        """Deleting a file purges its unlocks and quota but keeps the order."""
         firmware = make_firmware("paid", "4.00")
         keep = make_firmware("free")
         content_type, object_id = entitlements.file_ref(firmware)
@@ -519,6 +566,7 @@ class TestFileReferences:
         assert entitlements.purchased_unserved(user) == []
 
     def test_purging_twice_is_a_no_op(self, user, make_firmware):
+        """Purging twice is a no op."""
         firmware = make_firmware("free")
         content_type, object_id = entitlements.file_ref(firmware)
         QuotaConsumption.objects.create(
@@ -531,7 +579,34 @@ class TestFileReferences:
         assert first == {"unlock_rows": 0, "quota_rows": 1}
         assert second == {"unlock_rows": 0, "quota_rows": 0}
 
+    def test_purging_rolls_back_unlock_deletion_if_quota_delete_fails(
+        self, user, make_firmware
+    ):
+        """Purging rolls back unlock deletion if quota delete fails."""
+        firmware = make_firmware("paid", "4.00")
+        content_type, object_id = entitlements.file_ref(firmware)
+        ticket = AdUnlockTicket.objects.create(
+            user=user,
+            content_type=content_type,
+            object_id=object_id,
+            kind="free",
+            required=3,
+            progress=1,
+        )
+
+        with (
+            patch(
+                "apps.shop.file_references.QuotaConsumption.objects.filter",
+                side_effect=DatabaseError("simulated quota cleanup failure"),
+            ),
+            pytest.raises(DatabaseError, match="simulated quota cleanup failure"),
+        ):
+            file_references.purge_file_references(firmware)
+
+        assert AdUnlockTicket.objects.filter(pk=ticket.pk).exists()
+
     def test_a_deleted_purchase_is_not_listed_in_the_library(self, user, make_firmware):
+        """A deleted purchase is not listed in the library."""
         firmware = make_firmware("paid", "4.00")
         content_type, object_id = entitlements.file_ref(firmware)
         order = Order.objects.create(
@@ -555,9 +630,12 @@ class TestFileReferences:
 
 
 class TestOverrideAudit:
+    """Override audit tests."""
+
     def test_a_package_override_saved_through_the_admin_is_audited(
         self, root, staff, user, pro_tier
     ):
+        """A package override saved through the admin is audited."""
         held = services.activate_package(user, pro_tier)
 
         response = root.post(
@@ -580,9 +658,11 @@ class TestOverrideAudit:
         assert row.snapshot["scope"] == "package"
         assert row.snapshot["limit_files"] == 500
 
+    @pytest.mark.usefixtures("staff")
     def test_deleting_overrides_in_bulk_leaves_one_audit_row_each(
-        self, root, staff, user, other, pro_tier
+        self, root, user, other, pro_tier
     ):
+        """Deleting overrides in bulk leaves one audit row each."""
         first = PackageQuotaOverride.objects.create(
             user_package=services.activate_package(user, pro_tier),
             limit_files=5,
@@ -609,6 +689,7 @@ class TestOverrideAudit:
         ) == sorted([(user.pk, "deleted"), (other.pk, "deleted")])
 
     def test_bulk_deleting_account_overrides_is_audited(self, root, staff, user):
+        """Bulk deleting account overrides is audited."""
         override = UserQuotaOverride.objects.create(
             user=user, reason="Goodwill", limit_files=9, granted_by=staff
         )
@@ -629,9 +710,9 @@ class TestOverrideAudit:
             )
         ) == ["deleted"]
 
-    def test_the_account_of_an_existing_override_is_read_only(
-        self, root, staff, user, other
-    ):
+    @pytest.mark.usefixtures("other")
+    def test_the_account_of_an_existing_override_is_read_only(self, root, staff, user):
+        """The account of an existing override is read only."""
         override = UserQuotaOverride.objects.create(
             user=user, reason="Goodwill", limit_files=9, granted_by=staff
         )
@@ -644,6 +725,7 @@ class TestOverrideAudit:
     def test_the_admin_lists_do_not_query_per_row(
         self, root, staff, make_user, pro_tier
     ):
+        """The admin lists do not query per row."""
         names = ("packagequotaoverride", "quotaconsumption", "order")
         file_type = ContentType.objects.get_for_model(Order)
 
@@ -679,9 +761,12 @@ class TestOverrideAudit:
 
 
 class TestUserPackageAdminCreation:
+    """User package admin creation tests."""
+
     def test_a_package_created_by_staff_announces_its_activation(
         self, root, user, pro_tier, django_capture_on_commit_callbacks
     ):
+        """A package created by staff announces its activation."""
         seen: list[dict] = []
         event_bus.subscribe(services.PACKAGE_ACTIVATED_EVENT, seen.append)
         now = timezone.now()

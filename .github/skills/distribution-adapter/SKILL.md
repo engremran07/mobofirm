@@ -5,10 +5,9 @@ argument-hint: "[platform_kind]"
 ---
 # Distribution Adapter
 
-1. Read `docs/04-backend/distribution.md`,
-   `apps/distribution/channels.py`, `platforms.py`, `catalog.py`, and the
-   adapter tests. Confirm that the platform is implemented and registered before
-   changing it.
+1. Read `docs/04-backend/distribution.md`, `apps/distribution/channels.py`,
+   `platforms.py`, `catalog.py`, and the adapter tests. Confirm that the
+   platform is implemented and registered before changing it.
 2. Verify endpoint, API version, scopes, media requirements, and limits against
    current official provider documentation. Do not copy API versions or feature
    claims from prompts.

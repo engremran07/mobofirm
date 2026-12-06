@@ -28,15 +28,19 @@ MIN_WATCH = 5
 
 
 class Clock:
+    """Clock used by these tests."""
+
     def __init__(self) -> None:
         self.now = timezone.now()
 
     def advance(self, seconds: float) -> None:
+        """Return advance."""
         self.now += timedelta(seconds=seconds)
 
 
 @pytest.fixture(name="clock")
 def clock_fixture() -> Iterator[Clock]:
+    """Provide clock."""
     clock = Clock()
     with patch("django.utils.timezone.now", side_effect=lambda: clock.now):
         yield clock
@@ -44,13 +48,14 @@ def clock_fixture() -> Iterator[Clock]:
 
 @pytest.fixture(autouse=True)
 def fresh_cache() -> Iterator[None]:
+    """Provide fresh cache."""
     cache.clear()
     yield
     cache.clear()
 
 
-@pytest.fixture
-def free_tier(default_tier: PackageTier) -> PackageTier:
+@pytest.fixture(name="free_tier")
+def fixture_free_tier(default_tier: PackageTier) -> PackageTier:
     """The default package: 2 new files a day, unlock by 3 ads (free) or 2 (featured)."""
     PackageTier.objects.filter(pk=default_tier.pk).update(
         unlock_by_ads_free=True,
@@ -64,8 +69,10 @@ def free_tier(default_tier: PackageTier) -> PackageTier:
     return default_tier
 
 
-@pytest.fixture
-def unlock_ad(db) -> RewardedAdConfig:
+@pytest.fixture(name="unlock_ad")
+def fixture_unlock_ad(db) -> RewardedAdConfig:
+    """Provide unlock ad."""
+    del db  # requested for its side effect
     row = AdsSettings.get_solo()
     row.ads_enabled = True
     row.rewarded_ads_enabled = True
@@ -83,8 +90,10 @@ def unlock_ad(db) -> RewardedAdConfig:
     )
 
 
-@pytest.fixture
-def client_for() -> Callable[..., Client]:
+@pytest.fixture(name="client_for")
+def fixture_client_for() -> Callable[..., Client]:
+    """Provide client for."""
+
     def build(user: Any, *, csrf: bool = False) -> Client:
         client = Client(enforce_csrf_checks=csrf)
         client.force_login(user)
@@ -96,9 +105,10 @@ def client_for() -> Callable[..., Client]:
     return build
 
 
-@pytest.fixture
-def over_quota(free_tier, user, make_firmware) -> Any:
+@pytest.fixture(name="over_quota")
+def fixture_over_quota(free_tier, user, make_firmware) -> Any:
     """``user`` has used the whole daily allowance; returns a further free file."""
+    del free_tier  # requested for its side effect
     for _ in range(2):
         entitlements.consume_quota(user, make_firmware(), reason="free")
     return make_firmware()
@@ -120,6 +130,7 @@ def watch(
 
 
 def run_unlock(client, config, ticket, clock, ads: int) -> list[dict[str, Any]]:
+    """Run unlock."""
     results = []
     for index in range(ads):
         if index:
@@ -129,12 +140,16 @@ def run_unlock(client, config, ticket, clock, ads: int) -> list[dict[str, Any]]:
 
 
 class TestOffer:
-    def test_no_offer_while_the_allowance_lasts(
-        self, free_tier, unlock_ad, user, make_firmware
-    ):
+    """Offer tests."""
+
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_no_offer_while_the_allowance_lasts(self, user, make_firmware):
+        """No offer while the allowance lasts."""
         assert ad_unlock.offer(user, make_firmware()).state == ad_unlock.QUOTA_OK
 
-    def test_an_over_quota_free_file_can_be_unlocked(self, unlock_ad, user, over_quota):
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_an_over_quota_free_file_can_be_unlocked(self, user, over_quota):
+        """An over quota free file can be unlocked."""
         offer = ad_unlock.offer(user, over_quota)
 
         assert (offer.state, offer.required, offer.kind) == (
@@ -145,22 +160,25 @@ class TestOffer:
         assert offer.visible and not offer.can_watch
 
     def test_the_offer_needs_a_configured_unlock_ad(self, user, over_quota):
+        """The offer needs a configured unlock ad."""
         offer = ad_unlock.offer(user, over_quota)
 
         assert offer.state == ad_unlock.UNAVAILABLE
         with pytest.raises(ad_unlock.UnlockRefused):
             ad_unlock.start_ticket(user, over_quota)
 
+    @pytest.mark.usefixtures("unlock_ad")
     def test_a_package_without_unlocks_offers_nothing(
-        self, free_tier, unlock_ad, user, over_quota
+        self, free_tier, user, over_quota
     ):
+        """A package without unlocks offers nothing."""
         PackageTier.objects.filter(pk=free_tier.pk).update(unlock_by_ads_free=False)
 
         assert ad_unlock.offer(user, over_quota).state == ad_unlock.NONE
 
-    def test_ad_free_packages_never_see_an_offer(
-        self, free_tier, unlock_ad, user, over_quota, pro_tier
-    ):
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_ad_free_packages_never_see_an_offer(self, user, over_quota, pro_tier):
+        """Ad free packages never see an offer."""
         PackageTier.objects.filter(pk=pro_tier.pk).update(
             ad_free=True,
             applies_to_featured=False,
@@ -177,32 +195,34 @@ class TestOffer:
         }
         assert ad_unlock.rule_for(user, "free").enabled is False
 
-    def test_unverified_accounts_are_asked_to_verify(
-        self, free_tier, unlock_ad, make_user, make_firmware
-    ):
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_unverified_accounts_are_asked_to_verify(self, make_user, make_firmware):
+        """Unverified accounts are asked to verify."""
         member = make_user("unverified-unlock", verified=False)
         for _ in range(2):
             entitlements.consume_quota(member, make_firmware(), reason="free")
 
         assert ad_unlock.offer(member, make_firmware()).state == ad_unlock.VERIFY
 
-    def test_paid_files_cannot_be_unlocked_by_ads(
-        self, free_tier, unlock_ad, user, make_firmware
-    ):
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_paid_files_cannot_be_unlocked_by_ads(self, user, make_firmware):
+        """Paid files cannot be unlocked by ads."""
         paid = make_firmware("paid", "5.00")
 
         assert ad_unlock.offer(user, paid).state == ad_unlock.NONE
         with pytest.raises(ad_unlock.UnlockRefused):
             ad_unlock.start_ticket(user, paid)
 
-    def test_anonymous_visitors_get_no_offer(self, free_tier, unlock_ad, make_firmware):
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_anonymous_visitors_get_no_offer(self, make_firmware):
+        """Anonymous visitors get no offer."""
         from django.contrib.auth.models import AnonymousUser
 
         assert ad_unlock.offer(AnonymousUser(), make_firmware()).state == ad_unlock.NONE
 
-    def test_a_featured_file_is_offered_with_its_own_count(
-        self, free_tier, unlock_ad, user, make_firmware
-    ):
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_a_featured_file_is_offered_with_its_own_count(self, user, make_firmware):
+        """A featured file is offered with its own count."""
         offer = ad_unlock.offer(user, make_firmware("featured"))
 
         assert (offer.state, offer.required, offer.kind) == (
@@ -211,9 +231,11 @@ class TestOffer:
             "featured",
         )
 
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
     def test_a_package_that_includes_featured_needs_no_unlock(
-        self, free_tier, unlock_ad, user, make_firmware, pro_tier
+        self, user, make_firmware, pro_tier
     ):
+        """A package that includes featured needs no unlock."""
         services.activate_package(user, pro_tier)
 
         assert (
@@ -222,7 +244,11 @@ class TestOffer:
 
 
 class TestTicket:
-    def test_one_ticket_per_user_and_file(self, unlock_ad, user, over_quota):
+    """Ticket tests."""
+
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_one_ticket_per_user_and_file(self, user, over_quota):
+        """One ticket per user and file."""
         first = ad_unlock.start_ticket(user, over_quota)
         again = ad_unlock.start_ticket(user, over_quota)
 
@@ -231,7 +257,9 @@ class TestTicket:
         assert (first.required, first.progress, first.status) == (3, 0, "open")
         assert first.reference == f"unlock:{first.pk}"
 
-    def test_the_offer_then_tracks_progress(self, unlock_ad, user, over_quota):
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_the_offer_then_tracks_progress(self, user, over_quota):
+        """The offer then tracks progress."""
         ad_unlock.start_ticket(user, over_quota)
 
         offer = ad_unlock.offer(user, over_quota)
@@ -239,9 +267,9 @@ class TestTicket:
         assert offer.state == ad_unlock.IN_PROGRESS and offer.can_watch
         assert "unlock%3A" in offer.watch_url and "ref=" in offer.watch_url
 
-    def test_the_database_allows_only_one_ticket_per_file(
-        self, unlock_ad, user, over_quota
-    ):
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_the_database_allows_only_one_ticket_per_file(self, user, over_quota):
+        """The database allows only one ticket per file."""
         from django.db import IntegrityError, transaction
 
         ticket = ad_unlock.start_ticket(user, over_quota)
@@ -257,9 +285,12 @@ class TestTicket:
 
 
 class TestFullUnlock:
+    """Full unlock tests."""
+
     def test_three_ads_unlock_one_file_without_using_the_allowance(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Three ads unlock one file without using the allowance."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         assert not check_download_access(user, over_quota).allowed
@@ -286,6 +317,7 @@ class TestFullUnlock:
     def test_the_unlock_is_spent_by_the_download_and_cannot_be_reused(
         self, unlock_ad, user, over_quota, client_for, clock, make_firmware
     ):
+        """The unlock is spent by the download and cannot be reused."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client, unlock_ad, ticket, clock, 3)
@@ -296,9 +328,11 @@ class TestFullUnlock:
         assert ad_unlock.redeem(user, over_quota) is False
         assert not ad_unlock.has_live_unlock(user, over_quota)
 
+    @pytest.mark.usefixtures("free_tier")
     def test_a_featured_file_unlocks_with_its_own_number_of_ads(
-        self, free_tier, unlock_ad, user, make_firmware, client_for, clock
+        self, unlock_ad, user, make_firmware, client_for, clock
     ):
+        """A featured file unlocks with its own number of ads."""
         featured = make_firmware("featured")
         assert not check_download_access(user, featured).allowed
         ticket = ad_unlock.start_ticket(user, featured)
@@ -314,6 +348,7 @@ class TestFullUnlock:
     def test_the_unlock_only_covers_its_own_file(
         self, unlock_ad, user, over_quota, client_for, clock, make_firmware
     ):
+        """The unlock only covers its own file."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client_for(user), unlock_ad, ticket, clock, 3)
 
@@ -323,6 +358,7 @@ class TestFullUnlock:
     def test_another_account_cannot_use_the_unlock(
         self, unlock_ad, user, over_quota, client_for, clock, other
     ):
+        """Another account cannot use the unlock."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client_for(user), unlock_ad, ticket, clock, 3)
 
@@ -331,9 +367,12 @@ class TestFullUnlock:
 
 
 class TestCooldownAndCaps:
+    """Cooldown and caps tests."""
+
     def test_the_next_ad_waits_for_the_cooldown(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """The next ad waits for the cooldown."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         assert watch(client, unlock_ad, ticket, clock)["reward_granted"]
@@ -352,6 +391,7 @@ class TestCooldownAndCaps:
     def test_the_daily_cap_limits_unlocked_files(
         self, free_tier, unlock_ad, user, over_quota, client_for, clock, make_firmware
     ):
+        """The daily cap limits unlocked files."""
         PackageTier.objects.filter(pk=free_tier.pk).update(unlock_daily_cap=1)
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client_for(user), unlock_ad, ticket, clock, 3)
@@ -366,9 +406,11 @@ class TestCooldownAndCaps:
         clock.advance(25 * 3600)
         assert ad_unlock.offer(user, second_file).state != ad_unlock.DAILY_CAP
 
+    @pytest.mark.usefixtures("make_firmware")
     def test_the_final_ad_is_refused_when_the_cap_was_reached_meanwhile(
-        self, free_tier, unlock_ad, user, over_quota, make_firmware, client_for, clock
+        self, free_tier, unlock_ad, user, over_quota, client_for, clock
     ):
+        """The final ad is refused when the cap was reached meanwhile."""
         PackageTier.objects.filter(pk=free_tier.pk).update(unlock_daily_cap=1)
         ticket = ad_unlock.start_ticket(user, over_quota)
         client = client_for(user)
@@ -393,9 +435,12 @@ class TestCooldownAndCaps:
 
 
 class TestForgeryAndReplay:
+    """Forgery and replay tests."""
+
     def test_a_watch_without_a_ticket_reference_is_refused(
         self, unlock_ad, user, client_for
     ):
+        """A watch without a ticket reference is refused."""
         client = client_for(user)
 
         result = client.post(reverse("ads:rewarded_start", args=[unlock_ad.pk])).json()
@@ -407,6 +452,7 @@ class TestForgeryAndReplay:
         "ref", ["unlock:999999", "unlock:abc", "other:1", "x" * 80]
     )
     def test_forged_references_are_refused(self, unlock_ad, user, client_for, ref):
+        """Forged references are refused."""
         client = client_for(user)
         client.get(reverse("ads:rewarded", args=[unlock_ad.pk]), {"ref": ref})
 
@@ -417,6 +463,7 @@ class TestForgeryAndReplay:
     def test_another_users_ticket_cannot_be_fed(
         self, unlock_ad, user, other, over_quota, client_for, clock
     ):
+        """Another users ticket cannot be fed."""
         ticket = ad_unlock.start_ticket(user, over_quota)
 
         result = watch(client_for(other), unlock_ad, ticket, clock)
@@ -428,6 +475,7 @@ class TestForgeryAndReplay:
     def test_completing_twice_counts_the_ad_once(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Completing twice counts the ad once."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         client.get(
@@ -450,7 +498,9 @@ class TestForgeryAndReplay:
         assert ticket.progress == 1
         assert AdUnlockProgress.objects.filter(ticket=ticket).count() == 1
 
-    def test_record_watch_is_idempotent_per_view(self, unlock_ad, user, over_quota):
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_record_watch_is_idempotent_per_view(self, user, over_quota):
+        """Record watch is idempotent per view."""
         ticket = ad_unlock.start_ticket(user, over_quota)
 
         first = ad_unlock.record_watch(user, ticket.reference, 1001)
@@ -461,9 +511,11 @@ class TestForgeryAndReplay:
         assert ticket.progress == 1
         assert AdUnlockProgress.objects.filter(view_id=1001).count() == 1
 
+    @pytest.mark.usefixtures("unlock_ad")
     def test_a_view_id_cannot_be_counted_by_two_tickets(
-        self, unlock_ad, user, over_quota, make_firmware
+        self, user, over_quota, make_firmware
     ):
+        """A view ID cannot be counted by two tickets."""
         first = ad_unlock.start_ticket(user, over_quota)
         second = ad_unlock.start_ticket(user, make_firmware("featured"))
         ad_unlock.record_watch(user, first.reference, 2002)
@@ -473,9 +525,11 @@ class TestForgeryAndReplay:
         second.refresh_from_db()
         assert second.progress == 0 and not outcome.counted
 
+    @pytest.mark.usefixtures("unlock_ad")
     def test_a_concurrent_insert_of_the_same_view_counts_it_once(
-        self, unlock_ad, user, over_quota
+        self, user, over_quota
     ):
+        """A concurrent insert of the same view counts it once."""
         from django.db import IntegrityError
 
         ticket = ad_unlock.start_ticket(user, over_quota)
@@ -489,6 +543,7 @@ class TestForgeryAndReplay:
         assert ticket.progress == 0
 
     def test_an_unlinked_ad_is_audited_but_never_counted(self, user):
+        """An unlinked ad is audited but never counted."""
         outcome = ad_unlock.record_watch(user, "", 3003)
 
         assert outcome.counted is False
@@ -497,6 +552,7 @@ class TestForgeryAndReplay:
     def test_every_counted_watch_leaves_its_audit_row(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Every counted watch leaves its audit row."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client_for(user), unlock_ad, ticket, clock, 2)
 
@@ -511,9 +567,12 @@ class TestForgeryAndReplay:
 
 
 class TestExpiry:
+    """Expiry tests."""
+
     def test_an_unused_unlock_expires(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """An unused unlock expires."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client_for(user), unlock_ad, ticket, clock, 3)
         assert check_download_access(user, over_quota).allowed
@@ -528,6 +587,7 @@ class TestExpiry:
     def test_a_stale_counting_ticket_expires_and_can_start_over(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """A stale counting ticket expires and can start over."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         watch(client_for(user), unlock_ad, ticket, clock)
         AdUnlockTicket.objects.filter(pk=ticket.pk).update(
@@ -542,7 +602,9 @@ class TestExpiry:
         assert fresh.pk == ticket.pk
         assert (fresh.status, fresh.progress, fresh.cycle) == ("open", 0, 2)
 
-    def test_housekeeping_expires_old_tickets(self, unlock_ad, user, over_quota, clock):
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_housekeeping_expires_old_tickets(self, user, over_quota, clock):
+        """Housekeeping expires old tickets."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         clock.advance(ad_unlock.OPEN_TTL.total_seconds() + 1)
 
@@ -552,9 +614,13 @@ class TestExpiry:
 
 
 class TestPackageChanges:
+    """Package changes tests."""
+
+    @pytest.mark.usefixtures("free_tier")
     def test_upgrading_to_an_ad_free_package_stops_the_unlock(
-        self, free_tier, unlock_ad, user, over_quota, client_for, clock
+        self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Upgrading to an ad free package stops the unlock."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         watch(client, unlock_ad, ticket, clock)
@@ -581,9 +647,9 @@ class TestPackageChanges:
         }
         assert check_download_access(user, over_quota).allowed
 
-    def test_an_in_flight_watch_is_not_counted_after_an_upgrade(
-        self, free_tier, unlock_ad, user, over_quota
-    ):
+    @pytest.mark.usefixtures("free_tier", "unlock_ad")
+    def test_an_in_flight_watch_is_not_counted_after_an_upgrade(self, user, over_quota):
+        """An in flight watch is not counted after an upgrade."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         platinum = PackageTier.objects.create(
             name="Platinum",
@@ -606,6 +672,7 @@ class TestPackageChanges:
     def test_lowering_the_required_ads_mid_ticket_applies_at_once(
         self, free_tier, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Lowering the required ads mid ticket applies at once."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         watch(client, unlock_ad, ticket, clock)
@@ -621,6 +688,7 @@ class TestPackageChanges:
     def test_raising_the_required_ads_mid_ticket_keeps_the_progress(
         self, free_tier, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Raising the required ads mid ticket keeps the progress."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client, unlock_ad, ticket, clock, 2)
@@ -635,6 +703,7 @@ class TestPackageChanges:
     def test_downgrading_to_a_package_without_unlocks_cancels_the_watch(
         self, free_tier, unlock_ad, user, over_quota, client_for, clock
     ):
+        """Downgrading to a package without unlocks cancels the watch."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         PackageTier.objects.filter(pk=free_tier.pk).update(unlock_by_ads_free=False)
 
@@ -644,9 +713,12 @@ class TestPackageChanges:
 
 
 class TestAnalytics:
+    """Analytics tests."""
+
     def test_the_funnel_counts_started_unlocked_and_ads(
         self, unlock_ad, user, over_quota, client_for, clock, make_firmware
     ):
+        """The funnel counts started unlocked and ads."""
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client_for(user), unlock_ad, ticket, clock, 3)
         ad_unlock.redeem(user, over_quota)
@@ -664,28 +736,36 @@ class TestAnalytics:
         assert "2 started, 1 unlocked (50%)" in stats.summary()
         assert ad_unlock.analytics(since=clock.now + timedelta(days=1)).started == 0
 
-    def test_an_empty_funnel_does_not_divide_by_zero(self, db):
+    @pytest.mark.usefixtures("db")
+    def test_an_empty_funnel_does_not_divide_by_zero(self):
+        """An empty funnel does not divide by zero."""
         stats = ad_unlock.analytics()
 
         assert (stats.unlock_rate, stats.ads_per_unlock) == (0, 0.0)
 
 
 class TestPanel:
+    """Panel tests."""
+
     def start_url(self, firmware: Any) -> str:
+        """Start URL."""
         return reverse(
             "shop:unlock_start",
             kwargs={"firmware_type": "official", "firmware_id": firmware.pk},
         )
 
     def panel_url(self, firmware: Any) -> str:
+        """Return panel URL."""
         return reverse(
             "shop:unlock_panel",
             kwargs={"firmware_type": "official", "firmware_id": firmware.pk},
         )
 
+    @pytest.mark.usefixtures("unlock_ad")
     def test_the_file_page_shows_the_offer_and_the_upgrade_link(
-        self, unlock_ad, user, over_quota, client_for
+        self, user, over_quota, client_for
     ):
+        """The file page shows the offer and the upgrade link."""
         page = (
             client_for(user)
             .get(reverse("firmwares:firmware_detail", args=["official", over_quota.pk]))
@@ -697,9 +777,11 @@ class TestPanel:
         assert "csrfmiddlewaretoken" in page
         assert reverse("shop:pricing") in page
 
+    @pytest.mark.usefixtures("unlock_ad")
     def test_starting_over_htmx_returns_the_progress_panel(
-        self, unlock_ad, user, over_quota, client_for
+        self, user, over_quota, client_for
     ):
+        """Starting over HTMX returns the progress panel."""
         response = client_for(user).post(
             self.start_url(over_quota), HTTP_HX_REQUEST="true"
         )
@@ -709,9 +791,11 @@ class TestPanel:
         assert "0 of 3 ads watched" in body and "Watch ad 1 of 3" in body
         assert AdUnlockTicket.objects.filter(user=user).count() == 1
 
+    @pytest.mark.usefixtures("unlock_ad")
     def test_a_plain_post_redirects_back_to_the_file(
-        self, unlock_ad, user, over_quota, client_for
+        self, user, over_quota, client_for
     ):
+        """A plain post redirects back to the file."""
         response = client_for(user).post(self.start_url(over_quota))
 
         assert response.status_code == 302
@@ -722,6 +806,7 @@ class TestPanel:
     def test_the_cooldown_panel_refreshes_itself(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """The cooldown panel refreshes itself."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         watch(client, unlock_ad, ticket, clock)
@@ -735,6 +820,7 @@ class TestPanel:
     def test_the_ready_panel_links_to_the_download(
         self, unlock_ad, user, over_quota, client_for, clock
     ):
+        """The ready panel links to the download."""
         client = client_for(user)
         ticket = ad_unlock.start_ticket(user, over_quota)
         run_unlock(client, unlock_ad, ticket, clock, 3)
@@ -747,21 +833,23 @@ class TestPanel:
             in body
         )
 
-    def test_a_missing_csrf_token_is_refused(
-        self, unlock_ad, user, over_quota, client_for
-    ):
+    @pytest.mark.usefixtures("unlock_ad")
+    def test_a_missing_csrf_token_is_refused(self, user, over_quota, client_for):
+        """A missing CSRF token is refused."""
         response = client_for(user, csrf=True).post(self.start_url(over_quota))
 
         assert response.status_code == 403
         assert not AdUnlockTicket.objects.exists()
 
     def test_anonymous_visitors_are_sent_to_sign_in(self, client, over_quota):
+        """Anonymous visitors are sent to sign in."""
         assert client.get(self.panel_url(over_quota)).status_code == 302
         assert client.post(self.start_url(over_quota)).status_code == 302
 
     def test_a_package_without_unlocks_gets_an_empty_panel(
         self, free_tier, user, over_quota, client_for
     ):
+        """A package without unlocks gets an empty panel."""
         PackageTier.objects.filter(pk=free_tier.pk).update(unlock_by_ads_free=False)
 
         response = client_for(user).get(self.panel_url(over_quota))

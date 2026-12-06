@@ -22,6 +22,7 @@ from apps.firmwares.models import (
 from apps.firmwares.tool_matcher import (
     get_guide_tools_for_template,
     get_tool_list_text,
+    model_chipset_text,
     resolve_chipset,
 )
 
@@ -99,11 +100,8 @@ class Command(BaseCommand):
         for tmpl in templates:
             brand_name = tmpl.brand.name if tmpl.brand else ""
             guide_type = tmpl.guide_type
+            # Without a chipset filter only brand-level and generic tools are chosen.
             chipset = tmpl.chipset_filter or ""
-
-            # If no brand, use a generic chipset for the template
-            if not chipset and brand_name:
-                chipset = resolve_chipset(brand_name, "")
 
             # Get correct tool names for this template
             correct_names = get_guide_tools_for_template(
@@ -162,7 +160,9 @@ class Command(BaseCommand):
             if not brand_name or not body:
                 continue
 
-            chipset = resolve_chipset(brand_name, model_name)
+            chipset = model_chipset_text(post.firmware_model) or resolve_chipset(
+                brand_name, model_name
+            )
             correct_tools = get_tool_list_text(brand_name, chipset)
             new_body = body
 

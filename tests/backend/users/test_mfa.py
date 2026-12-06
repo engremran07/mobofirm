@@ -1,9 +1,10 @@
+"""Tests for MFA."""
+
 from __future__ import annotations
 
 from unittest.mock import Mock, patch
 
 from allauth.account.models import EmailAddress
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -11,14 +12,16 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.users.mfa import TOTPService
-from apps.users.models import MFADevice, UsersSettings
+from apps.users.models import CustomUser, MFADevice, UsersSettings
 from apps.users.services.mfa import verify_mfa_code
 
 
 class MultiFactorAuthenticationTests(TestCase):
+    """Multi factor authentication tests."""
+
     def setUp(self):
         cache.clear()
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="mfa_member",
             email="mfa-member@example.com",
             password="A-valid-password-983!",
@@ -34,6 +37,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.client.force_login(self.user)
 
     def create_totp_device(self) -> tuple[MFADevice, str]:
+        """Create TOTP device."""
         secret = TOTPService.generate_secret()
         device = MFADevice.objects.create(
             user=self.user,
@@ -47,6 +51,7 @@ class MultiFactorAuthenticationTests(TestCase):
         return device, secret
 
     def test_setup_verifies_authenticator_and_shows_recovery_codes_once(self):
+        """Setup verifies authenticator and shows recovery codes once."""
         response = self.client.get(reverse("users:mfa_setup"))
 
         self.assertEqual(response.status_code, 200)
@@ -81,6 +86,7 @@ class MultiFactorAuthenticationTests(TestCase):
         )
 
     def test_setup_rejects_invalid_code_without_creating_a_device(self):
+        """Setup rejects invalid code without creating a device."""
         self.client.get(reverse("users:mfa_setup"))
 
         response = self.client.post(
@@ -96,6 +102,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertFalse(MFADevice.objects.filter(user=self.user).exists())
 
     def test_required_mfa_redirects_to_setup_then_protects_dashboard(self):
+        """Required MFA redirects to setup then protects dashboard."""
         settings_obj = UsersSettings.get_solo()
         settings_obj.require_mfa = True
         settings_obj.save(update_fields=["require_mfa"])
@@ -125,6 +132,7 @@ class MultiFactorAuthenticationTests(TestCase):
         )
 
     def test_existing_authenticator_requires_verification_for_protected_pages(self):
+        """Existing authenticator requires verification for protected pages."""
         _, secret = self.create_totp_device()
 
         response = self.client.get(reverse("users:dashboard"))
@@ -149,6 +157,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertEqual(self.client.get(reverse("users:dashboard")).status_code, 200)
 
     def test_totp_code_cannot_be_replayed(self):
+        """TOTP code cannot be replayed."""
         device, secret = self.create_totp_device()
         code = TOTPService.generate_current_code(secret)
 
@@ -157,6 +166,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertFalse(device.verify_code(code))
 
     def test_backup_code_is_consumed_after_one_successful_use(self):
+        """Backup code is consumed after one successful use."""
         backup_device = MFADevice.objects.create(
             user=self.user,
             device_type="backup",
@@ -168,6 +178,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertFalse(verify_mfa_code(self.user, backup_code))
 
     def test_authenticator_attempts_are_rate_limited(self):
+        """Authenticator attempts are rate limited."""
         _, secret = self.create_totp_device()
 
         for _ in range(5):
@@ -197,6 +208,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertNotIn("mfa_verified_user_id", self.client.session)
 
     def test_optional_mfa_can_be_disabled_after_code_verification(self):
+        """Optional MFA can be disabled after code verification."""
         _, secret = self.create_totp_device()
         backup_device = MFADevice.objects.create(
             user=self.user,
@@ -222,6 +234,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertFalse(MFADevice.objects.filter(user=self.user).exists())
 
     def test_required_mfa_cannot_be_disabled(self):
+        """Required MFA cannot be disabled."""
         _, secret = self.create_totp_device()
         settings_obj = UsersSettings.get_solo()
         settings_obj.require_mfa = True
@@ -240,6 +253,7 @@ class MultiFactorAuthenticationTests(TestCase):
 
     @override_settings(REQUIRE_MFA=True)
     def test_global_mfa_requirement_prevents_disabling_authenticator(self):
+        """Global MFA requirement prevents disabling authenticator."""
         _, secret = self.create_totp_device()
         session = self.client.session
         session["mfa_verified_user_id"] = str(self.user.pk)
@@ -258,6 +272,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertTrue(MFADevice.objects.filter(user=self.user).exists())
 
     def test_api_login_requires_and_verifies_totp_for_enrolled_users(self):
+        """API login requires and verifies TOTP for enrolled users."""
         _, secret = self.create_totp_device()
         api_client = APIClient()
         url = reverse("users:api_login")
@@ -288,6 +303,7 @@ class MultiFactorAuthenticationTests(TestCase):
         self.assertIn("token", valid_response.data)
 
     def test_api_login_requires_setup_when_site_requires_mfa(self):
+        """API login requires setup when site requires MFA."""
         settings_obj = UsersSettings.get_solo()
         settings_obj.require_mfa = True
         settings_obj.save(update_fields=["require_mfa"])
@@ -309,6 +325,7 @@ class MultiFactorAuthenticationTests(TestCase):
 
     @override_settings(REQUIRE_MFA=True)
     def test_api_login_requires_setup_when_global_mfa_is_enabled(self):
+        """API login requires setup when global MFA is enabled."""
         response = APIClient().post(
             reverse("users:api_login"),
             {
@@ -335,6 +352,7 @@ class MultiFactorAuthenticationTests(TestCase):
         }
     )
     def test_google_api_login_requires_totp_for_enrolled_users(self):
+        """Google API login requires TOTP for enrolled users."""
         _, secret = self.create_totp_device()
         provider = Mock()
         provider.verify_token.return_value = object()
@@ -386,6 +404,7 @@ class MultiFactorAuthenticationTests(TestCase):
         },
     )
     def test_google_api_login_requires_setup_when_global_mfa_is_enabled(self):
+        """Google API login requires setup when global MFA is enabled."""
         provider = Mock()
         provider.verify_token.return_value = object()
 

@@ -1,3 +1,5 @@
+"""Tests for automated blog content."""
+
 from __future__ import annotations
 
 import pytest
@@ -11,6 +13,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_model_hub_shows_variant_identity_and_different_chipset_siblings():
+    """Model hub shows variant identity and different chipset siblings."""
     brand = Brand.objects.create(name="Samsung", slug="samsung")
     exynos = create_chipset_record(
         vendor="Samsung",
@@ -101,6 +104,7 @@ def test_model_hub_shows_variant_identity_and_different_chipset_siblings():
 
 
 def test_model_hub_omits_chipset_suffix_when_model_has_no_chipset():
+    """Model hub omits chipset suffix when model has no chipset."""
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone", slug="phone")
 

@@ -7,12 +7,16 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class CategorySeed:
+    """Immutable seed record for an editorial category."""
+
     slug: str
     name: str
 
 
 @dataclass(frozen=True)
 class ArticleSeed:
+    """Immutable content record for a platform-seeded editorial article."""
+
     slug: str
     title: str
     summary: str
@@ -73,7 +77,8 @@ ARTICLES: tuple[ArticleSeed, ...] = (
         title="How to verify a firmware download with SHA-256",
         summary=(
             "A checksum tells you whether the file you received is the file that "
-            "was published. Learn to compute and compare one on Windows, macOS and Linux."
+            "was published. Learn to compute and compare one on Windows, macOS and "
+            "Linux."
         ),
         category="security-and-safety",
         tags=("Checksums", "Security", "Firmware basics"),
@@ -182,7 +187,9 @@ ARTICLES: tuple[ArticleSeed, ...] = (
     ),
     ArticleSeed(
         slug="firmware-categories-explained",
-        title="Official, engineering, readback, modified: firmware categories explained",
+        title=(
+            "Official, engineering, readback, modified: firmware categories explained"
+        ),
         summary=(
             "Every firmware listing on Mobofirm sits in a category that describes "
             "its origin. Here is what each one means and how much trust it deserves."

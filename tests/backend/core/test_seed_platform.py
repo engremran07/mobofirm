@@ -32,6 +32,7 @@ from apps.firmwares.models import (
     OfficialFirmware,
     PendingFirmware,
 )
+from apps.firmwares.models import Model as CatalogModel
 from apps.firmwares.seed_data import (
     APPLE_BRAND,
     BRANDS,
@@ -62,11 +63,15 @@ def _run(command: str, **options: object) -> str:
 
 
 class TestSeedData:
+    """Seed data tests."""
+
     def test_catalogue_meets_the_size_minimums(self):
+        """Catalogue meets the size minimums."""
         assert len(BRANDS) >= 20
         assert all(len(brand.models) >= 5 for brand in BRANDS)
 
     def test_identifiers_are_unique_within_their_scope(self):
+        """Identifiers are unique within their scope."""
         assert len({brand.slug for brand in BRANDS}) == len(BRANDS)
         assert len({brand.name for brand in BRANDS}) == len(BRANDS)
         for brand in BRANDS:
@@ -79,6 +84,7 @@ class TestSeedData:
                 assert len(variants) == len(set(variants))
 
     def test_every_chipset_reference_resolves(self):
+        """Every chipset reference resolves."""
         used = {
             key
             for brand in (*BRANDS, APPLE_BRAND)
@@ -97,6 +103,7 @@ class TestSeedData:
             assert set(tool.chipsets) <= set(CHIPSETS_BY_KEY)
 
     def test_guides_reference_known_brands_and_tools(self):
+        """Guides reference known brands and tools."""
         brands = {brand.slug: brand for brand in (*BRANDS, APPLE_BRAND)}
         tools = {tool.slug for tool in TOOLS}
         for guide in GUIDES:
@@ -110,6 +117,7 @@ class TestSeedData:
                 assert model_slug(guide.model_name) in names
 
     def test_firmware_plans_are_complete_and_in_the_past(self):
+        """Firmware plans are complete and in the past."""
         urls: set[str] = set()
         for brand in BRANDS:
             for seed in brand.models:
@@ -127,9 +135,11 @@ class TestSeedData:
                     )
 
     def test_release_dates_are_not_in_the_future(self):
+        """Release dates are not in the future."""
         assert all(seed.released <= TODAY for brand in BRANDS for seed in brand.models)
 
     def test_user_visible_text_has_no_placeholder_wording(self):
+        """User visible text has no placeholder wording."""
         texts = [brand.description for brand in BRANDS]
         texts += [chip.description for chip in CHIPSETS]
         texts += [tool.description + tool.instructions for tool in TOOLS]
@@ -143,12 +153,14 @@ class TestSeedData:
         assert not offenders
 
     def test_editorial_minimum_and_categories(self):
+        """Editorial minimum and categories."""
         assert len(ARTICLES) >= 12
         categories = {category.slug for category in CATEGORIES}
         assert {article.category for article in ARTICLES} <= categories
         assert len({article.slug for article in ARTICLES}) == len(ARTICLES)
 
     def test_comment_replies_follow_their_parents(self):
+        """Comment replies follow their parents."""
         seen: set[str] = set()
         for comment in COMMENTS:
             assert not comment.reply_to or comment.reply_to in seen
@@ -159,11 +171,15 @@ class TestSeedData:
 
 
 class TestSeedGuards:
+    """Seed guards tests."""
+
     def test_confirmation_is_required(self):
+        """Confirmation is required."""
         with pytest.raises(CommandError, match="--confirm"):
             require_local_database(confirm=False)
 
     def test_non_loopback_postgres_is_refused(self):
+        """Non loopback postgres is refused."""
         remote = type(
             "Connection",
             (),
@@ -177,6 +193,7 @@ class TestSeedGuards:
 
     @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
     def test_loopback_postgres_is_accepted(self, host):
+        """Loopback postgres is accepted."""
         local = type(
             "Connection",
             (),
@@ -187,6 +204,7 @@ class TestSeedGuards:
 
     @pytest.mark.django_db
     def test_every_command_requires_confirmation(self):
+        """Every command requires confirmation."""
         for command in (
             "seed_platform",
             "seed_people",
@@ -199,6 +217,7 @@ class TestSeedGuards:
 
     @pytest.mark.django_db
     def test_prebuilt_tool_categories_exist_after_migrations(self):
+        """Prebuilt tool categories exist after migrations."""
         assert set(FlashingToolCategory.objects.values_list("slug", flat=True)) == {
             "android-platform-tools",
             "oem-recovery-utilities",
@@ -206,6 +225,7 @@ class TestSeedGuards:
 
     @pytest.mark.django_db
     def test_a_populated_database_needs_allow_existing(self):
+        """A populated database needs allow existing."""
         Brand.objects.create(name="Existing", slug="existing")
         with pytest.raises(CommandError, match="allow-existing"):
             _run("seed_platform", confirm=True)
@@ -220,7 +240,10 @@ def build_seeded_slice() -> str:
 
 @pytest.mark.django_db(transaction=True)
 class TestSeedPlatformSlice:
+    """Seed platform slice tests."""
+
     def test_catalogue_review_and_automation(self, seeded_slice):
+        """Catalogue review and automation."""
         assert Brand.objects.count() == 2
         assert Model.objects.count() == sum(len(b.models) for b in BRANDS[:2])
         for model in Model.objects.all():
@@ -240,6 +263,7 @@ class TestSeedPlatformSlice:
 
     @pytest.mark.usefixtures("seeded_slice")
     def test_one_automated_post_per_target_with_grouped_firmware(self):
+        """One automated post per target with grouped firmware."""
         used = {
             key
             for brand in BRANDS[:2]
@@ -271,6 +295,7 @@ class TestSeedPlatformSlice:
 
     @pytest.mark.usefixtures("seeded_slice")
     def test_editorial_posts_are_published_by_the_workflow(self):
+        """Editorial posts are published by the workflow."""
         published = Post.objects.filter(
             slug__in=[a.slug for a in ARTICLES], status=PostStatus.PUBLISHED
         )
@@ -283,6 +308,7 @@ class TestSeedPlatformSlice:
 
     @pytest.mark.usefixtures("seeded_slice")
     def test_comments_are_moderated_by_the_service(self):
+        """Comments are moderated by the service."""
         statuses = dict(
             Comment.objects.values_list("status")
             .annotate(total=Count("pk"))
@@ -300,6 +326,7 @@ class TestSeedPlatformSlice:
 
     @pytest.mark.usefixtures("seeded_slice")
     def test_guides_tools_and_ads(self):
+        """Guides tools and ads."""
         assert FlashingTool.objects.count() == len(TOOLS)
         assert FlashingGuideTemplate.objects.count() >= 1
         guides = GeneratedFlashingGuide.objects.select_related("post")
@@ -312,6 +339,7 @@ class TestSeedPlatformSlice:
 
     @pytest.mark.usefixtures("seeded_slice")
     def test_accounts_cannot_sign_in(self):
+        """Accounts cannot sign in."""
         users = CustomUser.objects.filter(username__in=[p.username for p in ALL_PEOPLE])
         assert users.count() == len(ALL_PEOPLE)
         assert not any(user.has_usable_password() for user in users)
@@ -319,6 +347,8 @@ class TestSeedPlatformSlice:
 
     @pytest.mark.usefixtures("seeded_slice")
     def test_rerun_is_idempotent(self):
+        """Rerun is idempotent."""
+
         def counts() -> tuple[int, ...]:
             return (
                 Brand.objects.count(),
@@ -338,13 +368,16 @@ class TestSeedPlatformSlice:
 
 
 class TestSeedPlatformFullScale:
+    """Seed platform full scale tests."""
+
     @pytest.mark.usefixtures("transactional_db")
     def test_full_catalogue_meets_the_acceptance_criteria(self):
+        """Full catalogue meets the acceptance criteria."""
         output = _run("seed_platform", confirm=True, skip_seo=False)
         assert "Verification" in output
         assert Brand.objects.count() >= 20
         for brand in Brand.objects.all():
-            assert brand.models.count() >= 5
+            assert CatalogModel.objects.filter(brand=brand).count() >= 5
         # Apple models are catalogued without seeded firmware (only signed IPSW files
         # install, so listings come from reviewed uploads).
         with_firmware = Model.objects.exclude(brand__slug="apple").count()

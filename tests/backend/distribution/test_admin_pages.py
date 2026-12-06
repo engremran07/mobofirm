@@ -8,12 +8,13 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
+from django.contrib import admin
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.core import admin_navigation
+from apps.core.admin_widgets import ConsoleAutocompleteSelect
 from apps.distribution import channels, services
 from apps.distribution.models import (
     Campaign,
@@ -22,6 +23,7 @@ from apps.distribution.models import (
     ShareJob,
     ShortLink,
 )
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 BASE = {
@@ -45,6 +47,7 @@ BASE = {
 
 
 def add_url(kind):
+    """Add URL."""
     return f"{reverse('admin:distribution_channel_add')}?kind={kind}"
 
 
@@ -52,6 +55,7 @@ def add_url(kind):
 
 
 def test_adding_without_a_platform_opens_the_picker(admin_client):
+    """Adding without a platform opens the picker."""
     response = admin_client.get(reverse("admin:distribution_channel_add"))
     assert response.status_code == 200
     for page in (
@@ -66,8 +70,36 @@ def test_adding_without_a_platform_opens_the_picker(admin_client):
         assert "?kind=reddit" in body and "?kind=whatsapp_channel" in body
 
 
+def test_referral_account_uses_autocomplete_and_searches_users(admin_client):
+    """Referral account uses autocomplete and searches users."""
+    page = admin_client.get(add_url("telegram"))
+    request = page.wsgi_request
+    model_admin = admin.site.get_model_admin(Channel)
+    form = model_admin.get_form(request)
+
+    assert isinstance(
+        form.base_fields["referral_user"].widget.widget, ConsoleAutocompleteSelect
+    )
+    user = CustomUser.objects.create_user(
+        username="referral-picker", email="referral-picker@example.test"
+    )
+    response = admin_client.get(
+        reverse("admin:autocomplete"),
+        {
+            "app_label": "distribution",
+            "model_name": "channel",
+            "field_name": "referral_user",
+            "term": "referral-picker",
+        },
+    )
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()["results"]] == [str(user.pk)]
+
+
 @pytest.mark.parametrize("kind", sorted(channels.adapters()))
 def test_each_platform_gets_a_form_with_its_own_fields_and_hint(kind, admin_client):
+    """Each platform gets a form with its own fields and hint."""
     adapter = channels.get_adapter(kind)
     assert adapter is not None
     page = admin_client.get(add_url(kind))
@@ -85,6 +117,7 @@ def test_each_platform_gets_a_form_with_its_own_fields_and_hint(kind, admin_clie
 
 
 def test_credentials_are_write_only_and_stored_encrypted(admin_client):
+    """Credentials are write only and stored encrypted."""
     data = {
         **BASE,
         "cred_chat_id": "@mobofirm",
@@ -106,6 +139,7 @@ def test_credentials_are_write_only_and_stored_encrypted(admin_client):
 
 
 def test_editing_without_retyping_the_secret_keeps_it(admin_client, make_channel):
+    """Editing without retyping the secret keeps it."""
     channel = make_channel("telegram")
     data = {**BASE, "name": channel.name, "cred_chat_id": "@renamed", "enabled": "on"}
     url = reverse("admin:distribution_channel_change", args=[channel.pk])
@@ -116,6 +150,7 @@ def test_editing_without_retyping_the_secret_keeps_it(admin_client, make_channel
 
 
 def test_the_clear_option_removes_stored_credentials(admin_client, make_channel):
+    """The clear option removes stored credentials."""
     channel = make_channel("telegram")
     data = {
         **BASE,
@@ -130,6 +165,7 @@ def test_the_clear_option_removes_stored_credentials(admin_client, make_channel)
 
 
 def test_admin_refuses_to_enable_an_incomplete_channel_and_bad_input(admin_client):
+    """Admin refuses to enable an incomplete channel and bad input."""
     bad = {
         **BASE,
         "kind": "discord",
@@ -154,6 +190,7 @@ def test_admin_refuses_to_enable_an_incomplete_channel_and_bad_input(admin_clien
 
 
 def test_a_discord_channel_is_saved_off_with_partial_config(admin_client):
+    """A discord channel is saved off with partial config."""
     data = {**BASE, "kind": "discord", "name": "Draft", "cred_webhook_url": ""}
     assert admin_client.post(add_url("discord"), data).status_code == 302
     channel = Channel.objects.get(name="Draft")
@@ -161,6 +198,7 @@ def test_a_discord_channel_is_saved_off_with_partial_config(admin_client):
 
 
 def test_the_platform_cannot_be_changed_after_creation(admin_client, make_channel):
+    """The platform cannot be changed after creation."""
     channel = make_channel("telegram")
     page = admin_client.get(
         reverse("admin:distribution_channel_change", args=[channel.pk])
@@ -182,6 +220,7 @@ def test_the_platform_cannot_be_changed_after_creation(admin_client, make_channe
 def test_connection_test_and_test_post_actions_report_results(
     admin_client, make_channel, net, monkeypatch
 ):
+    """Connection test and test post actions report results."""
     channel = make_channel("telegram")
     fetcher = net.Fetcher(
         net.ok({"ok": True, "result": {"username": "mobo_bot"}}),
@@ -200,6 +239,7 @@ def test_connection_test_and_test_post_actions_report_results(
 
 
 def test_the_preview_page_is_a_dry_run(admin_client, make_channel, net, monkeypatch):
+    """The preview page is a dry run."""
     channel = make_channel("mastodon", use_composer=True)
     fetcher = net.Fetcher()
     monkeypatch.setattr(services, "default_fetcher", lambda: fetcher)
@@ -218,6 +258,7 @@ def test_the_preview_page_is_a_dry_run(admin_client, make_channel, net, monkeypa
 def test_dashboard_shows_health_queue_clicks_and_actions(
     admin_client, make_channel, make_content, net
 ):
+    """Dashboard shows health queue clicks and actions."""
     healthy = make_channel("webhook", name="Hooks")
     broken = make_channel("telegram", name="Telegram", consecutive_failures=4)
     Channel.objects.filter(pk=broken.pk).update(
@@ -250,6 +291,7 @@ def test_dashboard_shows_health_queue_clicks_and_actions(
 
 
 def test_dashboard_tells_staff_when_media_tools_are_missing(admin_client, monkeypatch):
+    """Dashboard tells staff when media tools are missing."""
     from apps.distribution import media
 
     monkeypatch.setattr(media.shutil, "which", lambda name: None)
@@ -262,6 +304,7 @@ def test_dashboard_tells_staff_when_media_tools_are_missing(admin_client, monkey
 def test_run_queue_delivers_due_posts_and_reports(
     admin_client, make_channel, make_content, net, monkeypatch
 ):
+    """Run queue delivers due posts and reports."""
     make_channel("webhook")
     services.enqueue(make_content())
     monkeypatch.setattr(services, "default_fetcher", lambda: net.Fetcher(net.ok()))
@@ -277,6 +320,7 @@ def test_run_queue_delivers_due_posts_and_reports(
 
 
 def test_changelists_render(admin_client, make_channel, make_content):
+    """Changelists render."""
     make_channel("webhook")
     services.enqueue(make_content())
     for name in (
@@ -298,6 +342,7 @@ def test_changelists_render(admin_client, make_channel, make_content):
 
 
 def test_campaign_presets_are_staff_editable(admin_client):
+    """Campaign presets are staff editable."""
     data = {
         "name": "Launch week",
         "description": "",
@@ -327,6 +372,7 @@ def test_campaign_presets_are_staff_editable(admin_client):
 
 
 def make_link(channel, **extra):
+    """Make link."""
     job = ShareJob.objects.create(
         channel=channel,
         content_kind="firmware",
@@ -352,6 +398,7 @@ def make_link(channel, **extra):
 def test_analytics_page_shows_clicks_variants_and_the_heatmap(
     admin_client, make_channel
 ):
+    """Analytics page shows clicks variants and the heatmap."""
     channel = make_channel("webhook", name="Hooks")
     link = make_link(channel, clicks=3)
     base = datetime(2026, 11, 7, 18, 0, tzinfo=UTC)
@@ -383,6 +430,7 @@ def test_analytics_page_shows_clicks_variants_and_the_heatmap(
 
 
 def test_csv_export_streams_links_and_neutralises_formulas(admin_client, make_channel):
+    """CSV export streams links and neutralises formulas."""
     channel = make_channel("webhook", name='=HYPERLINK("http://evil")')
     make_link(channel, clicks=4, bot_clicks=1)
     response = admin_client.get(reverse("admin:distribution_channel_analytics_export"))
@@ -400,6 +448,7 @@ def test_csv_export_streams_links_and_neutralises_formulas(admin_client, make_ch
 
 
 def test_staff_pages_enforce_model_permissions(staff_client, make_channel):
+    """Staff pages enforce model permissions."""
     channel = make_channel("webhook")
     nobody = staff_client()
     for name in ("dashboard", "calendar", "review", "analytics", "platforms"):
@@ -451,6 +500,7 @@ def test_staff_pages_enforce_model_permissions(staff_client, make_channel):
 
 
 def test_anonymous_visitors_are_sent_to_login(client):
+    """Anonymous visitors are sent to login."""
     for name in ("dashboard", "calendar", "review", "analytics", "platforms"):
         response = client.get(reverse(f"admin:distribution_channel_{name}"))
         assert response.status_code == 302 and "login" in response["Location"], name
@@ -459,7 +509,9 @@ def test_anonymous_visitors_are_sent_to_login(client):
 # ------------------------------------------------------------- navigation ----
 
 
-def test_distribution_is_a_top_level_sidebar_group(admin_client):
+@pytest.mark.usefixtures("admin_client")
+def test_distribution_is_a_top_level_sidebar_group():
+    """Distribution is a top level sidebar group."""
     titles = [group.title for group in admin_navigation.NAV_GROUPS]
     assert "Distribution" in titles
     community = next(g for g in admin_navigation.NAV_GROUPS if g.title == "Community")
@@ -470,7 +522,7 @@ def test_distribution_is_a_top_level_sidebar_group(admin_client):
     ]
     assert leftovers == []
     request = RequestFactory().get("/admin/")
-    request.user = get_user_model().objects.get(username="d-admin")
+    request.user = CustomUser.objects.get(username="d-admin")
     sidebar = admin_navigation.build_sidebar(request)
     group = next(g for g in sidebar if g["title"] == "Distribution")
     names = [item["title"] for item in group["items"]]

@@ -39,6 +39,8 @@
 
   .dropdown-menu.show { animation: c-pop var(--mf-duration-fast) var(--mf-ease-out); }
 
+  .c-menu__icon { flex: none; }
+
   .dropdown-item {
     display: flex;
     align-items: center;
@@ -70,7 +72,10 @@
     text-transform: uppercase;
   }
 
-  .dropdown-toggle::after { margin-inline-start: 0.1em; vertical-align: 0.15em; }
+  .dropdown-toggle::after {
+    margin-inline-start: 0.1em;
+    vertical-align: 0.15em;
+  }
 
   // Row/kebab trigger
   .c-kebab {
@@ -89,12 +94,16 @@
     &::after { display: none; }
 
     &:hover,
-    &[aria-expanded="true"] { color: var(--mf-text); background: var(--mf-surface-soft); }
+    &[aria-expanded="true"] {
+      color: var(--mf-text);
+      background: var(--mf-surface-soft);
+    }
   }
 
-  .c-menu__icon { flex: none; }
-
   @keyframes c-pop {
-    from { opacity: 0; transform: translateY(-0.25rem) scale(0.98); }
+    from {
+      opacity: 0;
+      transform: translateY(-0.25rem) scale(0.98);
+    }
   }
 }

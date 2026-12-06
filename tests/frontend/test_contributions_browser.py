@@ -1,4 +1,4 @@
-"""Browser checks: My contributions hub and tabs, the legacy redirect and the contribute pages."""
+"""Browser tests for contributions, redirects, and firmware/blog flows."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from tests.frontend.browser_support import (
 
 @pytest.mark.django_db(transaction=True)
 def test_my_contributions_tabs_redirect_and_contribute_pages(live_server) -> None:
+    """Verify contribution tabs, legacy redirects, and responsive contribution pages."""
     config = BlogSettings.get_solo()
     config.enable_blog = True
     config.allow_user_blog_posts = True
@@ -76,5 +77,5 @@ def test_my_contributions_tabs_redirect_and_contribute_pages(live_server) -> Non
         expect(page.get_by_role("link", name="Upload firmware")).to_have_count(0)
         context.close()
 
-    assert natives == []
-    assert failures == []
+    assert not natives
+    assert not failures

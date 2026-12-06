@@ -1,3 +1,5 @@
+"""Task-facing entry points for asynchronous advertising work."""
+
 from __future__ import annotations
 
 import logging

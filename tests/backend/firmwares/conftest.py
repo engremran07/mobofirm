@@ -1,3 +1,5 @@
+"""Shared pytest fixtures for the firmwares tests."""
+
 import types
 
 import pytest
@@ -27,6 +29,7 @@ def make_user(django_user_model):
 
 @pytest.fixture
 def catalog(request):
+    """Provide catalog."""
     request.getfixturevalue("db")
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone One", slug="phone-one")
@@ -35,7 +38,7 @@ def catalog(request):
 
 
 class FakeEntitlementError(Exception):
-    pass
+    """Fake entitlement error used by these tests."""
 
 
 class FakeShop:
@@ -53,21 +56,28 @@ class FakeShop:
         self.ad_free_users: set[int] = set()
 
     def has_purchased(self, user, firmware):
+        """Return has purchased."""
         return (user.pk, firmware.pk) in self.purchased
 
     def effective_entitlements(self, user):
+        """Return effective entitlements."""
         return types.SimpleNamespace(
             can_access_featured=user.pk in self.featured_users,
-            limits=types.SimpleNamespace(max_concurrent=self.max_concurrent),
+            limits=types.SimpleNamespace(
+                max_concurrent=self.max_concurrent,
+                external_downloads_per_window=0,
+            ),
             perks=types.SimpleNamespace(ad_free=user.pk in self.ad_free_users),
         )
 
     def check_quota(self, user, _firmware):
+        """Check quota."""
         if user.pk in self.exhausted_users:
             return types.SimpleNamespace(allowed=False, reason="Quota used up.")
         return types.SimpleNamespace(allowed=True, reason="")
 
     def consume_quota(self, user, firmware, *, reason):
+        """Return consume quota."""
         if self.fail_consume:
             raise FakeEntitlementError("Quota used up.")
         if (user.pk, firmware.pk, reason) not in self.consumed:
@@ -89,6 +99,7 @@ def optional_modules_fixture(monkeypatch):
 
 @pytest.fixture
 def shop(optional_modules):
+    """Provide shop."""
     fake = FakeShop()
     optional_modules[access.ENTITLEMENTS_MODULE] = fake
     return fake

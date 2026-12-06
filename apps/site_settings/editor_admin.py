@@ -57,7 +57,19 @@ class EditorProfileAdminForm(forms.ModelForm):
 
     class Meta:
         model = EditorProfile
-        fields = "__all__"
+        fields = (
+            "context",
+            "enabled",
+            "features",
+            "video_providers",
+            "upload_enabled",
+            "upload_max_kb",
+            "upload_daily_limit",
+            "max_length",
+            "spellcheck",
+            "placeholder",
+            "height",
+        )
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -172,7 +184,14 @@ class EditorProfileAdmin(ModelAdmin):
     @display(description=_("Preview"))
     def preview(self, obj: EditorProfile) -> SafeString:
         """A live editor built from the saved profile."""
-        widget = RichTextWidget(obj.context, attrs={"form": "mf-editor-preview-none"})
+        widget = RichTextWidget(
+            obj.context,
+            attrs={
+                "form": "mf-editor-preview-none",
+                "aria-label": _("Editor preview for %(context)s")
+                % {"context": obj.get_context_display()},
+            },
+        )
         markup = widget.render(f"preview-{obj.context}", PREVIEW_TEXT)
         return format_html('<div class="mf-editor-preview">{}</div>', markup)
 
@@ -263,8 +282,9 @@ class EditorImageAdmin(ModelAdmin):
         if not obj.file:
             return "-"
         return format_html(
-            '<img src="{}" alt="" width="48" height="48" loading="lazy">',
+            '<img src="{}" alt="{}" width="48" height="48" loading="lazy">',
             obj.file.url,
+            _("Preview of uploaded editor image"),
         )
 
     @display(description=_("Size (KiB)"), ordering="size_bytes")

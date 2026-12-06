@@ -25,17 +25,20 @@ from apps.core.utils.request_cache import (
 
 
 def registry_queries(callable_):
+    """Return registry queries."""
     with CaptureQueriesContext(connection) as queries:
         callable_()
     return [q for q in queries if "core_appregistry" in q["sql"]]
 
 
 def counting(calls: list[int]) -> int:
+    """Return counting."""
     calls.append(1)
     return len(calls)
 
 
 def test_outside_a_request_scope_every_call_computes_afresh():
+    """Outside a request scope every call computes afresh."""
     calls: list[int] = []
 
     first = memoize("k", lambda: counting(calls))
@@ -46,6 +49,7 @@ def test_outside_a_request_scope_every_call_computes_afresh():
 
 
 def test_inside_a_scope_a_value_is_computed_once_and_forgettable():
+    """Inside a scope a value is computed once and forgettable."""
     calls: list[int] = []
 
     def compute():
@@ -61,6 +65,7 @@ def test_inside_a_scope_a_value_is_computed_once_and_forgettable():
 
 
 def test_scopes_do_not_leak_between_requests():
+    """Scopes do not leak between requests."""
     with request_scope():
         memoize("k", lambda: "first")
     with request_scope():
@@ -68,12 +73,14 @@ def test_scopes_do_not_leak_between_requests():
 
 
 def test_a_nested_scope_reuses_the_outer_memo():
+    """A nested scope reuses the outer memo."""
     with request_scope() as outer, request_scope() as inner:
         assert outer is inner
 
 
 @pytest.mark.django_db
 def test_the_registry_is_read_once_per_request_scope():
+    """The registry is read once per request scope."""
     AppRegistry.get_solo()
 
     def several_lookups():
@@ -91,6 +98,7 @@ def test_the_registry_is_read_once_per_request_scope():
 
 @pytest.mark.django_db
 def test_a_full_page_request_reads_the_registry_at_most_once():
+    """A full page request reads the registry at most once."""
     from django.test import Client
     from django.urls import reverse
 
@@ -107,6 +115,7 @@ def test_a_full_page_request_reads_the_registry_at_most_once():
 
 @pytest.mark.django_db
 def test_callers_get_their_own_copy_so_edits_never_leak_between_readers():
+    """Callers get their own copy so edits never leak between readers."""
     with request_scope():
         first = AppRegistry.get_solo()
         first.blog_enabled = False  # an unsaved edit, e.g. an admin form
@@ -120,6 +129,7 @@ def test_callers_get_their_own_copy_so_edits_never_leak_between_readers():
 
 @pytest.mark.django_db
 def test_saving_the_registry_inside_a_request_is_visible_immediately():
+    """Saving the registry inside a request is visible immediately."""
     with request_scope():
         assert app_enabled("blog") is True
         registry = AppRegistry.get_solo()
@@ -136,6 +146,7 @@ def test_saving_the_registry_inside_a_request_is_visible_immediately():
 
 @pytest.mark.django_db
 def test_a_disabled_app_resolves_to_nothing():
+    """A disabled app resolves to nothing."""
     registry = AppRegistry.get_solo()
     registry.referral_enabled = False
     registry.save()
@@ -147,6 +158,7 @@ def test_a_disabled_app_resolves_to_nothing():
 
 @pytest.mark.django_db
 def test_an_unknown_label_is_off_and_logged_not_silently_on(caplog):
+    """An unknown label is off and logged not silently on."""
     with caplog.at_level(logging.ERROR, logger="apps.core.app_service"):
         assert app_enabled("blogg") is False
         assert AppService.get("no-such-app") is None
@@ -157,6 +169,7 @@ def test_an_unknown_label_is_off_and_logged_not_silently_on(caplog):
 
 @pytest.mark.django_db
 def test_device_identity_cannot_be_switched_off_by_the_generic_flag():
+    """Device identity cannot be switched off by the generic flag."""
     registry = AppRegistry.get_solo()
     registry.devices_enabled = False
     registry.save()
@@ -167,6 +180,7 @@ def test_device_identity_cannot_be_switched_off_by_the_generic_flag():
 
 
 def test_every_registry_flag_is_a_boolean_default_on_field():
+    """Every registry flag is a boolean default on field."""
     names = registry_flag_names()
 
     assert {"blog", "shop", "wallet", "devices", "device_identity"} <= names

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from typing import Literal
+from urllib.parse import urlparse
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 from playwright.sync_api import Browser, BrowserContext, Page, expect
 
 from apps.blog.models import Post, PostStatus
 from apps.site_settings.editor_models import EditorProfile
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie, overflow, watch
 
 PROFILE = "blog_post"
@@ -20,7 +22,7 @@ PROFILE = "blog_post"
 def _prepare() -> tuple[dict[str, str], int]:
     """Seed profiles, create a superuser and return its cookie and a profile pk."""
     EditorProfile.seed()
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="editor-admin",
         email="editor-admin@example.test",
         email_verified_at=timezone.now(),
@@ -74,12 +76,20 @@ def test_editor_loads_lazily_only_where_an_editor_exists(live_server) -> None:
 
         page.goto(f"{live_server.url}/admin/", wait_until="load", timeout=20_000)
         assert not [url for url in requested if "editor" in url], requested
-        assert page.locator(".note-editor").count() == 0
+        assert not page.locator(".note-editor").count()
 
         _open_profile(page, live_server, pk)
-        assert any(url.endswith("/editor.js") for url in requested)
-        assert any(url.endswith("/editor-core.js") for url in requested)
-        assert any(url.endswith("/editor-core.css") for url in requested)
+        config_attribute = page.locator("textarea[data-mf-editor]").get_attribute(
+            "data-mf-editor-config"
+        )
+        assert config_attribute is not None
+        config = json.loads(config_attribute)
+        assets = config["assets"]
+        requested_paths = {urlparse(url).path for url in requested}
+        assert urlparse(assets["core"]).path in requested_paths
+        assert {
+            urlparse(stylesheet).path for stylesheet in assets["stylesheets"]
+        } <= requested_paths
         assert page.evaluate("typeof window.jQuery + typeof window.$") == (
             "undefinedundefined"
         )
@@ -143,6 +153,26 @@ def test_colour_font_and_alignment_use_classes_not_inline_styles(live_server) ->
         _open_profile(page, live_server, pk)
         preview = page.locator(".mf-editor-preview")
         editable = preview.locator(".note-editable")
+        editable.focus()
+        editor_frame = preview.locator(".note-editor.note-frame")
+        focus_style = editor_frame.evaluate(
+            "(element) => { const style = getComputedStyle(element); "
+            "return [style.outlineStyle, style.outlineWidth]; }"
+        )
+        assert focus_style == ["solid", "2px"], focus_style
+        font_toggle = preview.get_by_role("button", name="Font and size")
+        font_toggle.focus()
+        page.keyboard.press("Enter")
+        font_choice = preview.get_by_role("menuitem", name="Sans")
+        page.keyboard.press("Tab")
+        expect(font_choice).to_be_focused()
+        focus_style = font_choice.evaluate(
+            "(element) => { const style = getComputedStyle(element); "
+            "return [style.outlineStyle, style.outlineWidth]; }"
+        )
+        assert focus_style == ["solid", "2px"], focus_style
+        font_toggle.click()
+        expect(font_choice).not_to_be_visible()
         textarea = preview.locator("textarea[name^='preview-']")
         editable.click()
         editable.press("Control+A")
@@ -175,7 +205,7 @@ def test_disabling_a_feature_in_the_admin_removes_its_tool(live_server) -> None:
         page.locator("button[name='_continue']").first.click()
         page.locator(".mf-editor-preview").scroll_into_view_if_needed()
         page.wait_for_selector(".note-editor", timeout=15_000)
-        assert _button(page, "Table").count() == 0
+        assert not _button(page, "Table").count()
         assert _button(page, "Bold").count() >= 1
     assert not failures, failures
 
@@ -194,7 +224,7 @@ def test_master_switch_off_leaves_a_plain_textarea(live_server) -> None:
         url = f"{live_server.url}/admin/site_settings/editorprofile/{pk}/change/"
         page.goto(url, wait_until="load", timeout=20_000)
         page.wait_for_timeout(800)
-        assert page.locator(".note-editor").count() == 0
+        assert not page.locator(".note-editor").count()
         assert not [item for item in requested if "editor-core" in item]
         assert page.locator(
             ".mf-editor-preview textarea[name^='preview-']"
@@ -243,7 +273,7 @@ def test_dark_mode_and_mobile_layout(live_server) -> None:
 
 def _journal() -> tuple[Post, dict[str, str]]:
     """A published article with open comments and a signed-in reader's cookie."""
-    user_model = get_user_model()
+    user_model = CustomUser
     author = user_model.objects.create_user(
         username="editor-author", email="editor-author@example.test"
     )

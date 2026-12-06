@@ -1,9 +1,9 @@
 """Placement manager: which scanned templates can carry ads, and putting ads on them.
 
 Placing an ad never edits template source. Pages declare *zones* with
-``{% ad_zone "<code>" %}`` (see ``apps.ads.zones``); this module reads the templates to find
-which zones each page (and the layouts it extends) declares, and creates or updates the
-``AdPlacement`` data that decides what fills a zone on which template.
+``{% ad_zone "<code>" %}`` (see ``apps.ads.zones``); this module reads the templates
+to find which zones each page (and the layouts it extends) declares, and creates or
+updates the ``AdPlacement`` data that decides what fills a zone on which template.
 """
 
 from __future__ import annotations
@@ -11,8 +11,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
 from django.template.defaultfilters import slugify
 
@@ -48,6 +52,7 @@ class PlacementError(ValueError):
 
 
 def templates_root() -> Path:
+    """Return the project's template directory."""
     return Path(settings.BASE_DIR) / "templates"
 
 
@@ -62,7 +67,7 @@ def _read(name: str) -> str:
 def declared_zones(
     template_path: str, _cache: dict[str, frozenset[str]] | None = None
 ) -> frozenset[str]:
-    """Zone codes ``template_path`` renders: its own tags plus extended/included ones."""
+    """Return the template's zones, including those from extended or included files."""
     cache = _cache if _cache is not None else {}
     return _declared(template_path, cache, 0)
 
@@ -109,6 +114,8 @@ def site_wide_rows() -> list[tuple[Zone, AdPlacement | None]]:
 
 @dataclass(slots=True)
 class TemplateRow:
+    """Scanned-template metadata and its current placement availability."""
+
     path: str
     template_type: str
     type_label: str
@@ -125,6 +132,7 @@ class TemplateRow:
 
     @property
     def free_zones(self) -> list[Zone]:
+        """Return declared zones that do not yet have a placement."""
         used = {p.zone for p in self.placements}
         return [zone for zone in self.declared if zone.code not in used]
 
@@ -152,12 +160,17 @@ def template_rows(
         scans = scans.filter(template_path__icontains=search)
     if template_type:
         scans = scans.filter(template_type=template_type)
+    template_type_labels = {
+        str(value): str(label)
+        for value, label in AutoAdsScanResult.TemplateType.choices
+    }
     rows: list[TemplateRow] = []
     seen: set[str] = set()
     for scan in scans.order_by("template_path", "-created_at"):
         if scan.template_path in seen:
             continue
         seen.add(scan.template_path)
+        template_type_value = scan.template_type or ""
         zones = [
             ZONE_BY_CODE[code]
             for code in sorted(
@@ -167,8 +180,10 @@ def template_rows(
         ]
         row = TemplateRow(
             path=scan.template_path,
-            template_type=scan.template_type,
-            type_label=scan.get_template_type_display(),
+            template_type=template_type_value,
+            type_label=template_type_labels.get(
+                template_type_value, template_type_value
+            ),
             traffic=scan.estimated_traffic,
             score=float(scan.score),
             rationale=scan.recommendation or _first_rationale(scan),
@@ -215,14 +230,23 @@ def _first_rationale(scan: AutoAdsScanResult) -> str:
     return ""
 
 
-def _unique(model_field: str, base: str, limit: int) -> str:
+def _unique(model_field: Literal["name", "code", "slug"], base: str, limit: int) -> str:
     value = base[:limit]
     suffix = 1
-    while AdPlacement.objects.filter(**{model_field: value}).exists():
+    while True:
+        if model_field == "name":
+            exists = AdPlacement.objects.filter(name=value).exists()
+        elif model_field == "code":
+            exists = AdPlacement.objects.filter(code=value).exists()
+        elif model_field == "slug":
+            exists = AdPlacement.objects.filter(slug=value).exists()
+        else:
+            raise ValueError(f"Unsupported unique placement field: {model_field!r}")
+        if not exists:
+            return value
         suffix += 1
         tail = f"-{suffix}"
         value = f"{base[: limit - len(tail)]}{tail}"
-    return value
 
 
 def clean_sizes(raw: str, zone: Zone) -> str:
@@ -239,7 +263,7 @@ def clean_sizes(raw: str, zone: Zone) -> str:
 @transaction.atomic
 def place_ad(
     *,
-    user: object,
+    user: AbstractBaseUser | AnonymousUser | None,
     template_path: str,
     zone_code: str,
     sizes: str = "",
@@ -255,7 +279,9 @@ def place_ad(
     until a creative is assigned and the placement is enabled.
     """
     zone = ZONE_BY_CODE.get(zone_code)
-    actor_id = getattr(user, "pk", None)
+    if user is not None and not isinstance(user, (get_user_model(), AnonymousUser)):
+        raise ValueError("The placement actor must be the configured user model.")
+    actor = user if isinstance(user, get_user_model()) else None
     if zone is None:
         raise PlacementError("Choose one of the ad zones.")
     if device not in {code for code, _ in DEVICE_CHOICES}:
@@ -292,7 +318,7 @@ def place_ad(
             slug=_unique("slug", slugify(f"{label}-{zone.code}"), 180),
             description=f"{zone.description} ({label})",
             is_enabled=enabled,
-            created_by_id=actor_id,
+            created_by=actor,
         )
     placement.template_reference = template_path
     placement.zone = zone_code
@@ -305,6 +331,6 @@ def place_ad(
     placement.page_context = template_path
     if existing is None or enabled:
         placement.is_enabled = enabled
-    placement.updated_by_id = actor_id
+    placement.updated_by = actor
     placement.save()
     return placement

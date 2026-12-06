@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy as _
 from apps.blog.models import Post
 from apps.core.admin_dialogs import StaffDialogView
 from apps.core.dialogs import DialogError, DialogForm
+from apps.core.permissions import user_has_perm, user_is_staff
 from apps.tags.models import Tag
 from apps.tags.services import automation
 
@@ -18,7 +19,7 @@ from apps.tags.services import automation
 def can_curate(request: HttpRequest) -> bool:
     """Staff holding ``tags.change_tag`` may curate tags."""
     user = request.user
-    return bool(user.is_staff and user.has_perm("tags.change_tag"))
+    return bool(user_is_staff(user) and user_has_perm(user, "tags.change_tag"))
 
 
 class RejectSuggestionDialog(StaffDialogView):

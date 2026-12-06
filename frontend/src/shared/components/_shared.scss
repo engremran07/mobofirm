@@ -1,10 +1,8 @@
 // =============================================================================
 // Shared component layer (public site + staff console).
-//
 // What is shared, and how: components keep their own surface-specific class names
 // (public `.badge-ui`, console `.c-badge`) because their markup differs, but the
 // *design decisions* behind them live here exactly once and both bundles `@use` them:
-//
 //   shared.each($selector, $ink-prop, [$soft-prop], [$edge-prop])
 //       The status-tone contract. Emits `<selector>--success|warning|danger|info|accent`
 //       modifiers that set custom properties from the colour tokens:
@@ -16,7 +14,6 @@
 //       The one focus-visible treatment (colour --mf-focus, width --mf-focus-width).
 //   shared.card-surface($radius) / shared.control-base
 //       Skeleton shimmer gradient; honours reduced motion through the duration tokens.
-//
 // Rules for new shared components
 //   1. Colours come from --mf-* tokens only (see shared/tokens/_palette.scss).
 //   2. A new tone, size or density is a modifier added HERE and consumed by both bundles.
@@ -44,7 +41,9 @@ $tones: (success, warning, danger, info, accent);
 
     #{$selectors} {
       #{$ink-prop}: #{ink($tone)};
+
       @if $soft-prop { #{$soft-prop}: var(--mf-#{$tone}-soft); }
+
       @if $edge-prop { #{$edge-prop}: color-mix(in srgb, var(--mf-#{$tone}) 35%, var(--mf-border)); }
     }
   }
@@ -75,4 +74,147 @@ $tones: (success, warning, danger, info, accent);
 
   &:disabled,
   &[readonly] { background-color: var(--mf-surface-soft); }
+}
+
+@mixin button-taxonomy {
+  .btn[data-intent] {
+    --mf-button-tone: var(--mf-surface-soft);
+    --mf-button-border: var(--mf-border-strong);
+    --mf-button-ink: var(--mf-text);
+    --mf-button-label: var(--mf-text);
+    --mf-button-tint: 100%;
+  }
+
+  .btn[data-intent="primary"] {
+    --mf-button-tone: var(--mf-accent-strong);
+    --mf-button-border: var(--mf-accent-strong);
+    --mf-button-ink: var(--mf-accent-ink);
+    --mf-button-label: var(--mf-accent-strong);
+    --mf-button-tint: 11%;
+  }
+
+  .btn[data-intent="positive"] {
+    --mf-button-tone: var(--mf-success);
+    --mf-button-border: var(--mf-success);
+    --mf-button-ink: var(--mf-page);
+    --mf-button-label: var(--mf-success);
+    --mf-button-tint: 12%;
+  }
+
+  .btn[data-intent="caution"] {
+    --mf-button-tone: var(--mf-warning);
+    --mf-button-border: var(--mf-warning);
+    --mf-button-ink: var(--mf-page);
+    --mf-button-label: var(--mf-warning);
+    --mf-button-tint: 13%;
+  }
+
+  .btn[data-intent="destructive"] {
+    --mf-button-tone: var(--mf-danger);
+    --mf-button-border: var(--mf-danger);
+    --mf-button-ink: var(--mf-danger-ink);
+    --mf-button-label: var(--mf-danger);
+    --mf-button-tint: 11%;
+  }
+
+  .btn[data-intent="informational"] {
+    --mf-button-tone: var(--mf-info);
+    --mf-button-border: var(--mf-info);
+    --mf-button-ink: var(--mf-page);
+    --mf-button-label: var(--mf-info);
+    --mf-button-tint: 11%;
+  }
+
+  .btn[data-intent="neutral"] {
+    --mf-button-tone: var(--mf-surface-soft);
+    --mf-button-border: var(--mf-border-strong);
+    --mf-button-ink: var(--mf-text);
+    --mf-button-label: var(--mf-text);
+    --mf-button-tint: 100%;
+  }
+
+  .btn[data-intent="minimal"] {
+    --mf-button-tone: var(--mf-surface-soft);
+    --mf-button-border: var(--mf-border);
+    --mf-button-ink: var(--mf-text);
+    --mf-button-label: var(--mf-text-muted);
+    --mf-button-tint: 100%;
+  }
+
+  .btn[data-hierarchy="solid"] {
+    color: var(--mf-button-ink);
+    background-color: var(--mf-button-tone);
+    background-image: none;
+    border-color: var(--mf-button-border);
+
+    &:hover:not(:disabled, .disabled) {
+      color: var(--mf-button-ink);
+      background-color: color-mix(in srgb, var(--mf-button-tone) 88%, var(--mf-text));
+      border-color: color-mix(in srgb, var(--mf-button-border) 88%, var(--mf-text));
+    }
+
+    &:active:not(:disabled, .disabled) {
+      color: var(--mf-button-ink);
+      background-color: color-mix(in srgb, var(--mf-button-tone) 80%, var(--mf-text));
+      border-color: color-mix(in srgb, var(--mf-button-border) 80%, var(--mf-text));
+    }
+  }
+
+  .btn[data-hierarchy="soft"] {
+    color: var(--mf-button-label);
+    background-color: color-mix(in srgb, var(--mf-button-tone) var(--mf-button-tint), var(--mf-surface));
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+
+    &:hover:not(:disabled, .disabled) {
+      color: var(--mf-button-label);
+      background-color: color-mix(in srgb, var(--mf-button-tone) 20%, var(--mf-surface));
+      border-color: transparent;
+    }
+  }
+
+  .btn[data-hierarchy="outline"] {
+    color: var(--mf-button-label);
+    background-color: transparent;
+    background-image: none;
+    border-color: var(--mf-button-border);
+    box-shadow: none;
+
+    &:hover:not(:disabled, .disabled) {
+      color: var(--mf-button-label);
+      background-color: color-mix(in srgb, var(--mf-button-tone) 10%, var(--mf-surface));
+      border-color: var(--mf-button-border);
+    }
+  }
+
+  .btn[data-hierarchy="ghost"] {
+    color: var(--mf-button-label);
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+
+    &:hover:not(:disabled, .disabled) {
+      color: var(--mf-button-label);
+      background-color: color-mix(in srgb, var(--mf-button-tone) 10%, var(--mf-surface));
+      border-color: transparent;
+    }
+  }
+
+  .btn[data-hierarchy="link"] {
+    color: var(--mf-button-label);
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+
+    &:hover:not(:disabled, .disabled) {
+      color: var(--mf-button-label);
+      background-color: color-mix(in srgb, var(--mf-button-tone) 10%, var(--mf-surface));
+      border-color: transparent;
+    }
+  }
 }

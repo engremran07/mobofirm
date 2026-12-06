@@ -47,7 +47,7 @@ class Command(BaseCommand):
             return
         user_model = get_user_model()
         actor = user_model.objects.filter(
-            **{user_model.USERNAME_FIELD: options["actor"]}
+            **{str(getattr(user_model, "USERNAME_FIELD", "username")): options["actor"]}
         ).first()
         if actor is None:
             raise CommandError("--actor must name an existing user.")

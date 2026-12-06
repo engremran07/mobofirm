@@ -1,0 +1,152 @@
+name: Prepare release pull request
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: SemVer release level
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_BUMP: ${{ inputs.bump }}
+      REPOSITORY_URL: https://github.com/${{ github.repository }}
+    steps:
+      - name: Require the main branch as release source
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Run this workflow from main."
+            exit 1
+          fi
+
+      - name: Create short-lived release pull request token
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Check out main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate release metadata and plan the bump
+        id: plan
+        run: |
+          set -euo pipefail
+          python scripts/release.py check
+          plan="$(python scripts/release.py bump "$RELEASE_BUMP" --dry-run --repo-url "$REPOSITORY_URL")"
+          printf '%s\n' "$plan"
+          version="$(printf '%s\n' "$plan" | sed -nE 's/^Dry run: would release [^ ]+ -> ([0-9]+\.[0-9]+\.[0-9]+) \([^)]*\); no files changed$/\1/p')"
+          if [[ -z "$version" ]]; then
+            echo "::error::Could not parse the validated release plan."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "branch=release/v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Find an existing release pull request
+        id: existing
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_BRANCH: ${{ steps.plan.outputs.branch }}
+        run: |
+          set -euo pipefail
+          url="$(gh pr list --state open --base main \
+            --head "$GITHUB_REPOSITORY_OWNER:$RELEASE_BRANCH" \
+            --json url --jq '.[0].url // empty')"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [[ -n "$url" ]]; then
+            echo "::notice::Release pull request already exists: $url"
+          fi
+
+      - name: Refuse existing release branches or tags
+        if: steps.existing.outputs.url == ''
+        env:
+          RELEASE_BRANCH: ${{ steps.plan.outputs.branch }}
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch_ref="$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH")"
+          if [[ -n "$branch_ref" ]]; then
+            echo "::error::Remote branch $RELEASE_BRANCH exists without an open release PR; inspect it before retrying."
+            exit 1
+          fi
+          tag_ref="$(git ls-remote --tags origin "refs/tags/v$RELEASE_VERSION")"
+          if [[ -n "$tag_ref" ]]; then
+            echo "::error::Release tag v$RELEASE_VERSION already exists."
+            exit 1
+          fi
+
+      - name: Create release branch and update version/changelog
+        if: steps.existing.outputs.url == ''
+        env:
+          RELEASE_BRANCH: ${{ steps.plan.outputs.branch }}
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          git switch --create "$RELEASE_BRANCH"
+          python scripts/release.py bump "$RELEASE_BUMP" --repo-url "$REPOSITORY_URL"
+          python scripts/release.py check
+          if [[ "$(python scripts/release.py version)" != "$RELEASE_VERSION" ]]; then
+            echo "::error::Prepared version differs from the validated release plan."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- pyproject.toml CHANGELOG.md
+          git commit --message "Release v$RELEASE_VERSION"
+          git push --set-upstream origin "$RELEASE_BRANCH"
+
+      - name: Open release pull request
+        if: steps.existing.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_BRANCH: ${{ steps.plan.outputs.branch }}
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release-pr-body.md" <<EOF
+          Prepare release **v$RELEASE_VERSION**.
+
+          This PR updates the canonical version in \`pyproject.toml\` and archives the reviewed \`[Unreleased]\` notes in \`CHANGELOG.md\`. It does not create a tag, publish a GitHub release, or deploy.
+
+          Before merging:
+          - Review the categorized release notes and SemVer bump.
+          - Require the repository's normal review and CI checks to pass.
+          - Confirm the release owner approves the release.
+
+          After merge, the release owner can create and push the annotated tag for this commit. Tag CI will validate and publish the matching notes only after the full test and image jobs pass.
+          EOF
+          gh pr create \
+            --base main \
+            --head "$RELEASE_BRANCH" \
+            --title "Release v$RELEASE_VERSION" \
+            --body-file "$RUNNER_TEMP/release-pr-body.md"

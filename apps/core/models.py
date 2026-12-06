@@ -1,3 +1,5 @@
+"""Shared timestamping, soft deletion, and app registry models."""
+
 from __future__ import annotations
 
 import copy
@@ -60,6 +62,7 @@ class AuditFieldsModel(models.Model):
         on_delete=models.SET_NULL,
         related_name="%(class)s_created",
     )
+    created_by_id: int | None
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -67,6 +70,7 @@ class AuditFieldsModel(models.Model):
         on_delete=models.SET_NULL,
         related_name="%(class)s_updated",
     )
+    updated_by_id: int | None
 
     class Meta:
         abstract = True
@@ -106,7 +110,7 @@ class AppRegistry(SingletonModel):
     distribution_enabled = models.BooleanField(default=True)
     promotions_enabled = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Application Registry"
 
     def __str__(self) -> str:
@@ -170,7 +174,7 @@ class SearchSettings(SingletonModel):
         help_text="How long a computed popular list is reused before recomputing.",
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Search and popularity settings"
         verbose_name_plural = "Search and popularity settings"
 

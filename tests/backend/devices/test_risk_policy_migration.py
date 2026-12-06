@@ -1,3 +1,5 @@
+"""Tests for risk policy migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -8,6 +10,8 @@ from django.test import TransactionTestCase
 
 
 class RiskPolicyMigrationTests(TransactionTestCase):
+    """Risk policy migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("devices", "0008_hash_device_event_ips_and_remove_raw_identifiers"),
     )
@@ -16,6 +20,7 @@ class RiskPolicyMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -25,6 +30,7 @@ class RiskPolicyMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_risk_policy_flags_are_renamed_without_losing_values(self):
+        """Risk policy flags are renamed without losing values."""
         old_apps = self.migrate(self.migrate_from)
         old_config = old_apps.get_model("devices", "DeviceConfig")
         old_policy = old_apps.get_model("devices", "AppPolicy")

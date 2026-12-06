@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.blog.models import Post, PostStatus
+from apps.users.models import CustomUser
 
 SITE = "https://example.org"
 BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"}
@@ -18,8 +18,10 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"}
 
 @override_settings(SITE_URL=SITE)
 class ArticleTestCase(TestCase):
+    """Article test case."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.author = user_model.objects.create_user(
             username="stats-author", email="stats-author@example.test"
         )
@@ -30,6 +32,7 @@ class ArticleTestCase(TestCase):
         self.url = self.post.get_absolute_url()
 
     def make_post(self, title: str, **extra) -> Post:
+        """Make post."""
         values = {
             "title": title,
             "body": f"<p>Body of {title} with enough words to be valid.</p>",
@@ -41,13 +44,17 @@ class ArticleTestCase(TestCase):
         return Post.objects.create(**values)
 
     def views(self, post: Post | None = None) -> int:
+        """Return views."""
         target = post or self.post
         target.refresh_from_db()
         return target.views_count
 
 
 class ArticleStatsTests(ArticleTestCase):
+    """Article stats tests."""
+
     def test_each_human_session_counts_once(self):
+        """Each human session counts once."""
         first, second = Client(), Client()
 
         for client in (first, first, second, first, second):
@@ -56,6 +63,7 @@ class ArticleStatsTests(ArticleTestCase):
         self.assertEqual(self.views(), 2)
 
     def test_crawlers_previews_and_header_less_clients_are_not_counted(self):
+        """Crawlers previews and header less clients are not counted."""
         for headers in (
             {"User-Agent": "Googlebot/2.1"},
             {"User-Agent": "facebookexternalhit/1.1"},
@@ -71,6 +79,7 @@ class ArticleStatsTests(ArticleTestCase):
         self.assertEqual(self.views(), 0)
 
     def test_staff_and_author_previews_of_unpublished_posts_are_not_counted(self):
+        """Staff and author previews of unpublished posts are not counted."""
         draft = self.make_post(
             "Draft preview", status=PostStatus.DRAFT, publish_at=None
         )
@@ -91,6 +100,7 @@ class ArticleStatsTests(ArticleTestCase):
         self.assertEqual(self.views(scheduled), 0)
 
     def test_the_increment_is_one_atomic_relative_update_that_keeps_updated_at(self):
+        """The increment is one atomic relative update that keeps updated at."""
         before = Post.objects.get(pk=self.post.pk).updated_at
 
         with CaptureQueriesContext(connection) as queries:
@@ -108,6 +118,7 @@ class ArticleStatsTests(ArticleTestCase):
         self.assertEqual(self.post.updated_at, before)
 
     def test_the_page_shows_the_exact_total_and_the_update_line(self):
+        """The page shows the exact total and the update line."""
         Post.objects.filter(pk=self.post.pk).update(views_count=1999)
 
         html = Client().get(self.url, headers=BROWSER).content.decode()
@@ -118,12 +129,14 @@ class ArticleStatsTests(ArticleTestCase):
         self.assertIn("min read", html)
 
     def test_a_single_view_reads_as_singular(self):
+        """A single view reads as singular."""
         html = Client().get(self.url, headers=BROWSER).content.decode()
 
         self.assertIn('title="1 view"', html)
         self.assertNotIn("1 views", html)
 
     def test_popular_list_shows_views(self):
+        """Popular list shows views."""
         Post.objects.filter(pk=self.post.pk).update(views_count=4321)
 
         html = Client().get("/blog/").content.decode()
@@ -132,7 +145,10 @@ class ArticleStatsTests(ArticleTestCase):
 
 
 class ArticleShareTests(ArticleTestCase):
+    """Article share tests."""
+
     def test_share_component_uses_the_canonical_absolute_url(self):
+        """Share component uses the canonical absolute URL."""
         html = Client().get(self.url, headers=BROWSER).content.decode()
         canonical = f"{SITE}{self.url}"
 
@@ -144,6 +160,7 @@ class ArticleShareTests(ArticleTestCase):
         self.assertEqual(html.count('rel="noopener noreferrer"'), 5)
 
     def test_an_explicit_canonical_url_wins_over_the_page_path(self):
+        """An explicit canonical URL wins over the page path."""
         post = self.make_post(
             "Syndicated", canonical_url="https://origin.example/articles/syndicated/"
         )
@@ -155,6 +172,7 @@ class ArticleShareTests(ArticleTestCase):
         )
 
     def test_previews_are_not_shareable(self):
+        """Previews are not shareable."""
         draft = self.make_post("Draft", status=PostStatus.DRAFT, publish_at=None)
         client = Client()
         client.force_login(self.staff)

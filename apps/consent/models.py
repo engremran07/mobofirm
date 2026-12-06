@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.validators import RegexValidator
 from django.db import models
@@ -17,6 +17,9 @@ from apps.consent.constants import (
     SOURCE_BANNER,
     SOURCE_PRIVACY_CENTRE,
 )
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 slug_validator = RegexValidator(
     r"^[a-z]{3,32}$", _("Use 3-32 lowercase letters, no digits or separators.")
@@ -68,6 +71,9 @@ class ConsentCategory(models.Model):
 
 class ConsentPolicy(models.Model):
     """A versioned consent text. Publishing a version asks every visitor again."""
+
+    if TYPE_CHECKING:
+        decisions: RelatedManager[ConsentDecision]
 
     version = models.PositiveIntegerField(unique=True)
     title = models.CharField(max_length=120, default="Cookie and tracking consent")
@@ -137,10 +143,15 @@ class ConsentDecision(models.Model):
     policy = models.ForeignKey(
         ConsentPolicy, on_delete=models.PROTECT, related_name="decisions"
     )
+    policy_id: int
     granted = models.JSONField(
         default=list, help_text=_("Optional category slugs the visitor allowed.")
     )
     action = models.CharField(max_length=16, choices=ACTIONS)
+    if TYPE_CHECKING:
+
+        def get_action_display(self) -> str: ...
+
     source = models.CharField(max_length=16, choices=SOURCES)
     ip_hash = models.CharField(max_length=64, blank=True)
     user_agent_hash = models.CharField(max_length=64, blank=True)

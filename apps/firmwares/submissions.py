@@ -44,6 +44,7 @@ class UploadSubmission:
     changelog: str = ""
     file: Any = None
     external_url: str = ""
+    file_size: int | None = None
     is_password_protected: bool = False
     archive_password: str = ""
     access_tier: str = AccessTier.FREE
@@ -108,9 +109,18 @@ def submit_user_upload(user: Any, submission: UploadSubmission) -> PendingFirmwa
         return pending
     if not submission.external_url:
         raise FirmwareUploadError("Attach a file or provide a download link.")
+    if (
+        not isinstance(submission.file_size, int)
+        or isinstance(submission.file_size, bool)
+        or submission.file_size <= 0
+    ):
+        raise FirmwareUploadError(
+            "Enter the verified firmware file size in bytes (greater than zero)."
+        )
     pending = submit_external_firmware(
         url=submission.external_url,
         original_file_name=file_name_from_url(submission.external_url),
+        file_size=submission.file_size,
         **common,
     )
     if pending.uploader_id != user.pk:

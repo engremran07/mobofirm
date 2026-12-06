@@ -18,6 +18,7 @@ pytestmark = pytest.mark.django_db
 def test_editing_a_price_in_the_change_form_is_used_by_the_next_charge(
     admin_client: Client, user: Any
 ) -> None:
+    """Editing a price in the change form is used by the next charge."""
     services.sync_registry()
     row = CreditPrice.objects.get(sink_key=TEST_SINK.key)
     assert services.price_of(TEST_SINK.key) == 40
@@ -39,6 +40,7 @@ def test_editing_a_price_in_the_change_form_is_used_by_the_next_charge(
 def test_the_changelist_toggle_does_not_overwrite_the_credits(
     admin_client: Client,
 ) -> None:
+    """The changelist toggle does not overwrite the credits."""
     services.sync_registry()
     row = CreditPrice.objects.get(sink_key=TEST_SINK.key)
     row.credits = 10

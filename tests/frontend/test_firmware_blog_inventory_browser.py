@@ -1,22 +1,85 @@
+"""Verify firmware-blog inventory pages and editorial workspace in the browser."""
+
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 from apps.blog.models import Post, PostSource, PostStatus
 from apps.firmwares.models import Brand, Model
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import collect_console
+
+
+def _assert_editorial_page_fits(page: Page, width: int) -> None:
+    """Include table and element measurements when the page overflows."""
+    dimensions = page.evaluate(
+        """() => ({
+            viewport: document.documentElement.clientWidth,
+            document: document.documentElement.scrollWidth
+        })"""
+    )
+    overflowing_elements = page.evaluate(
+        """() => Array.from(document.querySelectorAll("body *"))
+            .map(element => {
+                const rect = element.getBoundingClientRect();
+                const style = getComputedStyle(element);
+                return {
+                    tag: element.tagName.toLowerCase(),
+                    id: element.id,
+                    className: typeof element.className === "string"
+                        ? element.className
+                        : "",
+                    right: Math.round(rect.right),
+                    width: Math.round(rect.width),
+                    overflowX: style.overflowX
+                };
+            })
+            .filter(element =>
+                element.right > document.documentElement.clientWidth + 1
+            )
+            .slice(0, 10)"""
+    )
+    table_layout = page.evaluate(
+        """() => {
+            const table = document.querySelector(".catalog-table");
+            return [
+                table,
+                table?.parentElement,
+                table?.parentElement?.parentElement
+            ]
+                .filter(Boolean)
+                .map(element => {
+                    const style = getComputedStyle(element);
+                    const rect = element.getBoundingClientRect();
+                    return {
+                        tag: element.tagName.toLowerCase(),
+                        className: element.className,
+                        left: Math.round(rect.left),
+                        right: Math.round(rect.right),
+                        width: Math.round(rect.width),
+                        overflowX: style.overflowX,
+                        maxWidth: style.maxWidth,
+                        minWidth: style.minWidth
+                    };
+                });
+        }"""
+    )
+    assert dimensions["document"] <= dimensions["viewport"] + 1, (
+        f"Overflow at {width}px: {dimensions}; "
+        f"elements={overflowing_elements}; table_layout={table_layout}"
+    )
 
 
 @pytest.mark.django_db(transaction=True)
 def test_model_blog_displays_empty_firmware_inventory_on_mobile_and_desktop(
     live_server,
 ):
-    author = get_user_model().objects.create_user(
+    """Render the empty inventory without browser or narrow-layout issues."""
+    author = CustomUser.objects.create_user(
         username="browser-empty-inventory-author",
         email="browser-empty-inventory-author@example.com",
         password="SafePassword123!",
@@ -53,7 +116,8 @@ def test_model_blog_displays_empty_firmware_inventory_on_mobile_and_desktop(
         except PlaywrightError as error:
             pytest.fail(
                 "Chromium is required for firmware-blog browser checks. "
-                "Install it with `.venv\\Scripts\\python.exe -m playwright install chromium`.\n"
+                "Install it with "
+                "`.venv\\Scripts\\python.exe -m playwright install chromium`.\n"
                 f"{error}"
             )
 
@@ -109,7 +173,8 @@ def test_model_blog_displays_empty_firmware_inventory_on_mobile_and_desktop(
 
 @pytest.mark.django_db(transaction=True)
 def test_editorial_workspace_shows_automated_and_manual_posts(live_server):
-    staff = get_user_model().objects.create_user(
+    """Show manual and automated posts in the staff editorial workspace."""
+    staff = CustomUser.objects.create_user(
         username="browser-editorial-manager",
         email="browser-editorial-manager@example.test",
         password="Browser-editorial-test-password-123!",
@@ -139,7 +204,8 @@ def test_editorial_workspace_shows_automated_and_manual_posts(live_server):
         except PlaywrightError as error:
             pytest.fail(
                 "Chromium is required for editorial workspace checks. "
-                "Install it with `.venv\\Scripts\\python.exe -m playwright install chromium`.\n"
+                "Install it with "
+                "`.venv\\Scripts\\python.exe -m playwright install chromium`.\n"
                 f"{error}"
             )
 
@@ -170,58 +236,7 @@ def test_editorial_workspace_shows_automated_and_manual_posts(live_server):
         )
         for width, height in ((390, 844), (1365, 900)):
             page.set_viewport_size({"width": width, "height": height})
-            dimensions = page.evaluate(
-                """() => ({
-                    viewport: document.documentElement.clientWidth,
-                    document: document.documentElement.scrollWidth
-                })"""
-            )
-            overflowing_elements = page.evaluate(
-                """() => Array.from(document.querySelectorAll("body *"))
-                    .map(element => {
-                        const rect = element.getBoundingClientRect();
-                        const style = getComputedStyle(element);
-                        return {
-                            tag: element.tagName.toLowerCase(),
-                            id: element.id,
-                            className: typeof element.className === "string"
-                                ? element.className
-                                : "",
-                            right: Math.round(rect.right),
-                            width: Math.round(rect.width),
-                            overflowX: style.overflowX
-                        };
-                    })
-                    .filter(element =>
-                        element.right > document.documentElement.clientWidth + 1
-                    )
-                    .slice(0, 10)"""
-            )
-            table_layout = page.evaluate(
-                """() => {
-                    const table = document.querySelector(".catalog-table");
-                    return [table, table?.parentElement, table?.parentElement?.parentElement]
-                        .filter(Boolean)
-                        .map(element => {
-                            const style = getComputedStyle(element);
-                            const rect = element.getBoundingClientRect();
-                            return {
-                                tag: element.tagName.toLowerCase(),
-                                className: element.className,
-                                left: Math.round(rect.left),
-                                right: Math.round(rect.right),
-                                width: Math.round(rect.width),
-                                overflowX: style.overflowX,
-                                maxWidth: style.maxWidth,
-                                minWidth: style.minWidth
-                            };
-                        });
-                }"""
-            )
-            assert dimensions["document"] <= dimensions["viewport"] + 1, (
-                f"Overflow at {width}px: {dimensions}; "
-                f"elements={overflowing_elements}; table_layout={table_layout}"
-            )
+            _assert_editorial_page_fits(page, width)
 
         assert not errors, f"Browser errors: {errors}"
         browser.close()

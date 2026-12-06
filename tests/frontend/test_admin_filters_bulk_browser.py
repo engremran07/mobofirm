@@ -12,10 +12,10 @@ from __future__ import annotations
 import re
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.users.models import CustomUser
 from tests.backend import design_tokens as tokens
 from tests.frontend.browser_support import chromium, login_cookie
 from tests.frontend.console_browser_support import (
@@ -36,7 +36,7 @@ WIDTHS = (360, 768, 1280)
 
 def _server(live_server) -> ConsoleServer:
     serialize_requests(live_server)
-    model = get_user_model()
+    model = CustomUser
     admin_user = model.objects.create_superuser(
         username="filters-admin",
         email="filters-admin@example.test",
@@ -47,7 +47,7 @@ def _server(live_server) -> ConsoleServer:
             model(
                 username=f"filter-user-{index}",
                 email=f"filter-user-{index}@example.test",
-                is_staff=index % 5 == 0,
+                is_staff=not index % 5,
             )
             for index in range(EXTRA_USERS)
         ]
@@ -56,7 +56,7 @@ def _server(live_server) -> ConsoleServer:
 
 
 def _changelist_path() -> str:
-    model = get_user_model()._meta
+    model = CustomUser._meta
     return reverse(f"admin:{model.app_label}_{model.model_name}_changelist")
 
 
@@ -111,8 +111,8 @@ def test_filter_bar_is_above_the_results_table(live_server, width):
                 assert toggle.get_attribute("aria-expanded") == "true"
             else:
                 assert not toggle.is_visible()
-                bar = page.locator("#c-cl-filters").bounding_box()
-                assert bar["y"] + bar["height"] <= table_top + 1, (
+                filter_panel = page.locator("#c-cl-filters").bounding_box()
+                assert filter_panel["y"] + filter_panel["height"] <= table_top + 1, (
                     "filters must sit above the table"
                 )
                 assert page.locator(".c-fctl").count() >= 5, (
@@ -127,7 +127,7 @@ def test_filter_bar_is_above_the_results_table(live_server, width):
         finally:
             problems.extend(probe.end())
             context.close()
-    assert problems == []
+    assert not problems
 
 
 def test_choosing_a_filter_updates_url_and_results_without_a_reload(live_server):
@@ -158,7 +158,7 @@ def test_choosing_a_filter_updates_url_and_results_without_a_reload(live_server)
 
             chip.locator(".c-chip__remove").click()
             page.wait_for_function("() => !location.search.includes('is_staff__exact')")
-            assert page.locator("#c-cl-chips .c-chip").count() == 0
+            assert not page.locator("#c-cl-chips .c-chip").count()
 
             status_filter = page.locator(
                 ".c-fctl", has=page.locator(".c-fctl__title", has_text="Is staff")
@@ -179,7 +179,7 @@ def test_choosing_a_filter_updates_url_and_results_without_a_reload(live_server)
         finally:
             problems.extend(probe.end())
             context.close()
-    assert problems == []
+    assert not problems
 
 
 def test_listbox_filter_is_keyboard_operable(live_server):
@@ -233,7 +233,7 @@ def test_listbox_filter_is_keyboard_operable(live_server):
         finally:
             problems.extend(probe.end())
             context.close()
-    assert problems == []
+    assert not problems
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -243,17 +243,18 @@ def test_bulk_bar_is_a_token_surface_with_aa_contrast(live_server, theme):
     with chromium() as browser:
         context, page, probe, problems = _open(browser, server, 1280, theme)
         try:
-            bar = page.locator(".c-bulkbar")
-            assert not bar.is_visible()
+            bulk_bar = page.locator(".c-bulkbar")
+            assert not bulk_bar.is_visible()
             page.locator("input[data-console-row-select]").nth(0).check()
             page.locator("input[data-console-row-select]").nth(1).check()
-            assert bar.is_visible()
-            assert "2" in bar.locator("[data-console-selected-count]").inner_text()
+            assert bulk_bar.is_visible()
+            assert "2" in bulk_bar.locator("[data-console-selected-count]").inner_text()
             assert (
-                bar.locator(".c-bulkbar__count").get_attribute("aria-live") == "polite"
+                bulk_bar.locator(".c-bulkbar__count").get_attribute("aria-live")
+                == "polite"
             )
 
-            style = bar.evaluate(
+            style = bulk_bar.evaluate(
                 "(el) => { const c = getComputedStyle(el); return {bg: c.backgroundColor, color: c.color, radius: parseFloat(c.borderRadius), height: el.getBoundingClientRect().height}; }"
             )
             assert _hex(style["bg"]) == palette["surface-raised"], (
@@ -264,7 +265,7 @@ def test_bulk_bar_is_a_token_surface_with_aa_contrast(live_server, theme):
             assert style["radius"] < style["height"] / 2, "no pill shape"
             assert style["radius"] > 0
 
-            run = bar.locator("button[type=submit]")
+            run = bulk_bar.locator("button[type=submit]")
             assert run.is_disabled(), "Run is disabled until an action is chosen"
             assert run.get_attribute("title"), "the disabled state explains itself"
             run_style = run.evaluate(
@@ -275,15 +276,15 @@ def test_bulk_bar_is_a_token_surface_with_aa_contrast(live_server, theme):
             ), "disabled Run stays readable"
             assert tokens.contrast(_hex(run_style["bg"]), _hex(style["bg"])) >= 1.0
 
-            bar.locator("select[name=action]").select_option(index=1)
+            bulk_bar.locator("select[name=action]").select_option(index=1)
             assert run.is_enabled()
-            bar.locator("[data-console-clear-selection]").click()
-            assert not bar.is_visible()
-            assert page.locator("input[data-console-row-select]:checked").count() == 0
+            bulk_bar.locator("[data-console-clear-selection]").click()
+            assert not bulk_bar.is_visible()
+            assert not page.locator("input[data-console-row-select]:checked").count()
         finally:
             problems.extend(probe.end())
             context.close()
-    assert problems == []
+    assert not problems
 
 
 def test_select_all_across_pages(live_server):
@@ -303,4 +304,4 @@ def test_select_all_across_pages(live_server):
         finally:
             problems.extend(probe.end())
             context.close()
-    assert problems == []
+    assert not problems

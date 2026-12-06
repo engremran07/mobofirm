@@ -1,9 +1,12 @@
-from typing import Any, ClassVar
+from typing import Any
 
 from django.core.validators import MinLengthValidator
 from rest_framework import serializers
 
+from apps.core.drf_typing import ModelSerializerMeta
+
 from .models import (
+    MAX_FIRMWARE_FILE_SIZE_BYTES,
     AccessTier,
     Brand,
     BrandCreationRequest,
@@ -57,7 +60,9 @@ class PendingFirmwareUploadSerializer(_HierarchyFields):
 class ExternalFirmwareSubmitSerializer(_HierarchyFields):
     url = serializers.URLField(max_length=500)
     file_name = serializers.CharField(max_length=255)
-    file_size = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    file_size = serializers.IntegerField(
+        required=True, min_value=1, max_value=MAX_FIRMWARE_FILE_SIZE_BYTES
+    )
     file_hash = serializers.CharField(required=False, allow_blank=True, max_length=64)
 
 
@@ -65,9 +70,9 @@ class PendingFirmwareSerializer(serializers.ModelSerializer):
     status = serializers.CharField(source="admin_decision", read_only=True)
     extra_info = serializers.SerializerMethodField()
 
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = PendingFirmware
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "original_file_name",
             "source_type",
@@ -86,7 +91,7 @@ class PendingFirmwareSerializer(serializers.ModelSerializer):
             "approved_price",
             "created_at",
             "updated_at",
-        ]
+        )
         read_only_fields = fields
 
     def get_extra_info(self, obj: PendingFirmware) -> str:
@@ -107,9 +112,9 @@ _REQUEST_READ_ONLY = [
 
 
 class BrandCreationRequestSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = BrandCreationRequest
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "name",
             "details",
@@ -121,14 +126,14 @@ class BrandCreationRequestSerializer(serializers.ModelSerializer):
             "notes",
             "created_at",
             "updated_at",
-        ]
+        )
         read_only_fields = _REQUEST_READ_ONLY
 
 
 class ModelCreationRequestSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = ModelCreationRequest
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "brand",
             "chipset",
@@ -143,14 +148,14 @@ class ModelCreationRequestSerializer(serializers.ModelSerializer):
             "notes",
             "created_at",
             "updated_at",
-        ]
+        )
         read_only_fields = _REQUEST_READ_ONLY
 
 
 class ChipsetCreationRequestSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = ChipsetCreationRequest
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "vendor",
             "name",
@@ -165,7 +170,7 @@ class ChipsetCreationRequestSerializer(serializers.ModelSerializer):
             "notes",
             "created_at",
             "updated_at",
-        ]
+        )
         read_only_fields = _REQUEST_READ_ONLY
 
 
@@ -176,9 +181,9 @@ class VariantCreationRequestSerializer(serializers.ModelSerializer):
         help_text="Brand of the model; the model must belong to it",
     )
 
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = VariantCreationRequest
-        fields: ClassVar[list[str]] = [
+        fields = (
             "id",
             "brand",
             "model",
@@ -196,7 +201,7 @@ class VariantCreationRequestSerializer(serializers.ModelSerializer):
             "notes",
             "created_at",
             "updated_at",
-        ]
+        )
         read_only_fields = _REQUEST_READ_ONLY
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:

@@ -1,16 +1,17 @@
 """Markup contract of the changelist filter bar (every admin_filters class shares it).
 
-Each filter renders one ``div.c-fctl[data-ui-popover]`` with a trigger button wired to its
-panel by ``aria-controls``; choice filters expose a listbox of ``role=option`` links that
-carry ``aria-selected`` / ``data-selected``, form filters expose a labelled dialog whose
-form keeps the other active query parameters. The Django query-string contract (the
-``query_string`` of each choice, ``<field>_from`` / ``<field>_to``, ``__icontains``) is
-rendered unchanged.
+Each filter renders one ``div.c-fctl[data-ui-popover]`` with a trigger button wired to
+its panel by ``aria-controls``; choice filters expose a listbox of ``role=option`` links
+that carry ``aria-selected`` / ``data-selected``, form filters expose a labelled dialog
+whose form keeps the other active query parameters. The Django query-string contract
+(the ``query_string`` of each choice, ``<field>_from`` / ``<field>_to``,
+``__icontains``) is rendered unchanged.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -64,6 +65,7 @@ def _contract(html: str, popup: str) -> None:
     ],
 )
 def test_choice_filters_render_an_accessible_listbox(template):
+    """Choice filters render an accessible listbox."""
     html = _render(template)
 
     _contract(html, "listbox")
@@ -73,7 +75,8 @@ def test_choice_filters_render_an_accessible_listbox(template):
     assert all('tabindex="-1"' in option for option in options)
     selected = [option for option in options if "data-selected" in option]
     assert len(selected) == 1 and 'aria-selected="true"' in selected[0]
-    # The Django query-string contract is untouched and each option refreshes the results over HTMX.
+    # The Django query-string contract is untouched and each option refreshes the
+    # results over HTMX.
     assert 'href="?status__exact=2"' in html
     assert 'hx-get="?status__exact=2"' in html
     assert 'hx-target="#c-cl-results"' in html
@@ -81,6 +84,7 @@ def test_choice_filters_render_an_accessible_listbox(template):
 
 
 def test_choice_filter_without_a_selection_shows_no_value():
+    """Choice filter without a selection shows no value."""
     html = _render("console/filters/_choices.html", active=False)
 
     assert "c-fctl__value" not in html
@@ -96,6 +100,7 @@ def test_choice_filter_without_a_selection_shows_no_value():
     ],
 )
 def test_range_filters_render_a_dialog_with_a_get_form(template, input_type):
+    """Range filters render a dialog with a get form."""
     spec = SimpleNamespace(
         name_from="created_from",
         name_to="created_to",
@@ -108,7 +113,10 @@ def test_range_filters_render_a_dialog_with_a_get_form(template, input_type):
 
     _contract(html, "dialog")
     assert 'role="dialog"' in html and 'aria-label="Created"' in html
-    assert '<form method="get" action="/admin/blog/post/"' in html
+    assert re.search(
+        r'<form\s+method="get"\s+action="/admin/blog/post/"',
+        html,
+    )
     assert 'name="created_from"' in html and 'name="created_to"' in html
     assert f'type="{input_type}"' in html
     assert '<input type="hidden" name="q" value="firmware">' in html
@@ -118,6 +126,7 @@ def test_range_filters_render_a_dialog_with_a_get_form(template, input_type):
     "template", ["console/filters/text.html", "console/filters/field_text.html"]
 )
 def test_text_filters_render_a_dialog_with_a_labelled_search_input(template):
+    """Text filters render a dialog with a labelled search input."""
     spec = SimpleNamespace(parameter_name="title__icontains", value="flash")
     html = _render(template, spec=spec, choices=[RANGE_CHOICE], title="Title")
 
@@ -131,8 +140,7 @@ def test_text_filters_render_a_dialog_with_a_labelled_search_input(template):
 
 
 def test_staff_pages_with_filter_forms_share_the_filter_bar_chrome():
-    from pathlib import Path
-
+    """Staff pages with filter forms share the filter bar chrome."""
     for template in (
         "seo/inventory.html",
         "seo/issues.html",
@@ -150,12 +158,14 @@ def test_staff_pages_with_filter_forms_share_the_filter_bar_chrome():
 
 
 def test_bulk_action_select_is_a_listbox_over_the_native_select():
+    """Bulk action select is a listbox over the native select."""
     html = render_to_string(
         "console/components/listbox.html",
         {
             "field": SimpleNamespace(
                 value="b",
                 auto_id="id_action",
+                html_name="action",
                 label="Action",
                 field=SimpleNamespace(
                     choices=[("", "- Select -"), ("b", "Delete"), ("c", "Archive")]
@@ -166,6 +176,7 @@ def test_bulk_action_select_is_a_listbox_over_the_native_select():
     )
 
     assert 'role="listbox"' in html and 'aria-haspopup="listbox"' in html
+    assert 'aria-label="Action"' in html
     assert html.count('role="option"') == 3
     assert html.count("data-selected") == 1 and 'data-value="b"' in html
     assert (
@@ -173,9 +184,30 @@ def test_bulk_action_select_is_a_listbox_over_the_native_select():
     )
 
 
-def test_filter_bar_ids_stay_stable_for_the_htmx_out_of_band_swap():
-    from pathlib import Path
+def test_bulk_action_listbox_uses_field_name_when_auto_id_is_disabled():
+    """Bulk action listbox uses field name when auto ID is disabled."""
+    html = render_to_string(
+        "console/components/listbox.html",
+        {
+            "field": SimpleNamespace(
+                value="",
+                auto_id="",
+                html_name="action",
+                label="Action",
+                field=SimpleNamespace(
+                    choices=[("", "- Select -"), ("archive", "Archive")]
+                ),
+            ),
+            "label": "Action",
+        },
+    )
 
+    assert 'aria-controls="action-listbox"' in html
+    assert 'id="action-listbox"' in html
+
+
+def test_filter_bar_ids_stay_stable_for_the_htmx_out_of_band_swap():
+    """Filter bar IDs stay stable for the HTMX out of band swap."""
     changelist = Path("templates/console/crud/_changelist.html").read_text(
         encoding="utf-8"
     )

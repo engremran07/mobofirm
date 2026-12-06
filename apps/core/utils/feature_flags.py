@@ -1,3 +1,5 @@
+"""Cached accessors for feature flags owned by their domain applications."""
+
 from __future__ import annotations
 
 import functools

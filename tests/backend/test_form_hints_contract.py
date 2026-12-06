@@ -1,4 +1,5 @@
-"""Contracts for inline field hints, the password checklist wiring and POST-Redirect-GET.
+"""Contracts for inline field hints, the password checklist wiring and
+POST-Redirect-GET.
 
 * Every field rendered by the shared form components owns a ``[data-field-error]``
   container (``role="alert"``, referenced by ``aria-describedby``); server errors and
@@ -43,6 +44,7 @@ def _render(template: str, field_name: str, *, data: dict | None = None) -> str:
 )
 @pytest.mark.parametrize("name", ["email", "agree", "kind"])
 def test_every_field_has_an_error_container_wired_to_the_control(template, name):
+    """Every field has an error container wired to the control."""
     html = _render(template, name)
 
     assert f'id="id_{name}_errors"' in html
@@ -61,6 +63,7 @@ def test_every_field_has_an_error_container_wired_to_the_control(template, name)
     "template", ["components/form_field.html", "account/_field.html"]
 )
 def test_server_errors_fill_the_same_container(template):
+    """Server errors fill the same container."""
     html = _render(template, "email", data={"email": "not-an-email"})
 
     container = re.search(
@@ -73,6 +76,7 @@ def test_server_errors_fill_the_same_container(template):
 
 
 def test_email_inputs_keep_their_type_so_the_browser_can_judge_them():
+    """Email inputs keep their type so the browser can judge them."""
     assert 'type="email"' in _render("account/_field.html", "email")
 
 
@@ -86,6 +90,7 @@ def test_email_inputs_keep_their_type_so_the_browser_can_judge_them():
     ],
 )
 def test_account_forms_opt_out_of_native_bubbles(path):
+    """Account forms opt out of native bubbles."""
     source = (TEMPLATES / path).read_text(encoding="utf-8")
 
     forms_markup = re.findall(r"<form\b[^>]*>", source)
@@ -94,6 +99,7 @@ def test_account_forms_opt_out_of_native_bubbles(path):
 
 
 def test_new_modules_are_registered_and_lazy_in_site_js():
+    """New modules are registered and lazy in site JS."""
     site = (FRONTEND / "site.js").read_text(encoding="utf-8")
 
     assert (
@@ -106,6 +112,7 @@ def test_new_modules_are_registered_and_lazy_in_site_js():
 
 
 def test_new_modules_are_csp_safe_and_never_store_or_log_the_password():
+    """New modules are CSP safe and never store or log the password."""
     for module in ("password-checklist.js", "inline-validation.js"):
         source = (FRONTEND / "modules" / module).read_text(encoding="utf-8")
         assert not re.search(r"\b(?:eval|alert|confirm|prompt)\s*\(", source)
@@ -117,6 +124,7 @@ def test_new_modules_are_csp_safe_and_never_store_or_log_the_password():
 
 
 def test_checklist_template_is_accessible_and_not_colour_only():
+    """Checklist template is accessible and not colour only."""
     source = (TEMPLATES / "users" / "includes" / "password_checklist.html").read_text(
         encoding="utf-8"
     )
@@ -172,6 +180,7 @@ def test_no_valid_form_branch_renders_a_page():
 
 
 def test_the_scanner_flags_a_rendering_success_branch():
+    """The scanner flags a rendering success branch."""
     source = (
         "def view(request):\n"
         "    if form.is_valid():\n"

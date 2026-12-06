@@ -1,10 +1,15 @@
+"""Tests for comment rendering."""
+
 from django.test import SimpleTestCase
 
 from apps.comments.rendering import render_comment_body
 
 
 class CommentBodyRenderingTests(SimpleTestCase):
+    """Comment body rendering tests."""
+
     def test_external_links_open_safely_but_same_site_links_stay_in_place(self):
+        """External links open safely but same site links stay in place."""
         rendered = render_comment_body(
             (
                 '<p><a href="https://outside.example/path">External</a> '
@@ -32,6 +37,7 @@ class CommentBodyRenderingTests(SimpleTestCase):
         )
 
     def test_different_port_is_external_and_unsafe_markup_remains_sanitized(self):
+        """Different port is external and unsafe markup remains sanitized."""
         rendered = render_comment_body(
             (
                 '<p><a href="http://localhost:9000/help">Other service</a></p>'

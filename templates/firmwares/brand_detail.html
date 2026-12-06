@@ -3,89 +3,127 @@
 {% block title %}{{ brand.name }} firmware, chipsets and devices | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block meta_description %}{{ brand.name }} device models, chipsets, flashing tools, guides and approved firmware downloads.{% endblock %}
 {% block content %}
-<div class="site-container cat-page">
-  {% url 'firmwares:brand_list' as brands_url %}
-  {% include "components/breadcrumbs.html" with current=brand.name parent_label="Brands" parent_url=brands_url %}
-  <header class="hero-panel cat-head">
-    <div class="cat-head__lead">
-      <span class="logo-tile logo-tile--lg" {% if not logo_src %}aria-hidden="true"{% endif %}>{% if logo_src %}<img src="{{ logo_src }}" alt="{{ brand.name }} logo" width="72" height="72">{% else %}{{ brand.name|slice:":1"|upper }}{% endif %}</span>
-      <div class="cat-head__main">
-        <p class="section-eyebrow">Manufacturer directory</p>
-        <h1 class="cat-head__title">{{ brand.name }}</h1>
-        {% if brand.description %}<p class="cat-head__text">{{ brand.description }}</p>{% endif %}
-        <p class="cat-head__sub">{{ model_total }} active models · {{ total_firmwares }} public firmware records</p>
-      </div>
+    <div class="site-container cat-page">
+        {% url 'firmwares:brand_list' as brands_url %}
+        {% include "components/breadcrumbs.html" with current=brand.name parent_label="Brands" parent_url=brands_url %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__lead">
+                <span class="logo-tile logo-tile--lg"
+                      {% if not logo_src %}aria-hidden="true"{% endif %}>{% if logo_src %}<img src="{{ logo_src }}"
+                                                                                               alt="{{ brand.name }} logo"
+                                                                                               width="72"
+                                                                                               height="72">{% else %}{{ brand.name|slice:":1"|upper }}{% endif %}</span>
+                <div class="cat-head__main">
+                    <p class="section-eyebrow">Manufacturer directory</p>
+                    <h1 class="cat-head__title">{{ brand.name }}</h1>
+                    {% if brand.description %}<p class="cat-head__text">{{ brand.description }}</p>{% endif %}
+                    <p class="cat-head__sub">{{ model_total }} active models · {{ total_firmwares }} public firmware records</p>
+                </div>
+            </div>
+            <div class="cat-head__actions">
+                <a class="btn btn-primary"
+                   href="{% url 'firmwares:browse' %}?brand={{ brand.slug|urlencode }}"><i data-lucide="download" aria-hidden="true"></i><span class="ms-1">Browse {{ brand.name }} firmware</span></a>
+                <a class="btn btn-soft"
+                   href="{% url 'blog:brand_posts' brand_slug=brand.slug %}"><i data-lucide="newspaper" aria-hidden="true"></i><span class="ms-1">Articles and guides</span></a>
+                <a class="btn btn-ghost"
+                   href="{% url 'firmwares:propose_catalog_update' target_kind='brand' target_id=brand.pk %}">Suggest a correction</a>
+                {% if brand_post %}<a class="btn btn-soft"
+                                      href="{{ brand_post.get_absolute_url }}">{{ brand.name }} catalogue article</a>{% endif %}
+                {% if brand.website_url %}<a class="btn btn-ghost"
+                                             href="{{ brand.website_url }}"
+                                             rel="noopener noreferrer"
+                                             target="_blank">Manufacturer website <i data-lucide="external-link" aria-hidden="true"></i></a>{% endif %}
+            </div>
+        </header>
+        {% if categories %}
+            <section class="cat-section" aria-labelledby="brand-categories-title">
+                <div class="cat-section__head">
+                    <h2 id="brand-categories-title" class="cat-section__title">Firmware by category</h2>
+                </div>
+                {% include "firmwares/includes/category_tiles.html" with categories=categories filter_param="brand" filter_value=brand.slug %}
+            </section>
+        {% endif %}
+        <section class="cat-section" aria-labelledby="models-title">
+            <div class="cat-section__head">
+                <h2 id="models-title" class="cat-section__title">Device models</h2>
+            </div>
+            {% url 'firmwares:brand_detail' slug=brand.slug as models_url %}
+            <div class="filter-bar cat-filters">
+                <div class="w-100">
+                    {% include "components/search_box.html" with action=models_url input_id="model-query" label="Search "|add:brand.name|add:" models" value=search_query placeholder="Model name, model code or codename" hx_target="#model-results" %}
+                </div>
+            </div>
+            <div id="model-results" class="skeleton-host" aria-live="polite">
+                {% include "firmwares/fragments/model_cards.html" %}
+            </div>
+        </section>
+        {% popular_blocks brand=brand.slug heading="Popular for "|add:brand.name %}
+        {% ad_zone "in_content" %}
+        {% if chipsets %}
+            <section class="cat-section" aria-labelledby="brand-chipsets-title">
+                <div class="cat-section__head"><h2 id="brand-chipsets-title" class="cat-section__title">Chipsets used by {{ brand.name }}</h2>
+                <a href="{% url 'firmwares:chipset_list' %}">All chipsets</a></div>
+                <div class="card-grid card-grid--tiles">
+                    {% for chipset in chipsets %}
+                        <article class="card-ui card-ui--tile">
+                            <span class="logo-tile logo-tile--sm" aria-hidden="true"><i data-lucide="cpu"></i></span>
+                            <span class="cat-tile__body"><a class="card-ui__link card-ui__title"
+                                                            href="{% url 'firmwares:chipset_detail' slug=chipset.slug %}">{{ chipset.display_name }}</a><span class="card-ui__text">{{ chipset.model_total }} model{{ chipset.model_total|pluralize }} · <a href="{{ chipset.vendor.get_absolute_url }}">{{ chipset.vendor.name }} vendor catalog</a></span></span>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+        <section class="cat-section" id="driver-sources" aria-labelledby="brand-drivers-title">
+            <div class="cat-section__head">
+                <h2 id="brand-drivers-title" class="cat-section__title">Driver sources for {{ brand.name }}</h2>
+                <a href="{% url 'firmwares:driver_directory' %}?brand={{ brand.slug|urlencode }}">All driver sources</a>
+            </div>
+            {% if drivers %}
+                <p class="small muted">Brand references and chipset-specific sources are shown separately from flashing tools. Verify support for the exact model and operating system.</p>
+                <div class="card-grid card-grid--tiles">
+                    {% for driver in drivers %}{% include "firmwares/includes/driver_card.html" with driver=driver %}{% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-ui empty-state" role="status">
+                    <p class="empty-ui__title">No reviewed driver sources are listed for this brand yet.</p>
+                </div>
+            {% endif %}
+        </section>
+        {% if tools %}
+            <section class="cat-section" aria-labelledby="brand-tools-title">
+                <div class="cat-section__head"><h2 id="brand-tools-title" class="cat-section__title">Flashing tools</h2>
+                <a href="{% url 'firmwares:flashing_tools' %}">Tools and guides hub</a></div>
+                {% include "firmwares/includes/tool_cards.html" with tools=tools %}
+            </section>
+        {% endif %}
+        {% if guides %}
+            <section class="cat-section" aria-labelledby="brand-guides-title">
+                <div class="cat-section__head"><h2 id="brand-guides-title" class="cat-section__title">Flashing guides</h2>
+                <a href="{% url 'firmwares:flashing_guides' %}?brand={{ brand.slug|urlencode }}">All {{ brand.name }} guides</a></div>
+                <div class="cat-panel">{% include "firmwares/includes/guide_list.html" with guides=guides %}</div>
+            </section>
+        {% endif %}
+        {% if blog_posts %}
+            <section class="cat-section" aria-labelledby="brand-blog-title">
+                <div class="cat-section__head"><h2 id="brand-blog-title" class="cat-section__title">Latest articles</h2>
+                <a href="{% url 'blog:brand_posts' brand_slug=brand.slug %}">More {{ brand.name }} articles</a></div>
+                <div class="cat-panel">
+                    <ul class="cat-linklist">
+                        {% for post in blog_posts %}<li><a href="{{ post.get_absolute_url }}"><i data-lucide="file-text" aria-hidden="true"></i><span>{{ post.title }}</span></a></li>{% endfor %}
+                    </ul>
+                </div>
+            </section>
+        {% endif %}
+        {% if other_brands %}
+            <section class="cat-section" aria-labelledby="other-brands-title">
+                <div class="cat-section__head">
+                    <h2 id="other-brands-title" class="cat-section__title">Other brands</h2>
+                </div>
+                <div class="chip-row">{% for other in other_brands %}<a class="chip-ui"
+                                                                        href="{% url 'firmwares:brand_detail' slug=other.slug %}">{{ other.name }}</a>{% endfor %}</div>
+            </section>
+        {% endif %}
+        {% related_links brand %}
     </div>
-    <div class="cat-head__actions">
-      <a class="btn btn-primary" href="{% url 'firmwares:browse' %}?brand={{ brand.slug|urlencode }}"><i data-lucide="download" aria-hidden="true"></i><span class="ms-1">Browse {{ brand.name }} firmware</span></a>
-      <a class="btn btn-soft" href="{% url 'blog:brand_posts' brand_slug=brand.slug %}"><i data-lucide="newspaper" aria-hidden="true"></i><span class="ms-1">Articles and guides</span></a>
-      <a class="btn btn-ghost" href="{% url 'firmwares:propose_catalog_update' target_kind='brand' target_id=brand.pk %}">Suggest a correction</a>
-      {% if brand_post %}<a class="btn btn-soft" href="{{ brand_post.get_absolute_url }}">{{ brand.name }} catalogue article</a>{% endif %}
-      {% if brand.website_url %}<a class="btn btn-ghost" href="{{ brand.website_url }}" rel="noopener noreferrer" target="_blank">Manufacturer website <i data-lucide="external-link" aria-hidden="true"></i></a>{% endif %}
-    </div>
-  </header>
-
-  {% if categories %}
-  <section class="cat-section" aria-labelledby="brand-categories-title">
-    <div class="cat-section__head"><h2 id="brand-categories-title" class="cat-section__title">Firmware by category</h2></div>
-    {% include "firmwares/includes/category_tiles.html" with categories=categories filter_param="brand" filter_value=brand.slug %}
-  </section>
-  {% endif %}
-
-  <section class="cat-section" aria-labelledby="models-title">
-    <div class="cat-section__head"><h2 id="models-title" class="cat-section__title">Device models</h2></div>
-    {% url 'firmwares:brand_detail' slug=brand.slug as models_url %}
-    <div class="filter-bar cat-filters"><div class="w-100">{% include "components/search_box.html" with action=models_url input_id="model-query" label="Search "|add:brand.name|add:" models" value=search_query placeholder="Model name, model code or codename" hx_target="#model-results" %}</div></div>
-    <div id="model-results" class="skeleton-host" aria-live="polite">{% include "firmwares/fragments/model_cards.html" %}</div>
-  </section>
-  {% popular_blocks brand=brand.slug heading="Popular for "|add:brand.name %}
-  {% ad_zone "in_content" %}
-
-  {% if chipsets %}
-  <section class="cat-section" aria-labelledby="brand-chipsets-title">
-    <div class="cat-section__head"><h2 id="brand-chipsets-title" class="cat-section__title">Chipsets used by {{ brand.name }}</h2><a href="{% url 'firmwares:chipset_list' %}">All chipsets</a></div>
-    <div class="card-grid card-grid--tiles">
-      {% for chipset in chipsets %}
-        <article class="card-ui card-ui--tile">
-          <span class="logo-tile logo-tile--sm" aria-hidden="true"><i data-lucide="cpu"></i></span>
-          <span class="cat-tile__body"><a class="card-ui__link card-ui__title" href="{% url 'firmwares:chipset_detail' slug=chipset.slug %}">{{ chipset.display_name }}</a><span class="card-ui__text">{{ chipset.model_total }} model{{ chipset.model_total|pluralize }}</span></span>
-        </article>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  {% if tools %}
-  <section class="cat-section" aria-labelledby="brand-tools-title">
-    <div class="cat-section__head"><h2 id="brand-tools-title" class="cat-section__title">Flashing tools</h2><a href="{% url 'firmwares:flashing_tools' %}">Tools and guides hub</a></div>
-    {% include "firmwares/includes/tool_cards.html" with tools=tools %}
-  </section>
-  {% endif %}
-
-  {% if guides %}
-  <section class="cat-section" aria-labelledby="brand-guides-title">
-    <div class="cat-section__head"><h2 id="brand-guides-title" class="cat-section__title">Flashing guides</h2><a href="{% url 'firmwares:flashing_guides' %}?brand={{ brand.slug|urlencode }}">All {{ brand.name }} guides</a></div>
-    <div class="cat-panel">{% include "firmwares/includes/guide_list.html" with guides=guides %}</div>
-  </section>
-  {% endif %}
-
-  {% if blog_posts %}
-  <section class="cat-section" aria-labelledby="brand-blog-title">
-    <div class="cat-section__head"><h2 id="brand-blog-title" class="cat-section__title">Latest articles</h2><a href="{% url 'blog:brand_posts' brand_slug=brand.slug %}">More {{ brand.name }} articles</a></div>
-    <div class="cat-panel">
-      <ul class="cat-linklist">
-        {% for post in blog_posts %}<li><a href="{{ post.get_absolute_url }}"><i data-lucide="file-text" aria-hidden="true"></i><span>{{ post.title }}</span></a></li>{% endfor %}
-      </ul>
-    </div>
-  </section>
-  {% endif %}
-
-  {% if other_brands %}
-  <section class="cat-section" aria-labelledby="other-brands-title">
-    <div class="cat-section__head"><h2 id="other-brands-title" class="cat-section__title">Other brands</h2></div>
-    <div class="chip-row">{% for other in other_brands %}<a class="chip-ui" href="{% url 'firmwares:brand_detail' slug=other.slug %}">{{ other.name }}</a>{% endfor %}</div>
-  </section>
-  {% endif %}
-  {% related_links brand %}
-</div>
 {% endblock %}

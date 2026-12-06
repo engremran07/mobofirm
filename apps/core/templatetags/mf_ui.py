@@ -147,7 +147,11 @@ class TableScrollNode(Node):
 
 @register.tag("table_scroll")
 def do_table_scroll(parser: Parser, token: Token) -> TableScrollNode:
-    """``{% table_scroll "Firmware files" %}<table>...</table>{% endtable_scroll %}``."""
+    """Render a scrollable table region.
+
+    Usage: ``{% table_scroll "Firmware files" %}`` wraps a ``<table>``, closed by
+    ``{% endtable_scroll %}``.
+    """
     bits = token.split_contents()
     if len(bits) != 2:
         raise template.TemplateSyntaxError(
@@ -197,7 +201,7 @@ def allauth_crumb_label(url_name: str) -> str:
 
 @register.simple_tag(takes_context=True)
 def allauth_breadcrumbs(context: Context) -> SafeString:
-    """Breadcrumbs for django-allauth pages rendered by ``allauth/layouts/base.html``."""
+    """Render breadcrumbs for Django allauth pages."""
     request = context.get("request")
     match = getattr(request, "resolver_match", None)
     url_name = getattr(match, "url_name", "") or ""

@@ -11,6 +11,7 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable
+from typing import Any, overload
 
 from allauth.account.models import EmailAddress
 from django.contrib import messages
@@ -25,11 +26,27 @@ from apps.users.models import CustomUser
 logger = logging.getLogger(__name__)
 
 
+@overload
+def email_verification_required[View: Callable[..., Any]](
+    view_func: View,
+    redirect_url: str = ...,
+    message: str | None = ...,
+) -> View: ...
+
+
+@overload
+def email_verification_required[View: Callable[..., Any]](
+    view_func: None = None,
+    redirect_url: str = ...,
+    message: str | None = ...,
+) -> Callable[[View], View]: ...
+
+
 def email_verification_required(
-    view_func: Callable | None = None,
+    view_func: Callable[..., Any] | None = None,
     redirect_url: str = "users:verify_email_required",
     message: str | None = None,
-):
+) -> Any:
     """
     Decorator that requires email verification for sensitive actions.
 

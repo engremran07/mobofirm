@@ -1,7 +1,7 @@
 """Retractable navigation and HTMX-boosted navigation of the staff console, in a real browser.
 
 Covers the owner requirements for the sidebar (groups collapse/expand with aria-expanded/aria-controls, per-user state
-that survives reloads and HTMX navigation, collapse all, one-open-group behavior, filter, icon rail with tooltips, mobile drawer), the
+that survives reloads and HTMX navigation, collapse all, one-open-group behavior, filter, hover/focus rail, mobile drawer), the
 boosted content swap (no full reload, title/breadcrumbs/active link follow, preload on hover) and the dashboard
 widgets (error state with retry, automatic refresh paused in a hidden tab).
 Every test fails on console errors/warnings, CSP violations, external requests and native dialogs.
@@ -14,10 +14,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 from playwright.sync_api import BrowserContext, Page, expect
 
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import box_of, chromium, login_cookie
 from tests.frontend.console_browser_support import (
     HOOKS,
@@ -39,7 +39,7 @@ WIDGET_URL = "**/admin/console/widgets/health/"
 
 def _server(live_server) -> ConsoleServer:
     serialize_requests(live_server)
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="console-nav",
         email="console-nav@example.test",
         email_verified_at=timezone.now(),
@@ -325,7 +325,98 @@ def test_navigation_works_without_javascript(live_server):
 
 
 # -- icon rail -----------------------------------------------------------------------------
-def test_icon_rail_shows_tooltips_and_a_group_icon_reopens_the_sidebar(live_server):
+@pytest.mark.parametrize("width", [953, 1365])
+def test_collapsed_sidebar_expands_temporarily_on_hover_and_keyboard_focus(
+    live_server, width
+):
+    server = _server(live_server)
+    with _session(server, width=width) as (page, probe, problems, _context):
+        page.emulate_media(reduced_motion="no-preference")
+        open_console(page, probe, server, "/admin/", problems)
+        html = page.locator("html")
+        body = page.locator("body")
+        sidebar = page.locator(HOOKS["sidebar"])
+        toggle = visible_first(page, HOOKS["sidebar_toggle"])
+
+        assert not page.evaluate(
+            """() => matchMedia(
+              '(max-width: 767.98px), (max-width: 991.98px) and (hover: none), '
+              + '(max-width: 991.98px) and (pointer: coarse)'
+            ).matches"""
+        )
+        expect(sidebar).to_have_css("position", "sticky")
+        toggle.click()
+        expect(html).to_have_attribute("data-console-sidebar", "mini")
+        expect(body).to_have_class(re.compile(r"\bsidebar-without-hover\b"))
+        expect(page.locator(FILTER)).to_be_hidden()
+
+        sidebar.hover()
+        expect(body).to_have_class(re.compile(r"\bsidebar-hover\b"))
+        expect(page.locator(FILTER)).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(_toggle(page, "Catalog")).to_be_visible()
+        expect(_toggle(page, "Catalog").locator("p")).to_be_visible()
+        expect(sidebar.locator(".sidebar-brand .brand-text")).to_be_visible()
+        transition = sidebar.evaluate(
+            "(element) => getComputedStyle(element).transitionDuration"
+        )
+        assert "0.36s" in transition
+        page.wait_for_function(
+            """() => document.querySelector("aside[data-console-sidebar]")
+                .getBoundingClientRect().width > 200"""
+        )
+        assert box_of(sidebar)["width"] > 200
+
+        page.mouse.move(width - 20, 400)
+        expect(body).not_to_have_class(re.compile(r"\bsidebar-hover\b"))
+        expect(page.locator(FILTER)).to_be_hidden()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        page.wait_for_function(
+            """() => document.querySelector("aside[data-console-sidebar]")
+                .getBoundingClientRect().width < 100"""
+        )
+        assert box_of(sidebar)["width"] < 100
+
+        _toggle(page, "Catalog").focus()
+        expect(body).to_have_class(re.compile(r"\bsidebar-hover\b"))
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        visible_first(page, HOOKS["sidebar_toggle"]).focus()
+        expect(body).not_to_have_class(re.compile(r"\bsidebar-hover\b"))
+        expect(html).to_have_attribute("data-console-sidebar", "mini")
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        assert (
+            page.evaluate("() => localStorage.getItem('mobofirm-console-sidebar')")
+            == "mini"
+        )
+    _assert_clean(problems)
+
+
+def test_touch_tablet_keeps_the_off_canvas_sidebar(live_server):
+    server = _server(live_server)
+    with _session(server, width=953, has_touch=True) as (
+        page,
+        probe,
+        problems,
+        _context,
+    ):
+        open_console(page, probe, server, "/admin/", problems)
+        html = page.locator("html")
+        sidebar = page.locator(HOOKS["sidebar"])
+        toggle = visible_first(page, HOOKS["sidebar_toggle"])
+
+        assert page.evaluate(
+            "() => matchMedia('(max-width: 991.98px) and (pointer: coarse)').matches"
+        )
+        expect(html).to_have_attribute("data-console-sidebar", "closed")
+        expect(sidebar).to_have_css("position", "fixed")
+        toggle.click()
+        expect(html).to_have_attribute("data-console-sidebar", "open")
+    _assert_clean(problems)
+
+
+def test_icon_rail_expands_on_hover_and_a_group_icon_reopens_it_persistently(
+    live_server,
+):
     server = _server(live_server)
     with _session(server) as (page, probe, problems, _context):
         open_console(page, probe, server, "/admin/", problems)
@@ -340,13 +431,11 @@ def test_icon_rail_shows_tooltips_and_a_group_icon_reopens_the_sidebar(live_serv
 
         catalog = _toggle(page, "Catalog")
         catalog.hover()
-        expect(page.get_by_role("tooltip")).to_have_text("Catalog")
+        expect(page.locator("[data-console-nav-filter]")).to_be_visible()
+        expect(page.get_by_role("tooltip")).to_have_count(0)
         page.keyboard.press("Escape")
         expect(page.get_by_role("tooltip")).to_have_count(0)
 
-        mark_no_reload(page)
-        page.get_by_role("link", name="Dashboard").hover()
-        expect(page.get_by_role("tooltip")).to_have_text("Dashboard")
         catalog.click()
         expect(html).to_have_attribute("data-console-sidebar", "expanded")
         expect(_toggle(page, "Catalog")).to_have_attribute("aria-expanded", "true")

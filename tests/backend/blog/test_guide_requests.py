@@ -43,8 +43,10 @@ VALID = {
 }
 
 
-@pytest.fixture
-def make_user(django_user_model):
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model):
+    """Provide a user factory."""
+
     def build(name: str, *, verified: bool = True, credits: int = 0, **extra):
         user = django_user_model.objects.create_user(
             username=name,
@@ -62,13 +64,15 @@ def make_user(django_user_model):
     return build
 
 
-@pytest.fixture
-def requester(make_user):
+@pytest.fixture(name="requester")
+def fixture_requester(make_user):
+    """Provide requester."""
     return make_user("requester")
 
 
-@pytest.fixture
-def reviewer(make_user):
+@pytest.fixture(name="reviewer")
+def fixture_reviewer(make_user):
+    """Provide reviewer."""
     staff = make_user("reviewer", is_staff=True)
     staff.user_permissions.add(
         Permission.objects.get(codename="change_guiderequest"),
@@ -77,8 +81,9 @@ def reviewer(make_user):
     return staff
 
 
-@pytest.fixture
-def notifications():
+@pytest.fixture(name="notifications")
+def fixture_notifications():
+    """Provide notifications."""
     with mock.patch(
         "apps.core.services.notifications.notification_service.send"
     ) as send:
@@ -86,6 +91,7 @@ def notifications():
 
 
 def file_request(user, **overrides):
+    """Return file request."""
     data = {**VALID, **overrides}
     return guide_requests.create_request(
         user,
@@ -113,8 +119,9 @@ def form_data(user, **overrides):
     return {**VALID, "ctx": token, **overrides}
 
 
-@pytest.fixture
-def approved_request(requester, reviewer):
+@pytest.fixture(name="approved_request")
+def fixture_approved_request(requester, reviewer):
+    """Provide approved request."""
     item = file_request(requester)
     return guide_requests.approve(item.pk, reviewer=reviewer)
 
@@ -123,6 +130,7 @@ def approved_request(requester, reviewer):
 
 
 def test_anonymous_cannot_open_the_form(client):
+    """Anonymous cannot open the form."""
     response = client.get(reverse("blog:request_create"))
 
     assert response.status_code == 302
@@ -130,6 +138,7 @@ def test_anonymous_cannot_open_the_form(client):
 
 
 def test_unverified_member_cannot_request(make_user, client):
+    """Unverified member cannot request."""
     user = make_user("unverified", verified=False)
     client.force_login(user)
 
@@ -141,6 +150,7 @@ def test_unverified_member_cannot_request(make_user, client):
 
 
 def test_verified_member_creates_a_pending_request(requester, client):
+    """Verified member creates a pending request."""
     client.force_login(requester)
 
     response = client.post(reverse("blog:request_form"), form_data(requester))
@@ -153,6 +163,7 @@ def test_verified_member_creates_a_pending_request(requester, client):
 
 
 def test_model_selection_must_match_the_brand(requester):
+    """Model selection must match the brand."""
     acme = Brand.objects.create(name="Acme", slug="acme")
     other = Brand.objects.create(name="Other", slug="other")
     model = Model.objects.create(brand=other, name="Phone", slug="phone")
@@ -162,6 +173,7 @@ def test_model_selection_must_match_the_brand(requester):
 
 
 def test_brand_is_derived_from_the_model(requester):
+    """Brand is derived from the model."""
     acme = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=acme, name="Phone", slug="phone")
 
@@ -171,6 +183,7 @@ def test_brand_is_derived_from_the_model(requester):
 
 
 def test_requests_can_be_switched_off(requester):
+    """Requests can be switched off."""
     config = BlogSettings.get_solo()
     config.allow_guide_requests = False
     config.save()
@@ -183,6 +196,7 @@ def test_requests_can_be_switched_off(requester):
 
 
 def test_pending_request_is_private(requester, make_user, reviewer, client):
+    """Pending request is private."""
     item = file_request(requester)
     stranger = make_user("stranger")
 
@@ -196,6 +210,7 @@ def test_pending_request_is_private(requester, make_user, reviewer, client):
 
 
 def test_pending_request_is_not_listed_publicly(requester, client):
+    """Pending request is not listed publicly."""
     item = file_request(requester)
 
     page = client.get(reverse("blog:request_list"))
@@ -204,6 +219,7 @@ def test_pending_request_is_not_listed_publicly(requester, client):
 
 
 def test_approved_request_is_public_and_listed(approved_request, client):
+    """Approved request is public and listed."""
     page = client.get(reverse("blog:request_list"))
     detail = client.get(approved_request.get_absolute_url())
 
@@ -212,6 +228,7 @@ def test_approved_request_is_public_and_listed(approved_request, client):
 
 
 def test_pending_request_is_not_bounty_eligible(requester, make_user):
+    """Pending request is not bounty eligible."""
     item = file_request(requester)
     funder = make_user("funder", credits=200)
 
@@ -228,6 +245,7 @@ def test_pending_request_is_not_bounty_eligible(requester, make_user):
 
 
 def test_approve_is_idempotent_and_notifies_once(requester, reviewer, notifications):
+    """Approve is idempotent and notifies once."""
     item = file_request(requester)
 
     first = guide_requests.approve(item.pk, reviewer=reviewer)
@@ -240,6 +258,7 @@ def test_approve_is_idempotent_and_notifies_once(requester, reviewer, notificati
 
 
 def test_only_reviewing_staff_can_decide(requester, make_user):
+    """Only reviewing staff can decide."""
     item = file_request(requester)
     plain_staff = make_user("plain-staff", is_staff=True)
 
@@ -253,6 +272,7 @@ def test_only_reviewing_staff_can_decide(requester, make_user):
 def test_reject_needs_a_reason_and_tells_the_requester(
     requester, reviewer, notifications
 ):
+    """Reject needs a reason and tells the requester."""
     item = file_request(requester)
 
     with pytest.raises(guide_requests.GuideRequestError):
@@ -267,6 +287,7 @@ def test_reject_needs_a_reason_and_tells_the_requester(
 
 
 def test_terminal_states_cannot_change(requester, reviewer):
+    """Terminal states cannot change."""
     item = file_request(requester)
     guide_requests.reject(item.pk, reviewer=reviewer, reason="No.")
 
@@ -277,6 +298,7 @@ def test_terminal_states_cannot_change(requester, reviewer):
 
 
 def test_requester_cancels_a_pending_request(requester, make_user):
+    """Requester cancels a pending request."""
     item = file_request(requester)
 
     with pytest.raises(guide_requests.GuideRequestError):
@@ -290,6 +312,7 @@ def test_requester_cancels_a_pending_request(requester, make_user):
 def test_cancel_dialog_cancels_and_blocks_strangers(
     approved_request, requester, make_user, client
 ):
+    """Cancel dialog cancels and blocks strangers."""
     url = reverse("blog:request_cancel_dialog", args=[approved_request.pk])
     client.force_login(make_user("meddler"))
     assert client.post(url).status_code == 404
@@ -305,6 +328,7 @@ def test_cancel_dialog_cancels_and_blocks_strangers(
 def test_rejection_and_cancellation_publish_the_closed_event(
     requester, reviewer, django_capture_on_commit_callbacks
 ):
+    """Rejection and cancellation publish the closed event."""
     seen: list[dict] = []
     event_bus.subscribe("blog.guide_request_closed", seen.append)
     try:
@@ -321,6 +345,7 @@ def test_rejection_and_cancellation_publish_the_closed_event(
 
 
 def test_daily_limit(requester):
+    """Daily limit."""
     config = BlogSettings.get_solo()
     config.guide_requests_per_day = 2
     config.guide_requests_open_limit = 10
@@ -333,6 +358,7 @@ def test_daily_limit(requester):
 
 
 def test_daily_window_rolls_over(requester):
+    """Daily window rolls over."""
     config = BlogSettings.get_solo()
     config.guide_requests_per_day = 1
     config.save()
@@ -345,6 +371,7 @@ def test_daily_window_rolls_over(requester):
 
 
 def test_open_limit(requester):
+    """Open limit."""
     config = BlogSettings.get_solo()
     config.guide_requests_per_day = 10
     config.guide_requests_open_limit = 1
@@ -359,6 +386,7 @@ def test_open_limit(requester):
 
 
 def test_duplicate_of_a_live_post_is_blocked(requester, reviewer):
+    """Duplicate of a live post is blocked."""
     Post.objects.create(
         title="How to bypass FRP on Acme Phone One",
         body="<p>Existing guide body text for duplicates.</p>",
@@ -372,7 +400,9 @@ def test_duplicate_of_a_live_post_is_blocked(requester, reviewer):
     assert found and found[0].kind == "post"
 
 
-def test_duplicate_of_a_public_request_is_blocked(approved_request, make_user):
+@pytest.mark.usefixtures("approved_request")
+def test_duplicate_of_a_public_request_is_blocked(make_user):
+    """Duplicate of a public request is blocked."""
     other = make_user("other-asker")
 
     with pytest.raises(guide_requests.GuideRequestError, match="already covered"):
@@ -382,6 +412,7 @@ def test_duplicate_of_a_public_request_is_blocked(approved_request, make_user):
 def test_duplicate_of_someones_pending_request_is_blocked_without_a_link(
     requester, make_user
 ):
+    """Duplicate of someones pending request is blocked without a link."""
     file_request(requester)
     other = make_user("other-asker")
 
@@ -391,6 +422,7 @@ def test_duplicate_of_someones_pending_request_is_blocked_without_a_link(
 
 
 def test_form_lists_duplicate_links(approved_request, make_user, client):
+    """Form lists duplicate links."""
     other = make_user("other-asker")
     client.force_login(other)
 
@@ -400,7 +432,9 @@ def test_form_lists_duplicate_links(approved_request, make_user, client):
     assert GuideRequest.objects.count() == 1
 
 
-def test_unrelated_title_is_not_a_duplicate(approved_request, make_user):
+@pytest.mark.usefixtures("approved_request")
+def test_unrelated_title_is_not_a_duplicate(make_user):
+    """Unrelated title is not a duplicate."""
     assert file_request(
         make_user("curious"), title="Unlock bootloader on a Mediatek tablet"
     )
@@ -410,6 +444,7 @@ def test_unrelated_title_is_not_a_duplicate(approved_request, make_user):
 
 
 def submit(client, request_item, user, **extra):
+    """Submit."""
     client.force_login(user)
     data = {
         "title": "Complete FRP bypass walkthrough",
@@ -423,6 +458,7 @@ def submit(client, request_item, user, **extra):
 
 
 def test_member_submits_a_free_solution_for_review(approved_request, make_user, client):
+    """Member submits a free solution for review."""
     hunter = make_user("hunter")
 
     response = submit(client, approved_request, hunter)
@@ -439,6 +475,7 @@ def test_member_submits_a_free_solution_for_review(approved_request, make_user, 
 
 
 def test_access_choice_is_mandatory_for_solutions(approved_request, make_user, client):
+    """Access choice is mandatory for solutions."""
     response = submit(client, approved_request, make_user("hunter"), access="")
 
     assert response.status_code == 200
@@ -448,6 +485,7 @@ def test_access_choice_is_mandatory_for_solutions(approved_request, make_user, c
 def test_normal_member_cannot_choose_featured_or_paid(
     approved_request, make_user, client
 ):
+    """Normal member cannot choose featured or paid."""
     hunter = make_user("hunter")
     for access in ("featured", "paid"):
         response = submit(
@@ -460,6 +498,7 @@ def test_normal_member_cannot_choose_featured_or_paid(
 def test_trusted_author_can_propose_a_paid_solution(
     approved_request, make_user, client
 ):
+    """Trusted author can propose a paid solution."""
     author = make_user("trusted", role="author")
 
     missing = submit(client, approved_request, author, access="paid")
@@ -478,6 +517,7 @@ def test_trusted_author_can_propose_a_paid_solution(
 def test_approved_marketplace_seller_may_choose_featured(
     approved_request, make_user, client
 ):
+    """Approved marketplace seller may choose featured."""
     seller = make_user("seller")
     fake = SimpleNamespace(is_active_seller=lambda user: user.pk == seller.pk)
     real_get = AppService.get
@@ -493,10 +533,12 @@ def test_approved_marketplace_seller_may_choose_featured(
 
 
 def test_requester_cannot_answer_their_own_request(approved_request, requester, client):
+    """Requester cannot answer their own request."""
     assert submit(client, approved_request, requester).status_code == 404
 
 
 def test_unapproved_or_unverified_cannot_submit(requester, make_user, client):
+    """Unapproved or unverified cannot submit."""
     pending = file_request(requester)
     assert submit(client, pending, make_user("hunter")).status_code == 404
     approved = guide_requests.approve(
@@ -509,6 +551,7 @@ def test_unapproved_or_unverified_cannot_submit(requester, make_user, client):
 
 
 def test_request_page_shows_the_access_choice(approved_request, make_user, client):
+    """Request page shows the access choice."""
     hunter = make_user("hunter")
     submit(client, approved_request, hunter)
 
@@ -523,6 +566,7 @@ def test_request_page_shows_the_access_choice(approved_request, make_user, clien
 
 
 def publish_solution(post, reviewer, capture):
+    """Publish solution."""
     with capture(execute=True):
         workflow.publish(post, user=reviewer)
     post.refresh_from_db()
@@ -536,6 +580,7 @@ def test_publishing_fulfils_the_request_pays_bounty_and_reward(
     notifications,
     django_capture_on_commit_callbacks,
 ):
+    """Publishing fulfils the request pays bounty and reward."""
     funder = make_user("funder", credits=500)
     hunter = make_user("hunter")
     bounty = bounty_services.post_bounty(
@@ -564,12 +609,14 @@ def test_publishing_fulfils_the_request_pays_bounty_and_reward(
 
 
 def requester_id(item) -> int:
+    """Return requester ID."""
     return item.requester_id
 
 
 def test_publication_is_idempotent(
     approved_request, make_user, reviewer, client, django_capture_on_commit_callbacks
 ):
+    """Publication is idempotent."""
     funder = make_user("funder", credits=300)
     hunter = make_user("hunter")
     bounty_services.post_bounty(
@@ -591,6 +638,7 @@ def test_publication_is_idempotent(
 def test_second_solution_after_fulfilment_pays_nothing_more(
     approved_request, make_user, reviewer, client, django_capture_on_commit_callbacks
 ):
+    """Second solution after fulfilment pays nothing more."""
     funder = make_user("funder", credits=300)
     first, second = make_user("first"), make_user("second")
     bounty_services.post_bounty(
@@ -610,6 +658,7 @@ def test_second_solution_after_fulfilment_pays_nothing_more(
 def test_cancelling_an_approved_request_refunds_its_bounties(
     approved_request, make_user, requester, django_capture_on_commit_callbacks
 ):
+    """Cancelling an approved request refunds its bounties."""
     funder = make_user("funder", credits=300)
     bounty = bounty_services.post_bounty(
         funder, kind=targets.KIND_GUIDE, object_id=approved_request.pk, amount=100
@@ -623,9 +672,11 @@ def test_cancelling_an_approved_request_refunds_its_bounties(
     assert apps.get_model("wallet", "Wallet").objects.get(user=funder).available == 300
 
 
+@pytest.mark.usefixtures("make_user")
 def test_self_published_or_automation_posts_earn_nothing(
-    make_user, reviewer, django_capture_on_commit_callbacks
+    reviewer, django_capture_on_commit_callbacks
 ):
+    """Self published or automation posts earn nothing."""
     post = Post.objects.create(
         title="Staff written article",
         body="<p>Long enough body for the staff article.</p>",
@@ -639,6 +690,7 @@ def test_self_published_or_automation_posts_earn_nothing(
 def test_member_post_published_by_staff_earns_the_reward(
     make_user, reviewer, django_capture_on_commit_callbacks
 ):
+    """Member post published by staff earns the reward."""
     writer = make_user("writer")
     post = Post.objects.create(
         title="Member written article",
@@ -653,6 +705,7 @@ def test_member_post_published_by_staff_earns_the_reward(
 def test_featured_post_earns_the_extra_reward(
     make_user, reviewer, django_capture_on_commit_callbacks
 ):
+    """Featured post earns the extra reward."""
     writer = make_user("writer")
     post = Post.objects.create(
         title="Member featured article",
@@ -669,6 +722,7 @@ def test_featured_post_earns_the_extra_reward(
 
 
 def test_publishing_a_paid_post_needs_a_price(reviewer, make_user):
+    """Publishing a paid post needs a price."""
     post = Post.objects.create(
         title="Paid walkthrough",
         body="<p>Long enough body for the paid article.</p>",
@@ -683,6 +737,7 @@ def test_publishing_a_paid_post_needs_a_price(reviewer, make_user):
 
 
 def test_publishing_approves_the_proposed_price(reviewer, make_user):
+    """Publishing approves the proposed price."""
     post = Post.objects.create(
         title="Paid walkthrough",
         body="<p>Long enough body for the paid article.</p>",
@@ -701,6 +756,7 @@ def test_publishing_approves_the_proposed_price(reviewer, make_user):
 
 
 def test_a_staff_set_price_is_kept_on_publication(reviewer, make_user):
+    """A staff set price is kept on publication."""
     post = Post.objects.create(
         title="Paid walkthrough",
         body="<p>Long enough body for the paid article.</p>",

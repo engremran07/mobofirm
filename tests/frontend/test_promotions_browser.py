@@ -130,7 +130,7 @@ def test_the_banner_button_opens_the_offer_and_the_claim_dialog_confirms(live_se
         claimed_text = page.locator("#offer-state-message").inner_text()
 
     assert "You have taken this offer." in claimed_text
-    assert native == []
+    assert not native
     assert PromotionGrant.objects.filter(user=user, promotion=offer).count() == 1
     assert not failures, "\n".join(failures)
 
@@ -152,5 +152,5 @@ def test_a_visitor_can_dismiss_the_banner_and_it_stays_hidden(live_server):
         ready(page)
         remaining = page.locator(".site-banner").count()
 
-    assert remaining == 0
+    assert not remaining
     assert not failures, "\n".join(failures)

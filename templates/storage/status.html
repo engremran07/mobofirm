@@ -1,95 +1,125 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_body %}
-{% staff_section title=_("Capacity and health") ident="capacity-heading" %}
-  {% staff_grid %}
+    {% staff_section title=_("Capacity and health") ident="capacity-heading" %}
+    {% staff_grid %}
     {% staff_stat label=_("Recorded locations") value=overview.total %}
     {% staff_stat label=_("Healthy") value=overview.healthy_text hint=_("share of locations that verified as available") %}
     {% staff_stat label=_("Verified file size") value=overview.managed_bytes|filesizeformat hint=_("available local files") %}
     {% if overview.disk %}
-      {% staff_stat label=_("Disk free") value=overview.disk.free|filesizeformat hint=_("on the firmware volume") %}
+        {% staff_stat label=_("Disk free") value=overview.disk.free|filesizeformat hint=_("on the firmware volume") %}
     {% else %}
-      {% staff_stat label=_("Disk free") value=_("Unknown") hint=_("the storage root does not exist yet") %}
+        {% staff_stat label=_("Disk free") value=_("Unknown") hint=_("the storage root does not exist yet") %}
     {% endif %}
-  {% endstaff_grid %}
-  {% if overview.disk %}
+{% endstaff_grid %}
+{% if overview.disk %}
     {% staff_card %}
-      {% staff_meter ident="disk-meter" label=_("Firmware volume used") value=overview.disk.percent_used caption=overview.disk.used|filesizeformat %}
-      <p class="small text-body-secondary mb-0">{% blocktranslate with used=overview.disk.used|filesizeformat total=overview.disk.total|filesizeformat %}{{ used }} of {{ total }} in use.{% endblocktranslate %}</p>
-    {% endstaff_card %}
-  {% endif %}
-  <div role="group" aria-label="{% translate 'Locations by status' %}">
+    {% staff_meter ident="disk-meter" label=_("Firmware volume used") value=overview.disk.percent_used caption=overview.disk.used|filesizeformat %}
+    <p class="small text-body-secondary mb-0">{% blocktranslate with used=overview.disk.used|filesizeformat total=overview.disk.total|filesizeformat %}{{ used }} of {{ total }} in use.{% endblocktranslate %}</p>
+{% endstaff_card %}
+{% endif %}
+<div role="group" aria-label="{% translate 'Locations by status' %}">
     {% staff_row %}
-      {% for entry in overview.by_status %}
-        {% if entry.value == "available" %}{% staff_badge entry.text "success" %}{% elif entry.value == "pending" %}{% staff_badge entry.text "warning" %}{% elif entry.total %}{% staff_badge entry.text "danger" %}{% else %}{% staff_badge entry.text %}{% endif %}
-      {% endfor %}
-    {% endstaff_row %}
-  </div>
-{% endstaff_section %}
-
-{% staff_section title=_("Storage providers") ident="providers-heading" intro=_("Local filesystem storage is the default. Google Drive and Amazon S3 stay disabled until their packages and an approved credential store exist.") %}
-  {% staff_grid wide=True %}
-    {% for provider in providers %}
-      {% staff_card title=provider.label cell=True %}
-        <div>{% if provider.usable %}{% staff_badge _("Available") "success" %}{% else %}{% staff_badge _("Disabled") "warning" %}{% endif %}</div>
-        <p class="small text-body-secondary mb-0">{{ provider.detail }}</p>
-      {% endstaff_card %}
+    {% for entry in overview.by_status %}
+        {% if entry.value == "available" %}
+            {% staff_badge entry.text "success" %}
+        {% elif entry.value == "pending" %}
+            {% staff_badge entry.text "warning" %}
+        {% elif entry.total %}
+            {% staff_badge entry.text "danger" %}
+        {% else %}
+            {% staff_badge entry.text %}
+        {% endif %}
     {% endfor %}
-  {% endstaff_grid %}
+    {% endstaff_row %}
+</div>
 {% endstaff_section %}
-
+{% staff_section title=_("Storage providers") ident="providers-heading" intro=_("Local filesystem storage is the default. Google Drive and Amazon S3 stay disabled until their packages and an approved credential store exist.") %}
+{% staff_grid wide=True %}
+{% for provider in providers %}
+    {% staff_card title=provider.label cell=True %}
+    <div>
+        {% if provider.usable %}
+            {% staff_badge _("Available") "success" %}
+        {% else %}
+            {% staff_badge _("Disabled") "warning" %}
+        {% endif %}
+    </div>
+    <p class="small text-body-secondary mb-0">{{ provider.detail }}</p>
+{% endstaff_card %}
+{% endfor %}
+{% endstaff_grid %}
+{% endstaff_section %}
 {% staff_section title=_("Locations") ident="locations-heading" %}
-  {% if pending_count %}
+{% if pending_count %}
     <form method="post" action="{% url 'storage:verify_pending' %}">
-      {% csrf_token %}
-      {% if pending_count > verify_batch %}
-        {% blocktranslate with batch=verify_batch pending=pending_count asvar verify_label %}Verify the oldest {{ batch }} of {{ pending }} pending{% endblocktranslate %}
-      {% else %}
-        {% blocktranslate with pending=pending_count asvar verify_label %}Verify {{ pending }} pending{% endblocktranslate %}
-      {% endif %}
-      {% staff_button verify_label %}
+        {% csrf_token %}
+        {% if pending_count > verify_batch %}
+            {% blocktranslate with batch=verify_batch pending=pending_count asvar verify_label %}Verify the oldest {{ batch }} of {{ pending }} pending{% endblocktranslate %}
+        {% else %}
+            {% blocktranslate with pending=pending_count asvar verify_label %}Verify {{ pending }} pending{% endblocktranslate %}
+        {% endif %}
+        {% staff_button verify_label %}
     </form>
-  {% endif %}
-  <form method="get" role="search" aria-label="{% translate 'Filter locations' %}" class="c-fbar c-fbar--form">
+{% endif %}
+<form method="get"
+      role="search"
+      aria-label="{% translate 'Filter locations' %}"
+      class="c-fbar c-fbar--form">
     {% staff_input ident="loc-q" name="q" label=_("Firmware id") value=query placeholder=_("Firmware id") maxlength=64 hide_label=True %}
     {% staff_select ident="loc-status" name="status" label=_("Status") hide_label=True %}<option value="">{% translate "All statuses" %}</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status_filter %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
-    {% staff_select ident="loc-provider" name="provider" label=_("Provider") hide_label=True %}<option value="">{% translate "All providers" %}</option>{% for value, label in provider_choices %}<option value="{{ value }}"{% if value == provider_filter %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
-    {% staff_button _("Filter") %}
-  </form>
-
-  {% if rows %}
+{% staff_select ident="loc-provider" name="provider" label=_("Provider") hide_label=True %}<option value="">{% translate "All providers" %}</option>{% for value, label in provider_choices %}<option value="{{ value }}"{% if value == provider_filter %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
+{% staff_button _("Filter") %}
+</form>
+{% if rows %}
     {% staff_table label=_("Firmware storage locations") %}
-      <thead><tr><th scope="col">{% translate "Firmware" %}</th><th scope="col">{% translate "Provider" %}</th><th scope="col">{% translate "Status" %}</th><th scope="col">{% translate "Size" %}</th><th scope="col">{% translate "Last verified" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
-      <tbody>
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Firmware" %}</th>
+            <th scope="col">{% translate "Provider" %}</th>
+            <th scope="col">{% translate "Status" %}</th>
+            <th scope="col">{% translate "Size" %}</th>
+            <th scope="col">{% translate "Last verified" %}</th>
+            <th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>
+        </tr>
+    </thead>
+    <tbody>
         {% for row in rows %}
-          {% with location=row.location %}
-            <tr>
-              <td>
-                {% if row.public_url %}<a href="{{ row.public_url }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}
-                <br><small class="text-body-secondary">{{ row.type_label }}{% if row.file_name %} · {{ row.file_name }}{% endif %}{% if row.admin_url %} · <a href="{{ row.admin_url }}">{% translate "Edit in admin" %}</a>{% endif %}</small>
-              </td>
-              <td>{{ location.get_provider_display }}</td>
-              <td>
-                {% if location.status == "available" %}{% staff_badge location.get_status_display "success" %}{% elif location.status == "pending" %}{% staff_badge location.get_status_display "warning" %}{% else %}{% staff_badge location.get_status_display "danger" %}{% endif %}
-                {% if location.last_error %}<br><small class="text-body-secondary">{{ location.last_error }}</small>{% endif %}
-              </td>
-              <td>{% if location.size_bytes is not None %}{{ location.size_bytes|filesizeformat }}{% else %}—{% endif %}</td>
-              <td>{% if location.last_verified_at %}{{ location.last_verified_at|date:"j M Y, H:i" }}{% else %}{% translate "Never" %}{% endif %}</td>
-              <td>
-                <form method="post" action="{% url 'storage:verify' location_id=location.pk %}">
-                  {% csrf_token %}
-                  {% blocktranslate with label=row.label asvar verify_row_label %}Verify {{ label }}{% endblocktranslate %}
-                  {% staff_button _("Verify") size="sm" aria_label=verify_row_label %}
-                </form>
-              </td>
-            </tr>
-          {% endwith %}
+            {% with location=row.location %}
+                <tr>
+                    <td>
+                        {% if row.public_url %}<a href="{{ row.public_url }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}
+                        <br><small class="text-body-secondary">{{ row.type_label }}{% if row.file_name %} · {{ row.file_name }}{% endif %}{% if row.admin_url %} · <a href="{{ row.admin_url }}">{% translate "Edit in admin" %}</a>{% endif %}</small>
+                    </td>
+                    <td>{{ location.get_provider_display }}</td>
+                    <td>
+                        {% if location.status == "available" %}
+                            {% staff_badge location.get_status_display "success" %}
+                        {% elif location.status == "pending" %}
+                            {% staff_badge location.get_status_display "warning" %}
+                        {% else %}
+                            {% staff_badge location.get_status_display "danger" %}
+                        {% endif %}
+                        {% if location.last_error %}<br><small class="text-body-secondary">{{ location.last_error }}</small>{% endif %}
+                    </td>
+                    <td>{% if location.size_bytes is not None %}{{ location.size_bytes|filesizeformat }}{% else %}—{% endif %}</td>
+                    <td>{% if location.last_verified_at %}{{ location.last_verified_at|date:"j M Y, H:i" }}{% else %}{% translate "Never" %}{% endif %}</td>
+                    <td>
+                        <form method="post"
+                              action="{% url 'storage:verify' location_id=location.pk %}">
+                            {% csrf_token %}
+                            {% blocktranslate with label=row.label asvar verify_row_label %}Verify {{ label }}{% endblocktranslate %}
+                            {% staff_button _("Verify") size="sm" aria_label=verify_row_label %}
+                        </form>
+                    </td>
+                </tr>
+            {% endwith %}
         {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-    {% staff_pager page_obj label=_("Locations pages") %}
-  {% else %}
-    {% staff_empty title=_("No locations match") %}{% translate "Locations are recorded when firmware files are saved. Run sync_storage_locations to back-fill existing firmware." %}{% endstaff_empty %}
-  {% endif %}
+    </tbody>
+{% endstaff_table %}
+{% staff_pager page_obj label=_("Locations pages") %}
+{% else %}
+{% staff_empty title=_("No locations match") %}{% translate "Locations are recorded when firmware files are saved. Run sync_storage_locations to back-fill existing firmware." %}{% endstaff_empty %}
+{% endif %}
 {% endstaff_section %}
 {% endblock %}

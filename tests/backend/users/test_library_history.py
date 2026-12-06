@@ -29,9 +29,13 @@ from apps.shop.models import PackageTier, ShopSettings, UserPackage
 
 pytestmark = pytest.mark.django_db
 
+# Downloads are only counted for firmware with a verified size.
+FILE_SIZE = 64 * 1024 * 1024
+
 
 @pytest.fixture(name="member")
 def member_fixture(django_user_model) -> Any:
+    """Provide member."""
     return django_user_model.objects.create_user(
         username="holder", email="holder@example.com", email_verified_at=timezone.now()
     )
@@ -39,6 +43,7 @@ def member_fixture(django_user_model) -> Any:
 
 @pytest.fixture(name="member_client")
 def member_client_fixture(member) -> Client:
+    """Provide member client."""
     client = Client()
     client.force_login(member)
     return client
@@ -46,6 +51,7 @@ def member_client_fixture(member) -> Client:
 
 @pytest.fixture(name="gold")
 def gold_fixture() -> PackageTier:
+    """Provide gold."""
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -59,6 +65,7 @@ def gold_fixture() -> PackageTier:
 
 @pytest.fixture(name="make_file")
 def make_file_fixture() -> Any:
+    """Provide a file factory."""
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone One", slug="phone-one")
     variant = Variant.objects.create(model=model, name="Global", slug="global")
@@ -75,12 +82,14 @@ def make_file_fixture() -> Any:
             is_verified=True,
             is_active=True,
             access_tier=tier,
+            file_size=FILE_SIZE,
         )
 
     return build
 
 
 def page(client: Client, tab: str = "") -> str:
+    """Return page."""
     url = reverse("contributions:downloads")
     response = client.get(url, {"tab": tab} if tab else {})
     assert response.status_code == 200
@@ -88,11 +97,13 @@ def page(client: Client, tab: str = "") -> str:
 
 
 def serve(user: Any, firmware: OfficialFirmware) -> None:
+    """Return serve."""
     assert check_download_access(user, firmware).allowed
     finalize_served_download(user, firmware)
 
 
 def expire(user: Any) -> None:
+    """Expire."""
     UserPackage.objects.filter(user=user, is_baseline=False).update(
         expires_at=timezone.now() - timedelta(minutes=1)
     )
@@ -101,6 +112,7 @@ def expire(user: Any) -> None:
 def test_an_expired_package_moves_its_files_to_a_read_only_history(
     member, member_client, gold, make_file
 ) -> None:
+    """An expired package moves its files to a read only history."""
     services.activate_package(member, gold)
     featured, free = make_file("featured"), make_file()
     serve(member, featured)
@@ -124,6 +136,7 @@ def test_an_expired_package_moves_its_files_to_a_read_only_history(
 
 
 def test_the_tabs_show_their_counts(member, member_client, gold, make_file) -> None:
+    """The tabs show their counts."""
     services.activate_package(member, gold)
     serve(member, make_file("featured"))
     serve(member, make_file())
@@ -139,6 +152,7 @@ def test_the_tabs_show_their_counts(member, member_client, gold, make_file) -> N
 def test_renewing_starts_a_new_history_and_purges_the_old_one(
     member, member_client, gold, make_file, django_capture_on_commit_callbacks
 ) -> None:
+    """Renewing starts a new history and purges the old one."""
     services.activate_package(member, gold)
     featured, free = make_file("featured"), make_file()
     serve(member, featured)
@@ -162,6 +176,7 @@ def test_renewing_starts_a_new_history_and_purges_the_old_one(
 def test_a_spent_free_allowance_lands_in_the_history(
     member, member_client, make_file
 ) -> None:
+    """A spent free allowance lands in the history."""
     ShopSettings.objects.update_or_create(
         pk=1, defaults={"free_redownload_window_days": 30, "free_redownload_max": 5}
     )

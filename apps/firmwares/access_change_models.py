@@ -91,6 +91,7 @@ class AccessChangeRequest(FirmwareRef):
         on_delete=models.SET_NULL,
         related_name="access_change_requests",
     )
+    requester_id: int | None
     from_tier = models.CharField(max_length=16, choices=AccessTier.choices)
     to_tier = models.CharField(max_length=16, choices=AccessTier.choices)
     proposed_price = price_field(
@@ -113,7 +114,7 @@ class AccessChangeRequest(FirmwareRef):
     review_note = models.TextField(blank=True, default="", max_length=1000)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
-    class Meta:
+    class Meta(FirmwareRef.Meta):
         verbose_name = "Access change request"
         verbose_name_plural = "Access change requests"
         ordering: ClassVar[list[str]] = ["-created_at", "-id"]
@@ -149,6 +150,7 @@ class AccessChangeLog(FirmwareRef):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    actor_id: int | None
     actor_kind = models.CharField(max_length=10, choices=AccessActor.choices)
     source = models.CharField(max_length=10, choices=AccessChangeSource.choices)
     from_tier = models.CharField(max_length=16, choices=AccessTier.choices)
@@ -163,6 +165,7 @@ class AccessChangeLog(FirmwareRef):
         on_delete=models.SET_NULL,
         related_name="log_entries",
     )
+    request_id: int | None
     reverts = models.ForeignKey(
         "self",
         null=True,
@@ -170,9 +173,10 @@ class AccessChangeLog(FirmwareRef):
         on_delete=models.SET_NULL,
         related_name="reverted_by",
     )
+    reverts_id: int | None
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
-    class Meta:
+    class Meta(FirmwareRef.Meta):
         verbose_name = "Access change"
         verbose_name_plural = "Access change history"
         ordering: ClassVar[list[str]] = ["-created_at", "-id"]
@@ -245,7 +249,7 @@ class AutoFeatureSettings(SingletonModel):
     last_run_at = models.DateTimeField(null=True, blank=True, editable=False)
     last_run_report = models.JSONField(default=dict, blank=True, editable=False)
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Auto-feature settings"
         verbose_name_plural = "Auto-feature settings"
 

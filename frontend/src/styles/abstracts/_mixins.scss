@@ -33,8 +33,8 @@
 @mixin glass($strength: 1) {
   border: 1px solid var(--mf-glass-border);
   background: var(--mf-glass-bg);
-  -webkit-backdrop-filter: blur(var(--mf-glass-blur)) saturate(1.4);
   backdrop-filter: blur(var(--mf-glass-blur)) saturate(1.4);
+
   @if $strength > 1 {
     background: var(--mf-glass-bg-strong);
   }
@@ -82,7 +82,7 @@
   margin: -1px;
   padding: 0;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }

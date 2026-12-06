@@ -14,6 +14,7 @@ from django.utils.html import format_html
 
 from apps.core.admin_base import ModelAdmin, display
 from apps.core.admin_pages import render_admin_page
+from apps.core.permissions import user_has_perm, user_is_staff
 
 from .catalog_update_forms import CatalogUpdateReviewForm
 from .catalog_update_proposals import TARGET_CONFIG, review
@@ -90,9 +91,11 @@ class CatalogUpdateProposalAdmin(ModelAdmin):
     ) -> bool:
         return bool(
             request.user.is_active
-            and request.user.is_staff
+            and user_is_staff(request.user)
             and any(
-                request.user.has_perm(f"firmwares.change_{model.__name__.lower()}")
+                user_has_perm(
+                    request.user, f"firmwares.change_{model.__name__.lower()}"
+                )
                 for model, _field, _allowed in TARGET_CONFIG.values()
             )
         )
@@ -118,7 +121,7 @@ class CatalogUpdateProposalAdmin(ModelAdmin):
         target_field = TARGET_CONFIG[proposal.target_kind][1]
         target_model = TARGET_CONFIG[proposal.target_kind][0]
         permission = f"firmwares.change_{target_model.__name__.lower()}"
-        if not request.user.has_perm(permission):
+        if not user_has_perm(request.user, permission):
             raise PermissionDenied(
                 "You do not have permission to review this catalog item."
             )

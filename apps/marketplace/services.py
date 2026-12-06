@@ -10,12 +10,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.users.models import CustomUser
 from apps.users.services.notifications import send_notification
 
 from .models import (
@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AnonymousUser
 
     from apps.firmwares.models import Brand, Chipset
-    from apps.users.models import CustomUser
 
 MAX_REVIEWER_NOTIFICATIONS: Final[int] = 50
 
@@ -155,10 +154,9 @@ def _evidence(data: ApplicationData) -> str:
 
 
 def _reviewers() -> list[CustomUser]:
-    user_model = get_user_model()
     codename = "change_sellerverification"
     return list(
-        user_model.objects.filter(is_active=True, is_staff=True)
+        CustomUser.objects.filter(is_active=True, is_staff=True)
         .filter(
             Q(is_superuser=True)
             | Q(user_permissions__codename=codename)

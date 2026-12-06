@@ -1,7 +1,7 @@
 // =============================================================================
 // Bootstrap seam - the ONLY place the console imports Bootstrap's Sass.
 //
-// Pinned: bootstrap 5.3.8. Selective partials only; Bootstrap is configured so
+// Pinned: bootstrap 5.3.9. Selective partials only; Bootstrap is configured so
 // that it ships structure, not colour: every colour, radius, shadow and motion
 // value is bridged to the `--mf-*` tokens (see _tokens.scss) in the `tokens`
 // layer, so Sass-time values below are fallbacks that never reach the browser

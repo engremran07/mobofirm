@@ -12,14 +12,14 @@ from __future__ import annotations
 import hashlib
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
@@ -27,6 +27,14 @@ from django.utils.safestring import SafeString, mark_safe
 from django.utils.text import slugify
 
 from . import catalog
+from .driver_catalog import (
+    drivers_for_brand,
+    drivers_for_chipset,
+    drivers_for_model,
+    tools_for_brand,
+    tools_for_chipset,
+    tools_for_model,
+)
 from .models import AutomatedBlogLink, Brand, Chipset, FlashingTool, Model
 from .package_formats import APPLE_BRAND_SLUGS, vendor_for_device, vendor_summary
 from .tool_matcher import get_chipset_family, get_primary_flash_tool_name
@@ -158,6 +166,40 @@ GENERIC_STEPS = (
         "Start flashing and wait for completion; the first boot can take several minutes.",
     ],
 )
+XIAOMI_STEPS = (
+    "MiFlash Tool",
+    "Fastboot mode",
+    [
+        (
+            "Unlock the bootloader first: MiFlash flashes Fastboot ROMs only on "
+            "unlocked devices."
+        ),
+        "Install MiFlash and the Xiaomi USB drivers it offers on your PC.",
+        "Extract the Fastboot ROM that matches your exact model and region.",
+        "Hold Volume Down and Power to enter Fastboot mode, then connect the phone.",
+        (
+            "Select the extracted ROM folder in MiFlash, click Refresh, choose Clean "
+            "all and click Flash."
+        ),
+    ],
+)
+# OEM procedures that apply whatever the chipset: Galaxy devices on Exynos,
+# Snapdragon or MediaTek all flash with Odin, and Xiaomi's brands with MiFlash.
+OEM_GUIDE_STEPS: dict[str, tuple[str, str, list[str]]] = {
+    "samsung": GUIDE_STEPS["Samsung Exynos"],
+    "xiaomi": XIAOMI_STEPS,
+    "redmi": XIAOMI_STEPS,
+    "poco": XIAOMI_STEPS,
+}
+XIAOMI_PACKAGE = (
+    "Fastboot ROM: a .tgz archive with the partition images and flash_all scripts, "
+    "flashed with MiFlash in Fastboot mode."
+)
+OEM_PACKAGE_NOTES: dict[str, str] = {
+    "xiaomi": XIAOMI_PACKAGE,
+    "redmi": XIAOMI_PACKAGE,
+    "poco": XIAOMI_PACKAGE,
+}
 
 
 @dataclass
@@ -184,6 +226,13 @@ class Draft:
         return hashlib.sha256(payload.encode()).hexdigest()
 
 
+@runtime_checkable
+class _UserCreator(Protocol):
+    """A user manager able to create accounts (Django's ``create_user`` contract)."""
+
+    def create_user(self, *args: Any, **kwargs: Any) -> Any: ...
+
+
 def get_automation_author():
     """Return the dedicated, non-login account that authors automated posts."""
     user_model = get_user_model()
@@ -192,7 +241,12 @@ def get_automation_author():
     )
     author = user_model.objects.filter(username=username).first()
     if author is None:
-        author = user_model.objects.create_user(
+        manager = user_model.objects
+        if not isinstance(manager, _UserCreator):
+            raise ImproperlyConfigured(
+                "The user model's default manager must provide create_user()."
+            )
+        author = manager.create_user(
             email=f"{username}@automation.invalid", username=username
         )
     return author
@@ -285,58 +339,79 @@ def _firmware_sections(
     return format_html_join("", "{}", ((part,) for part in parts))
 
 
-def _tools_section(brand: Brand | None, chipsets: list[Chipset]) -> SafeString:
-    condition = Q()
-    if brand is not None:
-        condition |= Q(supported_brands=brand)
-    if chipsets:
-        condition |= Q(chipsets__in=chipsets)
-    if not condition:
-        return mark_safe("")
-    tools = list(
-        FlashingTool.objects.filter(condition, is_active=True)
-        .select_related("category")
-        .distinct()
-        .order_by("-is_featured", "name")[:12]
-    )
-    if not tools:
+def _brand_limit(tool: FlashingTool) -> str:
+    """`` — Brand devices only`` for a tool limited to brands, else ``""``."""
+    names = sorted(brand.name for brand in tool.supported_brands.all())
+    return f" — {', '.join(names)} devices only" if names else ""
+
+
+def _tools_section(tools: QuerySet[FlashingTool]) -> SafeString:
+    items_to_show = list(tools[:12])
+    if not items_to_show:
         return mark_safe("")
     items = format_html_join(
         "",
-        '<li><a href="{}">{}</a> — {}, {}</li>',
+        '<li><a href="{}">{}</a> — {}, {}{}</li>',
         (
             (
                 reverse("firmwares:flashing_tool_detail", kwargs={"slug": tool.slug}),
                 tool.name,
                 tool.get_platform_display(),
                 tool.get_risk_level_display(),
+                _brand_limit(tool),
             )
-            for tool in tools
+            for tool in items_to_show
         ),
     )
     return format_html(
-        '<h3>Recommended flashing tools</h3><ul>{}</ul><p><a href="{}">Browse all tools and guides</a></p>',
+        "<h3>Related flashing tools</h3><ul>{}</ul>"
+        "<p>Confirm exact device and package support with the tool publisher. "
+        '<a href="{}">Browse all tools and guides</a></p>',
         items,
         reverse("firmwares:flashing_tools"),
     )
 
 
+def _driver_sources_section(drivers) -> SafeString:
+    sources = list(drivers[:12])
+    if not sources:
+        return format_html(
+            "<h3>Driver sources</h3><p>No reviewed source is listed yet. "
+            '<a href="{}">Check the driver directory</a>.</p>',
+            reverse("firmwares:driver_directory"),
+        )
+    items = format_html_join(
+        "",
+        '<li><a href="{}">{}</a> — {}</li>',
+        (
+            (driver.get_absolute_url(), driver.name, driver.provider_name)
+            for driver in sources
+        ),
+    )
+    return format_html(
+        "<h3>Reviewed driver sources</h3><ul>{}</ul>"
+        '<p><a href="{}">Browse all driver sources</a>. '
+        "Confirm exact device and operating-system support with the publisher.</p>",
+        items,
+        reverse("firmwares:driver_directory"),
+    )
+
+
 def guide_section(device: str, chipset_text: str, brand_name: str) -> SafeString:
+    oem = brand_name.strip().lower()
     family = get_chipset_family(chipset_text)
-    if brand_name.lower() in APPLE_BRAND_SLUGS:
+    if oem in APPLE_BRAND_SLUGS:
         family = "Apple"
-    tool, mode, steps = GUIDE_STEPS.get(family, GENERIC_STEPS)
-    if family == "" and brand_name.lower() == "samsung":
-        tool, mode, steps = GUIDE_STEPS["Samsung Exynos"]
+    tool, mode, steps = OEM_GUIDE_STEPS.get(oem, GUIDE_STEPS.get(family, GENERIC_STEPS))
     primary = get_primary_flash_tool_name(brand_name, chipset_text) or tool
     steps_html = format_html_join("", "<li>{}</li>", ((step,) for step in steps))
     vendor = vendor_for_device(chipset_text=chipset_text)
-    if brand_name.lower() in APPLE_BRAND_SLUGS:
+    if oem in APPLE_BRAND_SLUGS:
         vendor = "Apple"
-    elif brand_name.lower() == "samsung":
+    elif oem == "samsung":
         vendor = "Samsung"
     format_note = mark_safe("")
-    summary = vendor_summary(vendor)
+    summary = OEM_PACKAGE_NOTES.get(oem) or vendor_summary(vendor)
     if summary:
         format_note = format_html("<p><strong>Package format:</strong> {}</p>", summary)
     return format_html(
@@ -351,6 +426,37 @@ def guide_section(device: str, chipset_text: str, brand_name: str) -> SafeString
         mode,
         format_note,
         steps_html,
+    )
+
+
+def _guide_sections(
+    device: str, chipsets: list[Chipset], fallback: str, brand_name: str
+) -> SafeString:
+    """One flashing guide per chipset vendor family when variants use several.
+
+    A model sold on two vendors flashes differently per variant; brands with one
+    procedure for every chipset (see ``OEM_GUIDE_STEPS``) keep a single guide.
+    """
+    families: dict[str, Chipset] = {}
+    for chipset in chipsets:
+        families.setdefault(get_chipset_family(chipset.display_name), chipset)
+    oem = brand_name.strip().lower()
+    if len(families) < 2 or oem in OEM_GUIDE_STEPS or oem in APPLE_BRAND_SLUGS:
+        chipset_text = chipsets[0].display_name if chipsets else fallback
+        return guide_section(device, chipset_text, brand_name)
+    return format_html_join(
+        "",
+        "{}",
+        (
+            (
+                guide_section(
+                    f"{device} ({chipset.display_name})",
+                    chipset.display_name,
+                    brand_name,
+                ),
+            )
+            for chipset in families.values()
+        ),
     )
 
 
@@ -487,7 +593,7 @@ class FirmwareBlogService:
                 '<tr><th scope="row">Chipset</th><td>{}</td></tr>',
                 format_html_join(
                     ", ",
-                    '<a href="{}">{}</a>',
+                    '<a href="{}">{}</a> (<a href="{}">{}</a>)',
                     (
                         (
                             reverse(
@@ -495,12 +601,13 @@ class FirmwareBlogService:
                                 kwargs={"slug": chipset.slug},
                             ),
                             chipset.display_name,
+                            chipset.vendor.get_absolute_url(),
+                            chipset.vendor.name,
                         )
                         for chipset in chipsets
                     ),
                 ),
             )
-        chipset_text = chipsets[0].display_name if chipsets else model.chipset
         siblings = Model.objects.filter(
             brand=brand, name=model.name, is_active=True
         ).exclude(pk=model.pk)
@@ -545,7 +652,7 @@ class FirmwareBlogService:
             "<p>Approved firmware files for <strong>{}</strong>{}. "
             "This list updates automatically when firmware is added, approved or removed.</p>"
             '<h3>Device details</h3><table class="table"><tbody>{}{}</tbody></table>{}'
-            "<h3>Firmware downloads by category</h3>{}{}{}{}",
+            "<h3>Firmware downloads by category</h3>{}{}{}{}{}",
             device,
             device,
             f" (also known as {', '.join(alt_names)})" if alt_names else "",
@@ -553,8 +660,9 @@ class FirmwareBlogService:
             chipset_html,
             sibling_section,
             _firmware_sections(firmwares, cap=MODEL_FILE_CAP),
-            _tools_section(brand, chipsets),
-            guide_section(device, chipset_text, brand.name),
+            _tools_section(tools_for_model(model)),
+            _driver_sources_section(drivers_for_model(model)),
+            _guide_sections(device, chipsets, model.chipset, brand.name),
             SAFETY_NOTE,
         )
         chipset_label = ", ".join(chipset.display_name for chipset in chipsets)
@@ -598,12 +706,6 @@ class FirmwareBlogService:
                 :AGGREGATE_MODEL_CAP
             ]
         )
-        chipsets = list(
-            Chipset.objects.filter(models__brand=brand)
-            .select_related("vendor")
-            .distinct()
-            .order_by("vendor__name", "name")[:20]
-        )
         model_list = format_html_join(
             "",
             '<li><a href="{}">{}</a></li>',
@@ -627,7 +729,7 @@ class FirmwareBlogService:
             "<h2>{} device and firmware catalog</h2>{}"
             '<p><a href="{}">Browse the {} device catalog</a>.</p>'
             "<h3>Device models</h3><ul>{}</ul>"
-            "<h3>Firmware downloads by category</h3>{}{}",
+            "<h3>Firmware downloads by category</h3>{}{}{}",
             brand.name,
             description,
             reverse("firmwares:brand_detail", kwargs={"slug": brand.slug}),
@@ -636,7 +738,8 @@ class FirmwareBlogService:
             _firmware_sections(
                 firmwares, cap=AGGREGATE_FILE_CAP, browse_query=f"&brand={brand.slug}"
             ),
-            _tools_section(brand, chipsets),
+            _tools_section(tools_for_brand(brand)),
+            _driver_sources_section(drivers_for_brand(brand)),
         )
         title = f"{brand.name} device and firmware catalog"
         summary = (
@@ -693,20 +796,24 @@ class FirmwareBlogService:
         body = format_html(
             "<h2>{} firmware, tools and devices</h2>{}"
             '<p><a href="{}">Open the {} chipset page</a>.</p>'
+            '<p>Part of the <a href="{}">{}</a> chipset catalog.</p>'
             "<h3>Devices using this chipset</h3><ul>{}</ul>"
-            "<h3>Firmware downloads by category</h3>{}{}{}",
+            "<h3>Firmware downloads by category</h3>{}{}{}{}",
             chipset.display_name,
             description,
             reverse("firmwares:chipset_detail", kwargs={"slug": chipset.slug}),
             chipset.display_name,
+            chipset.vendor.get_absolute_url(),
+            chipset.vendor.name,
             model_list,
             _firmware_sections(
                 firmwares,
                 cap=AGGREGATE_FILE_CAP,
                 browse_query=f"&chipset={chipset.slug}",
             ),
-            _tools_section(None, [chipset]),
+            _tools_section(tools_for_chipset(chipset)),
             guide_section(chipset.display_name, chipset.display_name, ""),
+            _driver_sources_section(drivers_for_chipset(chipset)),
         )
         title = f"{chipset.display_name} firmware downloads and flashing tools"
         summary = (

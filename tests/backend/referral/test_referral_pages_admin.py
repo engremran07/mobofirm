@@ -16,12 +16,14 @@ pytestmark = pytest.mark.django_db
 
 
 def signed_in(user: Any) -> Client:
+    """Return signed in."""
     client = Client()
     client.force_login(user)
     return client
 
 
 def test_dashboard_requires_sign_in(client: Client) -> None:
+    """Dashboard requires sign in."""
     response = client.get(reverse("referral:dashboard"))
 
     assert response.status_code == 302
@@ -31,6 +33,7 @@ def test_dashboard_requires_sign_in(client: Client) -> None:
 def test_dashboard_shows_the_personal_link_rules_and_invitees(
     referrer: Any, invite: Any
 ) -> None:
+    """Dashboard shows the personal link rules and invitees."""
     invite("friendly", verified=False)
     code = services.get_or_create_code(referrer).code
 
@@ -45,6 +48,7 @@ def test_dashboard_shows_the_personal_link_rules_and_invitees(
 def test_dashboard_never_lists_another_referrers_invitees(
     referrer: Any, invite: Any, make_user: Any
 ) -> None:
+    """Dashboard never lists another referrers invitees."""
     invite("secret_friend")
     stranger = make_user("stranger")
 
@@ -55,6 +59,7 @@ def test_dashboard_never_lists_another_referrers_invitees(
 
 
 def test_dashboard_is_404_when_the_flag_is_off(referrer: Any) -> None:
+    """Dashboard is 404 when the flag is off."""
     from apps.core.models import AppRegistry
 
     registry = AppRegistry.get_solo()
@@ -65,6 +70,7 @@ def test_dashboard_is_404_when_the_flag_is_off(referrer: Any) -> None:
 
 
 def test_the_landing_url_only_accepts_get(client: Client, referrer: Any) -> None:
+    """The landing URL only accepts get."""
     code = services.get_or_create_code(referrer).code
 
     assert client.post(reverse("referral:landing", args=[code])).status_code == 405
@@ -73,6 +79,7 @@ def test_the_landing_url_only_accepts_get(client: Client, referrer: Any) -> None
 def test_every_referral_model_is_registered_and_loads_in_the_admin(
     staff_client: Client, invite: Any
 ) -> None:
+    """Every referral model is registered and loads in the admin."""
     invite()
     registered = {
         m._meta.model_name
@@ -89,6 +96,7 @@ def test_every_referral_model_is_registered_and_loads_in_the_admin(
 def test_the_referral_admin_is_read_only_for_invitations(
     staff_client: Client, invite: Any
 ) -> None:
+    """The referral admin is read only for invitations."""
     invite()
     referral = Referral.objects.get()
 
@@ -108,9 +116,11 @@ def test_the_referral_admin_is_read_only_for_invitations(
     )
 
 
+@pytest.mark.usefixtures("referrer")
 def test_the_reevaluate_action_pays_pending_rewards(
-    staff_client: Client, invite: Any, referrer: Any
+    staff_client: Client, invite: Any
 ) -> None:
+    """The reevaluate action pays pending rewards."""
     from django.utils import timezone
 
     invitee = invite(verified=True)

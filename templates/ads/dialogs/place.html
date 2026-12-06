@@ -2,8 +2,8 @@
 {% load i18n %}
 {# Ads-owned content of the "Place an ad" dialog; the fields render from the form. #}
 {% block dialog_body %}
-  <p class="mb-0">
-    {% if template_path %}{% translate "Place an ad on" %} <code>{{ template_path }}</code>.{% else %}{% translate "Place an ad that fills the zone on every page of the shared layout (account, error and consent pages never show ads)." %}{% endif %}
-    {% translate "The template is not edited: the page already declares its zones, this only decides what fills them." %}
-  </p>
+    <p class="mb-0">
+        {% if template_path %}{% translate "Place an ad on" %} <code>{{ template_path }}</code>.{% else %}{% translate "Place an ad that fills the zone on every page of the shared layout (account, error and consent pages never show ads)." %}{% endif %}
+        {% translate "The template is not edited: the page already declares its zones, this only decides what fills them." %}
+    </p>
 {% endblock %}

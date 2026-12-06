@@ -23,11 +23,30 @@
     box-shadow: var(--mf-elev-1);
   }
 
-  .c-stat--success { --stat-tone: var(--mf-success); --stat-soft: var(--mf-success-soft); }
-  .c-stat--warning { --stat-tone: var(--mf-warning); --stat-soft: var(--mf-warning-soft); }
-  .c-stat--danger { --stat-tone: var(--mf-danger); --stat-soft: var(--mf-danger-soft); }
-  .c-stat--info { --stat-tone: var(--mf-info); --stat-soft: var(--mf-info-soft); }
-  .c-stat--neutral { --stat-tone: var(--mf-text-muted); --stat-soft: var(--mf-neutral-soft); }
+  .c-stat--success {
+    --stat-tone: var(--mf-success);
+    --stat-soft: var(--mf-success-soft);
+  }
+
+  .c-stat--warning {
+    --stat-tone: var(--mf-warning);
+    --stat-soft: var(--mf-warning-soft);
+  }
+
+  .c-stat--danger {
+    --stat-tone: var(--mf-danger);
+    --stat-soft: var(--mf-danger-soft);
+  }
+
+  .c-stat--info {
+    --stat-tone: var(--mf-info);
+    --stat-soft: var(--mf-info-soft);
+  }
+
+  .c-stat--neutral {
+    --stat-tone: var(--mf-text-muted);
+    --stat-soft: var(--mf-neutral-soft);
+  }
 
   .c-stat__icon {
     display: grid;

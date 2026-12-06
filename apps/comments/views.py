@@ -34,6 +34,7 @@ from apps.comments.services import (
     report_comment as report_comment_service,
 )
 from apps.core.admin_pages import render_admin_page
+from apps.core.permissions import user_has_perm
 from apps.core.utils.ip import get_client_ip
 from apps.users.services.rate_limit import allow_action
 from apps.users.services.recaptcha import verify_recaptcha
@@ -385,7 +386,7 @@ def moderation_queue(request: HttpRequest) -> HttpResponse:
         context={
             "pending_comments": queued.order_by("-toxicity_score", "-created_at")[:50],
             "recent_comments": recent.order_by("-created_at")[:50],
-            "can_moderate": request.user.has_perm("comments.change_comment"),
+            "can_moderate": user_has_perm(request.user, "comments.change_comment"),
         },
     )
 

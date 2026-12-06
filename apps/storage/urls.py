@@ -1,3 +1,5 @@
+"""Staff routes for storage status and location verification."""
+
 from django.urls import path
 
 from . import views

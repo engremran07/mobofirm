@@ -1,14 +1,19 @@
+"""Tests for source migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
 
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from apps.users.models import CustomUser
+
 
 class PostSourceMigrationTests(TransactionTestCase):
+    """Post source migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("blog", "0011_community_contributions"),
     )
@@ -17,6 +22,7 @@ class PostSourceMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -26,9 +32,10 @@ class PostSourceMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_existing_source_flags_map_to_the_canonical_source(self):
+        """Existing source flags map to the canonical source."""
         old_apps = self.migrate(self.migrate_from)
         Post = old_apps.get_model("blog", "Post")
-        author = get_user_model().objects.create_user(
+        author = CustomUser.objects.create_user(
             username="source-migration-author",
             email="source-migration-author@example.test",
         )

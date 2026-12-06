@@ -4,7 +4,6 @@ from datetime import timedelta
 
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.urls import reverse
@@ -28,6 +27,7 @@ from apps.firmwares.blog_automation import FirmwareBlogService
 from apps.firmwares.chipsets import create_chipset_record
 from apps.firmwares.models import Brand, Model
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 from apps.wallet import api as wallet
 from tests.frontend.editor_support import fill_rich_text
 
@@ -64,7 +64,7 @@ def launch(playwright):
     try:
         return playwright.chromium.launch()
     except PlaywrightError as error:
-        pytest.fail(
+        return pytest.fail(
             "Chromium is required for journal browser checks. Install it with "
             f"`.venv\\Scripts\\python.exe -m playwright install chromium`.\n{error}"
         )
@@ -101,7 +101,7 @@ def assert_no_horizontal_overflow(page, label):
 @pytest.fixture(name="journal")
 def seeded_journal(request):
     request.getfixturevalue("transactional_db")
-    user_model = get_user_model()
+    user_model = CustomUser
     author = user_model.objects.create_user(
         username="browser-journal-author",
         email="browser-journal-author@example.test",
@@ -121,7 +121,7 @@ def seeded_journal(request):
         post = Post.objects.create(
             title=f"Journal article {index:02d}",
             summary=f"Summary of journal article {index:02d}.",
-            body=ARTICLE_BODY if index == 0 else "<p>A short article body here.</p>",
+            body=ARTICLE_BODY if not index else "<p>A short article body here.</p>",
             author=author,
             category=guides if index % 2 else news,
             status=PostStatus.PUBLISHED,
@@ -189,6 +189,7 @@ def test_journal_routes_render_cleanly_at_every_width_and_theme(live_server, jou
         monitor = Monitor(page)
         for label, path in routes.items():
             response = page.goto(f"{live_server.url}{path}", wait_until="load")
+            assert response is not None
             assert response.status == 200, f"{label}: HTTP {response.status}"
             assert page.locator("h1").count() == 1, f"{label}: expected one h1"
             for theme in ("light", "dark"):
@@ -204,7 +205,7 @@ def test_journal_routes_render_cleanly_at_every_width_and_theme(live_server, jou
 
 @pytest.mark.django_db(transaction=True)
 def test_editorial_workspace_filters_posts_by_source(live_server):
-    author = get_user_model().objects.create_user(
+    author = CustomUser.objects.create_user(
         username="browser-editorial-author",
         email="browser-editorial-author@example.test",
         role="author",
@@ -244,6 +245,7 @@ def test_editorial_workspace_filters_posts_by_source(live_server):
             wait_until="load",
         )
 
+        assert response is not None
         assert response.status == 200
         expect(page.locator("#editorial-source")).to_have_value("automated")
         expect(page.get_by_text("Automated browser catalog post")).to_be_visible()
@@ -260,7 +262,7 @@ def test_editorial_workspace_filters_posts_by_source(live_server):
 @pytest.mark.django_db(transaction=True)
 def test_contributor_can_choose_an_open_bounty_or_write_a_new_post(live_server):
     now = timezone.now()
-    user_model = get_user_model()
+    user_model = CustomUser
     asker = user_model.objects.create_user(
         username="browser-bounty-asker",
         email="browser-bounty-asker@example.test",
@@ -318,6 +320,7 @@ def test_contributor_can_choose_an_open_bounty_or_write_a_new_post(live_server):
             f"{live_server.url}{reverse('blog:contribute')}", wait_until="load"
         )
 
+        assert response is not None
         assert response.status == 200
         expect(page.get_by_role("heading", name="Open guide bounties")).to_be_visible()
         expect(
@@ -347,7 +350,7 @@ def test_contributor_can_choose_an_open_bounty_or_write_a_new_post(live_server):
 @pytest.mark.django_db(transaction=True)
 def test_member_article_update_proposal_stays_private_until_staff_approval(live_server):
     now = timezone.now()
-    user_model = get_user_model()
+    user_model = CustomUser
     author = user_model.objects.create_user(
         username="browser-update-post-author",
         email="browser-update-post-author@example.test",
@@ -530,7 +533,7 @@ def test_journal_search_chips_and_paging_update_without_a_reload(live_server, jo
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.usefixtures("journal")
 def test_journal_and_guide_filters_scroll_with_the_document(live_server):
-    user_model = get_user_model()
+    user_model = CustomUser
     reader = user_model.objects.get(username="browser-journal-reader")
     BlogSettings.objects.update_or_create(
         pk=1, defaults={"enable_blog": True, "allow_guide_requests": True}
@@ -577,7 +580,7 @@ def test_journal_and_guide_filters_scroll_with_the_document(live_server):
 def test_comment_external_links_open_in_new_tabs_but_same_site_links_do_not(
     live_server,
 ):
-    user_model = get_user_model()
+    user_model = CustomUser
     author = user_model.objects.create_user(
         username="browser-comment-author",
         email="browser-comment-author@example.test",

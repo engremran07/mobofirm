@@ -72,6 +72,7 @@ export function registerCombobox(Alpine) {
     minChars: 0,
     dependsOn: "",
     dependsParam: "",
+    scopeId: "",
     open: false,
     focused: false,
     loading: false,
@@ -92,6 +93,7 @@ export function registerCombobox(Alpine) {
       this.minChars = Number.parseInt(settings.minChars ?? "0", 10) || 0;
       this.dependsOn = settings.dependsOn ?? "";
       this.dependsParam = settings.dependsParam ?? "";
+      this.scopeId = settings.scopeId ?? "";
       this.detected = settings.detected === "true";
       this.recentAllowed = this.mode === "navigate" && settings.recent !== "false";
       this.text = this.$refs.input.value;
@@ -99,6 +101,17 @@ export function registerCombobox(Alpine) {
       this.selectedLabel = this.value ? this.text : "";
       this.syncDisabled();
       const form = this.$refs.input.form;
+      const scopeControl = this.scopeControl;
+      if (scopeControl) {
+        scopeControl.addEventListener("change", () => {
+          if (this.text.trim().length < this.minChars) return;
+          if (document.activeElement === this.$refs.input) {
+            this.requestSuggestions();
+          } else {
+            this.$refs.input.focus();
+          }
+        });
+      }
       if (form && this.recentAllowed) {
         form.addEventListener("submit", () => rememberSearch(this.$refs.input.value));
       }
@@ -106,6 +119,9 @@ export function registerCombobox(Alpine) {
 
     get valueField() {
       return document.getElementById(`${this.$refs.input.id}-value`);
+    },
+    get scopeControl() {
+      return this.scopeId ? document.getElementById(this.scopeId) : null;
     },
     get closed() {
       return !this.open;
@@ -181,8 +197,14 @@ export function registerCombobox(Alpine) {
     },
     onConfigRequest(event) {
       const ctx = event.detail.ctx;
-      if (ctx.sourceElement !== this.$refs.input || !this.dependsParam) return;
-      ctx.request.body.set(`filter.${this.dependsParam}`, this.parentValue());
+      if (ctx.sourceElement !== this.$refs.input) return;
+      const scopeControl = this.scopeControl;
+      if (scopeControl instanceof HTMLSelectElement) {
+        ctx.request.body.set("kinds", scopeControl.value);
+      }
+      if (this.dependsParam) {
+        ctx.request.body.set(`filter.${this.dependsParam}`, this.parentValue());
+      }
     },
     onAfterRequest(event) {
       if (event.detail.ctx.sourceElement === this.$refs.input) this.loading = false;

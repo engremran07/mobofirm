@@ -1,6 +1,6 @@
 @use "../abstracts" as *;
 
-// Firmware catalogue pages (templates/firmwares/**): brands, chipsets, models,
+// Firmware catalogue pages (templates/firmwares*//**): brands, chipsets, models,
 // firmware cards, detail and download pages, upload wizard and request forms.
 // Built on the shared tokens and the card/badge/filter/stepper components.
 
@@ -26,6 +26,86 @@
   font-size: var(--mf-text-2xl);
   font-weight: 760;
   letter-spacing: var(--mf-tracking-tight);
+}
+
+.tool-browse {
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-lg);
+  background: var(--mf-surface);
+}
+
+.tool-browse__group + .tool-browse__group {
+  margin-top: var(--mf-space-5);
+}
+
+.tool-browse__title {
+  margin: 0 0 var(--mf-space-3);
+  font-size: var(--mf-text-lg);
+  font-weight: 740;
+}
+
+.tool-browse__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--mf-space-3);
+  margin: 0;
+}
+
+.tool-browse__item {
+  min-width: 0;
+}
+
+.tool-browse__link {
+  display: flex;
+  min-height: 4.5rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: var(--mf-space-3) var(--mf-space-4);
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-md);
+  background: var(--mf-surface-raised);
+  color: var(--mf-text);
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--mf-accent);
+    color: var(--mf-accent);
+  }
+
+  @include focus-ring;
+}
+
+.tool-browse__count {
+  color: var(--mf-text-muted);
+  font-size: var(--mf-text-xs);
+  font-weight: 500;
+}
+
+.tool-browse__children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mf-space-2);
+  margin: var(--mf-space-2) 0 0;
+}
+
+.tool-card__relations {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: var(--mf-space-3);
+  color: var(--mf-text-muted);
+  font-size: var(--mf-text-xs);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--mf-text);
+  }
 }
 
 // ---- Page header ----
@@ -203,6 +283,10 @@
   }
 }
 
+.cat-filters__field--manufacturer {
+  flex: 1 1 12rem;
+}
+
 .cat-filters__actions {
   display: flex;
   flex: 0 0 auto;
@@ -265,7 +349,7 @@
     font-weight: 700;
     text-decoration: none;
 
-    &:hover {
+    &:where(:hover) {
       border-color: var(--mf-accent);
       color: var(--mf-accent);
     }
@@ -411,11 +495,7 @@
 }
 
 .tier-badge--paid {
-  --badge-color: var(--mf-accent-strong);
-}
-
-:root[data-bs-theme="light"] .tier-badge--paid {
-  --badge-color: var(--mf-amber-ink);
+  --badge-color: var(--mf-tier-paid);
 }
 
 .model-card__counts {
@@ -528,15 +608,8 @@
     font-weight: 560;
     text-decoration: none;
 
-    &:hover {
+    &:where(:hover) {
       background: var(--mf-surface-soft);
-      color: var(--mf-accent);
-    }
-
-    [data-lucide],
-    .icon {
-      flex: 0 0 auto;
-      margin-top: 0.2rem;
       color: var(--mf-accent);
     }
   }
@@ -702,7 +775,15 @@
 }
 
 .request-cta__action {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .request-hub-card {
@@ -746,6 +827,13 @@
   p {
     margin: 0;
   }
+}
+
+.cat-linklist a [data-lucide],
+.cat-linklist a .icon {
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+  color: var(--mf-accent);
 }
 
 .request-check {
@@ -854,7 +942,6 @@
   padding: var(--mf-space-3);
   border-top: 1px solid var(--mf-glass-border);
   background: var(--mf-glass-bg-strong);
-  -webkit-backdrop-filter: blur(var(--mf-glass-blur));
   backdrop-filter: blur(var(--mf-glass-blur));
 }
 

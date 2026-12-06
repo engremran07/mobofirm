@@ -1,3 +1,5 @@
+"""Settings-driven Gmail SMTP backend with a configured fallback."""
+
 from __future__ import annotations
 
 import logging

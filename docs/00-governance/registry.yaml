@@ -2,7 +2,7 @@ schema_version: 1
 project: mobofirm
 status: active_engineering_baseline
 product_status: draft_unapproved
-frontend_status: foundation_approved_visual_calibration_open
+frontend_status: visual_direction_approved_final_calibration_open
 approved_frontend_stack:
   public: django_templates_bootstrap_5.3.9_htmx_4.0.2_alpine_csp_lucide_1.77.0_vite
   staff_console: adminlte_4.10.2_bootstrap_5.3.9_htmx_4.0.2_alpinejs_csp_3.17.5_lucide_1.77.0_vite
@@ -10,8 +10,10 @@ approved_frontend_stack:
   decision_record: .agents/policies/approval-matrix.yaml
 owners:
   product: product_owner
+  design: product_owner
   engineering: engineering_owner
   security: security_owner
+product_scope_note: Visual direction and frontend quality tooling are approved; broader product scope remains draft.
 canonical_documents:
   agent_instructions: AGENTS.md
   source_of_truth: .agents/policies/source-of-truth.yaml

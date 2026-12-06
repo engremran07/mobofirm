@@ -108,6 +108,7 @@ class AdUnlockProgress(models.Model):
     ticket = models.ForeignKey(
         AdUnlockTicket, on_delete=models.CASCADE, related_name="steps"
     )
+    ticket_id: int
     view_id = models.PositiveBigIntegerField(
         unique=True, help_text="The rewarded ad view this step came from."
     )

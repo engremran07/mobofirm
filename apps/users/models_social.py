@@ -18,7 +18,7 @@ import hashlib
 import json
 import logging
 import uuid
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
@@ -91,6 +91,10 @@ class SocialProviderConfig(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     provider = models.CharField(max_length=32, choices=PROVIDER_CHOICES, unique=True)
+    if TYPE_CHECKING:
+
+        def get_provider_display(self) -> str: ...
+
     display_name = models.CharField(
         max_length=128, blank=True, help_text="Custom display name"
     )
@@ -475,6 +479,10 @@ class SocialPostingAccount(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     platform = models.CharField(max_length=32, choices=PLATFORM_CHOICES)
+    if TYPE_CHECKING:
+
+        def get_platform_display(self) -> str: ...
+
     account_name = models.CharField(
         max_length=255, help_text="Account/Page/Channel name"
     )

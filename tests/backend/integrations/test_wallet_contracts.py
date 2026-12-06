@@ -40,6 +40,7 @@ PUBLIC_CALLABLES = [
 
 @pytest.fixture(name="member")
 def verified_member(django_user_model: Any) -> Any:
+    """Provide member."""
     return django_user_model.objects.create_user(
         username="contract_wallet",
         email="contract_wallet@example.com",
@@ -58,6 +59,7 @@ def _operator_user(django_user_model: Any) -> Any:
 
 @pytest.mark.parametrize("name", PUBLIC_CALLABLES)
 def test_every_public_function_is_fully_annotated(name: str) -> None:
+    """Every public function is fully annotated."""
     function = getattr(api, name)
     signature = inspect.signature(function)
 
@@ -71,6 +73,7 @@ def test_every_public_function_is_fully_annotated(name: str) -> None:
 
 
 def test_the_public_names_exist_and_the_gateway_contract_is_covered() -> None:
+    """The public names exist and the gateway contract is covered."""
     assert all(hasattr(api, name) for name in api.__all__)
     assert set(wallet_gateway.CONTRACT) <= set(api.__all__)
     assert wallet_gateway.available()
@@ -82,6 +85,7 @@ def whole_credits(value: object) -> bool:
 
 
 def test_credits_are_whole_ints_on_the_public_surface(member: Any) -> None:
+    """Credits are whole ints on the public surface."""
     api.credit(member, 100, reason=LedgerReason.TOPUP, key="contract:fund")
 
     assert whole_credits(api.balance(member))
@@ -102,6 +106,7 @@ def test_credits_are_whole_ints_on_the_public_surface(member: Any) -> None:
 
 
 def test_a_rewarded_ad_delivered_twice_pays_once(member: Any) -> None:
+    """A rewarded ad delivered twice pays once."""
     sync_registry()
     key, reference = "ads:rewarded:501", "rewarded_view:501"
 
@@ -116,6 +121,7 @@ def test_a_rewarded_ad_delivered_twice_pays_once(member: Any) -> None:
 def test_a_second_view_is_a_second_object_and_the_daily_cap_still_applies(
     member: Any,
 ) -> None:
+    """A second view is a second object and the daily cap still applies."""
     sync_registry()
     paid = [
         api.grant_reward(
@@ -132,6 +138,7 @@ def test_a_second_view_is_a_second_object_and_the_daily_cap_still_applies(
 
 
 def test_a_shop_credit_purchase_delivered_twice_charges_once(member: Any) -> None:
+    """A shop credit purchase delivered twice charges once."""
     sync_registry()
     api.credit(member, 500, reason=LedgerReason.TOPUP, key="contract:fund2")
     key = "shop:file:contract:9"
@@ -151,6 +158,7 @@ def test_a_shop_credit_purchase_delivered_twice_charges_once(member: Any) -> Non
 
 
 def test_a_shop_purchase_without_enough_credits_books_nothing(member: Any) -> None:
+    """A shop purchase without enough credits books nothing."""
     sync_registry()
     api.credit(member, 30, reason=LedgerReason.TOPUP, key="contract:fund3")
 
@@ -165,6 +173,7 @@ def test_a_shop_purchase_without_enough_credits_books_nothing(member: Any) -> No
 
 
 def test_a_paid_top_up_order_published_twice_credits_once(member: Any) -> None:
+    """A paid top up order published twice credits once."""
     topup = api.request_topup(member, 100)
     TopUpRequest.objects.filter(pk=topup.pk).update(order_reference="contract-77")
 
@@ -177,6 +186,7 @@ def test_a_paid_top_up_order_published_twice_credits_once(member: Any) -> None:
 
 
 def test_cancelling_a_topup_cancels_its_shop_order(member: Any) -> None:
+    """Cancelling a topup cancels its shop order."""
     topup = api.request_topup(member, 100)
     order = Order.objects.get(pk=int(topup.order_reference))
 
@@ -192,6 +202,7 @@ def test_cancelling_a_topup_cancels_its_shop_order(member: Any) -> None:
 def test_cancelling_a_shop_topup_order_cancels_its_wallet_request(
     member: Any, operator: Any
 ) -> None:
+    """Cancelling a shop topup order cancels its wallet request."""
     topup = api.request_topup(member, 100)
     order = Order.objects.get(pk=int(topup.order_reference))
 
@@ -206,6 +217,7 @@ def test_cancelling_a_shop_topup_order_cancels_its_wallet_request(
 
 
 def test_shop_topup_cancellation_requires_wallet_permission(member: Any) -> None:
+    """Shop topup cancellation requires wallet permission."""
     topup = api.request_topup(member, 100)
     order = Order.objects.get(pk=int(topup.order_reference))
 
@@ -221,6 +233,7 @@ def test_shop_topup_cancellation_requires_wallet_permission(member: Any) -> None
 def test_wallet_confirmation_marks_its_shop_order_paid(
     member: Any, operator: Any
 ) -> None:
+    """Wallet confirmation marks its shop order paid."""
     topup = api.request_topup(member, 100)
     order = Order.objects.get(pk=int(topup.order_reference))
 
@@ -235,6 +248,7 @@ def test_wallet_confirmation_marks_its_shop_order_paid(
 def test_topup_cancellation_rolls_back_if_its_shop_order_is_paid(
     member: Any,
 ) -> None:
+    """Topup cancellation rolls back if its shop order is paid."""
     topup = api.request_topup(member, 100)
     order = Order.objects.get(pk=int(topup.order_reference))
     Order.objects.filter(pk=order.pk).update(status=Order.Status.PAID)
@@ -250,6 +264,7 @@ def test_topup_cancellation_rolls_back_if_its_shop_order_is_paid(
 
 
 def test_reward_rules_are_exposed_as_read_only_copies(member: Any) -> None:
+    """Reward rules are exposed as read only copies."""
     sync_registry()
 
     rules = api.reward_rules([ADS_REWARD_EVENT, "nobody.registered"])

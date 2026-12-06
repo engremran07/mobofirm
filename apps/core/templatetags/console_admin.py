@@ -205,7 +205,10 @@ def console_id_prefix(context: template.Context) -> str:
 
 @register.simple_tag
 def console_field_widget(
-    admin_field: Any, id_prefix: str = "", switch: bool = False
+    admin_field: Any,
+    id_prefix: str = "",
+    switch: bool = False,
+    fieldset_label: bool = True,
 ) -> SafeString:
     """Render the input of an ``AdminField`` with the console's Bootstrap classes.
 
@@ -220,6 +223,17 @@ def console_field_widget(
     widget = bound.field.widget
     attrs: dict[str, Any] = {}
     css = widget_css_class(widget)
+    inner_widget = _unwrap(widget)
+    if (
+        fieldset_label
+        and admin_field.is_fieldset
+        and bound.auto_id
+        and not isinstance(
+            inner_widget,
+            forms.CheckboxSelectMultiple | forms.RadioSelect | forms.MultiWidget,
+        )
+    ):
+        attrs["aria-labelledby"] = f"{id_prefix}{bound.auto_id}_legend"
     is_switch = switch and isinstance(_unwrap(widget), forms.CheckboxInput)
     if is_switch:
         attrs["class"] = merge_css_classes(
@@ -390,7 +404,7 @@ def console_filter_chips(cl: ChangeList) -> list[dict[str, str]]:
             continue
         label = _range_label(spec) or _selected_label(cl, spec)
         if not label:
-            label = ", ".join(value for value in _flatten(used.values()) if value != "")
+            label = ", ".join(value for value in _flatten(used.values()) if value)
         chips.append(
             {
                 "title": str(spec.title),

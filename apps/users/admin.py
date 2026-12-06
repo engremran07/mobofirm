@@ -50,6 +50,7 @@ from apps.core.admin_forms import (
 from apps.core.admin_forms import UserChangeForm as ConsoleUserChangeForm
 from apps.core.admin_forms import UserCreationForm as ConsoleUserCreationForm
 from apps.core.editor.admin import RichTextAdminMixin
+from apps.core.permissions import user_has_perm, user_is_superuser
 
 from .models import (
     Announcement,
@@ -122,15 +123,19 @@ class ActivityFeedAdmin(ModelAdmin):
 # Accounts
 # --------------------------------------------------------------------------
 class CustomUserCreationForm(ConsoleUserCreationForm):
-    class Meta:
+    class Meta(ConsoleUserCreationForm.Meta):
         model = CustomUser
         fields = ("email", "username")
+        # Keep the model's own username field rather than Django's UsernameField.
+        field_classes: ClassVar[dict[str, type[forms.Field]]] = {}
 
 
 class CustomUserChangeForm(ConsoleUserChangeForm):
-    class Meta:
+    class Meta(ConsoleUserChangeForm.Meta):
         model = CustomUser
         fields = "__all__"
+        # Keep the model's own username field rather than Django's UsernameField.
+        field_classes: ClassVar[dict[str, type[forms.Field]]] = {}
 
 
 class EraseAccountForm(ReasonForm):
@@ -248,6 +253,16 @@ class CustomUserAdmin(RelatedOverviewMixin, BaseUserAdmin, ModelAdmin):
     def get_queryset(self, request: HttpRequest) -> QuerySet[CustomUser]:
         return super().get_queryset(request).prefetch_related("groups")
 
+    def get_form(
+        self,
+        request: HttpRequest,
+        obj: Any | None = None,
+        change: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Accept Django's ``change`` flag, which ``UserAdmin`` passes through kwargs."""
+        return super().get_form(request, obj, change=change, **kwargs)
+
     @display(
         description=_("State"),
         label={
@@ -263,7 +278,7 @@ class CustomUserAdmin(RelatedOverviewMixin, BaseUserAdmin, ModelAdmin):
         self, request: HttpRequest, queryset: QuerySet[CustomUser]
     ) -> None:
         """Mark each user's own email address as verified (superusers only)."""
-        if not request.user.is_superuser:
+        if not user_is_superuser(request.user):
             self.message_user(
                 request,
                 _("Only superusers may verify email addresses."),
@@ -294,7 +309,7 @@ class CustomUserAdmin(RelatedOverviewMixin, BaseUserAdmin, ModelAdmin):
         self, request: HttpRequest, queryset: QuerySet[CustomUser]
     ) -> None:
         """Remove email verification status from selected users (superusers only)."""
-        if not request.user.is_superuser:
+        if not user_is_superuser(request.user):
             self.message_user(
                 request,
                 _("Only superusers may clear email verification."),
@@ -320,7 +335,12 @@ class CustomUserAdmin(RelatedOverviewMixin, BaseUserAdmin, ModelAdmin):
     def has_anonymize_permission(
         self, request: HttpRequest, _object_id: str | None = None
     ) -> bool:
-        return bool(request.user.has_perm(erasure.PERMISSION))
+        return bool(user_has_perm(request.user, erasure.PERMISSION))
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: CustomUser | None = None
+    ) -> bool:
+        return False
 
     @action(
         description=_("Erase account"),
@@ -668,7 +688,7 @@ class NotificationPreferencesAdmin(ModelAdmin):
             },
         ),
     )
-    conditional_fields: ClassVar[dict[str, str]] = {
+    conditional_fields: ClassVar[Mapping[str, str]] = {
         "quiet_hours_start": "quiet_hours_enabled == true",
         "quiet_hours_end": "quiet_hours_enabled == true",
     }
@@ -909,7 +929,7 @@ class PushSubscriptionAdmin(ModelAdmin):
     @display(description=_("Age"))
     def subscription_age(self, obj: PushSubscription) -> str:
         delta = timezone.now() - obj.created_at
-        if delta.days == 0:
+        if not delta.days:
             return f"{delta.seconds // 3600}h"
         if delta.days < 30:
             return f"{delta.days}d"
@@ -1131,7 +1151,7 @@ class EnhancedSocialAppAdmin(BaseSocialAppAdmin, ModelAdmin):
         super().save_model(request, obj, form, change)
         env_apps = [
             app
-            for app in get_adapter().list_apps(None, provider=obj.provider)
+            for app in get_adapter().list_apps(request, provider=obj.provider)
             if app.pk is None
         ]
         if env_apps:

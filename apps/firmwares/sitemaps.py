@@ -8,7 +8,15 @@ from django.urls import reverse
 from apps.site_settings.services import get_site_settings
 
 from .catalog import PUBLIC_FIRMWARE_TYPES, get_public_firmware_queryset, label_firmware
-from .models import Brand, Chipset, FlashingTool, FlashingToolCategory, Model
+from .models import (
+    Brand,
+    Chipset,
+    ChipsetVendor,
+    DeviceDriver,
+    FlashingTool,
+    FlashingToolCategory,
+    Model,
+)
 from .tool_categories import CategoryIndex
 
 
@@ -50,6 +58,22 @@ class FirmwareChipsetsSitemap(_FirmwareSitemap):
         return reverse("firmwares:chipset_detail", kwargs={"slug": item.slug})
 
 
+class FirmwareChipsetVendorsSitemap(_FirmwareSitemap):
+    """Sitemap for vendor hubs connecting chipsets and device resources."""
+
+    changefreq = "weekly"
+    priority = 0.6
+
+    def items(self):
+        return ChipsetVendor.objects.filter(is_active=True).order_by("name")
+
+    def lastmod(self, obj: ChipsetVendor):
+        return getattr(obj, "updated_at", None)
+
+    def location(self, item: ChipsetVendor) -> str:
+        return item.get_absolute_url()
+
+
 class FirmwareToolsSitemap(_FirmwareSitemap):
     """Sitemap for flashing-tool pages (e.g. /firmwares/tools/odin/)."""
 
@@ -57,13 +81,35 @@ class FirmwareToolsSitemap(_FirmwareSitemap):
     priority = 0.5
 
     def items(self):
-        return FlashingTool.objects.filter(is_active=True).order_by("name")
+        return (
+            FlashingTool.objects.filter(is_active=True)
+            .exclude(category__slug="oem-usb-drivers")
+            .order_by("name")
+        )
 
     def lastmod(self, obj: FlashingTool):
         return getattr(obj, "updated_at", None)
 
     def location(self, item: FlashingTool) -> str:
         return reverse("firmwares:flashing_tool_detail", kwargs={"slug": item.slug})
+
+
+class FirmwareDriversSitemap(_FirmwareSitemap):
+    """Sitemap for reviewed driver-source metadata pages."""
+
+    changefreq = "monthly"
+    priority = 0.5
+
+    def items(self):
+        return DeviceDriver.objects.filter(is_active=True).order_by(
+            "provider_name", "name"
+        )
+
+    def lastmod(self, obj: DeviceDriver):
+        return getattr(obj, "updated_at", None)
+
+    def location(self, item: DeviceDriver) -> str:
+        return item.get_absolute_url()
 
 
 class FirmwareToolCategoriesSitemap(_FirmwareSitemap):
@@ -77,7 +123,11 @@ class FirmwareToolCategoriesSitemap(_FirmwareSitemap):
     priority = 0.5
 
     def items(self):
-        return CategoryIndex.build().listed()
+        return [
+            category
+            for category in CategoryIndex.build().listed()
+            if category.slug != "oem-usb-drivers"
+        ]
 
     def lastmod(self, obj: FlashingToolCategory):
         return getattr(obj, "updated_at", None)

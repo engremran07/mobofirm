@@ -1,3 +1,5 @@
+"""Tests for library."""
+
 from __future__ import annotations
 
 from django.urls import reverse
@@ -16,12 +18,14 @@ from apps.firmwares.models import (
 
 
 def library_url() -> str:
+    """Return library URL."""
     return reverse("admin:distribution_channel_media_library")
 
 
 def test_library_lists_current_public_content_types(
     admin_client, make_firmware, make_post
 ):
+    """Library lists current public content types."""
     firmware = make_firmware()
     make_firmware("pending.zip", verified=False)
     chipset_vendor = ChipsetVendor.objects.create(
@@ -122,6 +126,7 @@ def test_library_lists_current_public_content_types(
 
 
 def test_historical_video_backfill_is_capped_and_idempotent(admin_client, make_post):
+    """Historical video backfill is capped and idempotent."""
     DistributionSettings.objects.update_or_create(pk=1, defaults={"video_daily_cap": 1})
     first = make_post("A public historical post")
     second = make_post("Another public historical post")
@@ -141,6 +146,7 @@ def test_historical_video_backfill_is_capped_and_idempotent(admin_client, make_p
 
 
 def test_library_reports_missing_generated_files_as_missing(admin_client, make_post):
+    """Library reports missing generated files as missing."""
     post = make_post()
     ref = f"post:{post.pk}"
     MediaAsset.objects.create(
@@ -167,6 +173,7 @@ def test_library_reports_missing_generated_files_as_missing(admin_client, make_p
 def test_media_library_rejects_oversized_batch_and_requires_action_permissions(
     admin_client, staff_client
 ):
+    """Media library rejects oversized batch and requires action permissions."""
     url = reverse("admin:distribution_channel_media_library_bulk")
     too_many = [f"blog|post:{number}" for number in range(1, 12)]
     response = admin_client.post(

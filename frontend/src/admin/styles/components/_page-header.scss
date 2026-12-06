@@ -5,7 +5,8 @@
 //     <div class="c-page-header__meta"><span class="c-badge">..</span></div></div>
 //     <div class="c-page-header__actions"><a class="btn btn-primary">..</a></div></header>
 @layer components {
-  .c-page-header {
+  .c-page-header,
+  .console-staff-header {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -14,7 +15,10 @@
     margin-block-end: var(--mf-space-5);
   }
 
-  .c-page-header__main { flex: 1 1 18rem; min-inline-size: 0; }
+  .c-page-header__main {
+    flex: 1 1 18rem;
+    min-inline-size: 0;
+  }
 
   .c-page-header__eyebrow {
     margin: 0 0 var(--mf-space-1);
@@ -39,7 +43,12 @@
     font-size: var(--mf-fs-base);
   }
 
-  .c-page-header__tabs { flex: 1 1 100%; min-inline-size: 0; max-inline-size: 100%; margin-block-end: calc(var(--mf-space-5) * -1); }
+  .c-page-header__tabs {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin-block-end: calc(var(--mf-space-5) * -1);
+  }
 
   .c-page-header__meta {
     display: flex;

@@ -1,3 +1,5 @@
+"""Tests for interlinking."""
+
 from __future__ import annotations
 
 from django.template import Context, Template
@@ -19,12 +21,14 @@ from tests.backend.seo.seo_helpers import SITE, make_catalog, make_post, make_st
 
 
 def relations() -> set[str]:
+    """Return relations."""
     return set(
         LinkSuggestion.objects.exclude(relation="").values_list("relation", flat=True)
     )
 
 
 def suggestion(relation: str) -> LinkSuggestion:
+    """Return suggestion."""
     found = LinkSuggestion.objects.filter(relation=relation).first()
     assert found is not None, relation
     return found
@@ -32,10 +36,13 @@ def suggestion(relation: str) -> LinkSuggestion:
 
 @override_settings(SITE_URL=SITE)
 class ProposalGenerationTests(TestCase):
+    """Proposal generation tests."""
+
     def setUp(self):
         self.catalog = make_catalog()
 
     def test_every_catalogue_relation_yields_a_justified_proposal(self):
+        """Every catalogue relation yields a justified proposal."""
         report = interlinking.generate_proposals()
 
         self.assertGreater(report.created, 8)
@@ -66,6 +73,7 @@ class ProposalGenerationTests(TestCase):
             self.assertTrue(item.anchor)
 
     def test_regenerating_is_idempotent(self):
+        """Regenerating is idempotent."""
         interlinking.generate_proposals()
         first = LinkSuggestion.objects.count()
 
@@ -81,6 +89,7 @@ class ProposalGenerationTests(TestCase):
         )
 
     def test_the_link_budget_caps_a_hub(self):
+        """The link budget caps a hub."""
         for index in range(12):
             Model.objects.create(
                 brand=self.catalog.brand, name=f"Phone {index}", slug=f"phone-{index}"
@@ -93,6 +102,7 @@ class ProposalGenerationTests(TestCase):
         self.assertGreater(report.skipped_budget, 0)
 
     def test_anchors_rotate_for_the_same_target(self):
+        """Anchors rotate for the same target."""
         interlinking.generate_proposals()
 
         chipset = LinkableEntity.objects.get(entity_type="chipset")
@@ -106,6 +116,7 @@ class ProposalGenerationTests(TestCase):
         self.assertEqual(len(set(anchors)), len(anchors), anchors)
 
     def test_stale_proposals_are_retired_when_the_relation_disappears(self):
+        """Stale proposals are retired when the relation disappears."""
         interlinking.generate_proposals()
         self.assertIn("tool_to_chipset", relations())
         self.catalog.tool.chipsets.clear()
@@ -117,6 +128,7 @@ class ProposalGenerationTests(TestCase):
         self.assertNotIn("model_to_tool", relations())
 
     def test_exclusions_block_a_pair(self):
+        """Exclusions block a pair."""
         InterlinkExclusion.objects.create(
             phrase="Flasher", source_pattern="/firmwares/nova/", target_pattern=""
         )
@@ -130,6 +142,7 @@ class ProposalGenerationTests(TestCase):
         )
 
     def test_chipset_guides_link_both_ways(self):
+        """Chipset guides link both ways."""
         guide = make_post(
             "helio-g100-guide",
             "MediaTek Helio G100 flashing guide",
@@ -147,6 +160,7 @@ class ProposalGenerationTests(TestCase):
         self.assertIn("guide_to_chipset", relations())
 
     def test_a_site_without_the_catalogue_relations_makes_no_proposals(self):
+        """A site without the catalogue relations makes no proposals."""
         Chipset.objects.all().delete()
         Model.objects.all().delete()
 
@@ -161,12 +175,15 @@ class ProposalGenerationTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class DecisionTests(TestCase):
+    """Decision tests."""
+
     def setUp(self):
         self.catalog = make_catalog()
         self.user = make_staff("linker", superuser=True)
         interlinking.generate_proposals()
 
     def test_accept_marks_it_applied_and_survives_regeneration(self):
+        """Accept marks it applied and survives regeneration."""
         item = suggestion("post_to_model")
 
         interlinking.decide(item, "accept", self.user)
@@ -179,6 +196,7 @@ class DecisionTests(TestCase):
         self.assertIsNotNone(item.decided_at)
 
     def test_accepted_post_links_are_rendered_into_the_body(self):
+        """Accepted post links are rendered into the body."""
         item = suggestion("post_to_model")
         interlinking.decide(item, "accept", self.user)
         body = "<p>Flash the Nova Atlas One carefully.</p>"
@@ -194,6 +212,7 @@ class DecisionTests(TestCase):
         self.assertNotIn("<a ", unreviewed)
 
     def test_rejected_pairs_are_never_proposed_again(self):
+        """Rejected pairs are never proposed again."""
         item = suggestion("brand_to_model")
         interlinking.decide(item, "reject", self.user)
 
@@ -211,6 +230,7 @@ class DecisionTests(TestCase):
         )
 
     def test_reset_reopens_a_decision(self):
+        """Reset reopens a decision."""
         item = suggestion("brand_to_model")
         interlinking.decide(item, "accept", self.user)
 
@@ -221,12 +241,14 @@ class DecisionTests(TestCase):
         self.assertFalse(item.is_applied)
 
     def test_unknown_decisions_are_rejected(self):
+        """Unknown decisions are rejected."""
         with self.assertRaises(interlinking.DecisionError):
             interlinking.decide(suggestion("brand_to_model"), "maybe", self.user)
         with self.assertRaises(interlinking.DecisionError):
             interlinking.decide_many([1], "maybe", self.user)
 
     def test_bulk_decisions_touch_only_the_selected(self):
+        """Bulk decisions touch only the selected."""
         ids = list(
             LinkSuggestion.objects.exclude(relation="").values_list("pk", flat=True)[:3]
         )
@@ -242,6 +264,7 @@ class DecisionTests(TestCase):
         )
 
     def test_related_links_api_and_template_tag_only_show_accepted_links(self):
+        """Related links API and template tag only show accepted links."""
         item = suggestion("model_to_chipset")
         self.assertEqual(api.related_links(self.catalog.model), [])
         interlinking.decide(item, "accept", self.user)
@@ -261,7 +284,10 @@ class DecisionTests(TestCase):
 
 
 class ExternalPolicyTests(TestCase):
+    """External policy tests."""
+
     def test_external_links_get_nofollow_and_internal_links_do_not(self):
+        """External links get nofollow and internal links do not."""
         html = (
             '<p><a href="https://other.example/x">out</a> '
             '<a href="https://example.org/in">same host</a> '
@@ -283,6 +309,7 @@ class ExternalPolicyTests(TestCase):
 
     @override_settings(SITE_URL="https://example.org")
     def test_body_helper_composes_internal_links_and_the_external_policy(self):
+        """Body helper composes internal links and the external policy."""
         catalog = make_catalog()
         html = '<p>See <a href="https://other.example/">them</a>.</p>'
 
@@ -293,7 +320,10 @@ class ExternalPolicyTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class LinkCountTests(TestCase):
+    """Link count tests."""
+
     def test_render_crawl_link_counts_are_stored_on_the_inventory(self):
+        """Render crawl link counts are stored on the inventory."""
         PageSnapshot.objects.create(path="/a/", group="pages")
         PageSnapshot.objects.create(path="/b/", group="pages")
         PageSnapshot.objects.create(path="/c/", group="pages")
@@ -318,6 +348,8 @@ class LinkCountTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class InterlinkScreenTests(TestCase):
+    """Interlink screen tests."""
+
     def setUp(self):
         make_catalog()
         self.admin = make_staff("boss", superuser=True)
@@ -326,6 +358,7 @@ class InterlinkScreenTests(TestCase):
         self.client.force_login(self.admin)
 
     def test_the_review_list_renders_in_the_admin_shell(self):
+        """The review list renders in the admin shell."""
         response = self.client.get(reverse("seo:links"))
 
         self.assertContains(response, "console-staff-page")
@@ -340,6 +373,7 @@ class InterlinkScreenTests(TestCase):
         self.assertNotContains(filtered, "Brand lists its model</small>")
 
     def test_accept_reject_and_bulk_via_post_redirect(self):
+        """Accept reject and bulk via post redirect."""
         item = suggestion("brand_to_model")
         url = reverse("seo:link_decide", args=[item.pk, "accept"])
 
@@ -361,6 +395,7 @@ class InterlinkScreenTests(TestCase):
         self.assertContains(none, "Select at least one")
 
     def test_generate_runs_the_engine_and_reports(self):
+        """Generate runs the engine and reports."""
         LinkSuggestion.objects.all().delete()
 
         response = self.client.post(reverse("seo:links_generate"), follow=True)
@@ -369,6 +404,7 @@ class InterlinkScreenTests(TestCase):
         self.assertTrue(LinkSuggestion.objects.exists())
 
     def test_permissions_and_methods(self):
+        """Permissions and methods."""
         item = suggestion("brand_to_model")
         self.client.force_login(self.viewer)
 
@@ -388,6 +424,7 @@ class InterlinkScreenTests(TestCase):
         self.assertNotContains(page, "Generate proposals")
 
     def test_an_unknown_decision_is_a_404(self):
+        """An unknown decision is a 404."""
         item = suggestion("brand_to_model")
 
         response = self.client.post(reverse("seo:link_decide", args=[item.pk, "nope"]))
@@ -395,6 +432,7 @@ class InterlinkScreenTests(TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_dashboard_and_inventory_show_link_data(self):
+        """Dashboard and inventory show link data."""
         scan.run_scan()
         self.assertContains(self.client.get(reverse("seo:dashboard")), "Link proposals")
         self.assertContains(self.client.get(reverse("seo:inventory")), "Links in")

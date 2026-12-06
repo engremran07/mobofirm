@@ -6,7 +6,6 @@ import re
 from pathlib import Path
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +22,7 @@ from apps.core.admin_navigation import (
 )
 from apps.firmwares.models import PendingFirmware
 from apps.site_settings.models import SiteSettings
+from apps.users.models import CustomUser
 from tests.backend.admin.admin_model_factory import build, registered_admins
 from tests.backend.admin.theme_guard import REMOVED_THEME
 
@@ -34,6 +34,7 @@ INLINE_SCRIPT = re.compile(
 
 @pytest.fixture(name="superuser")
 def superuser_fixture(django_user_model):
+    """Provide superuser."""
     return django_user_model.objects.create_superuser(
         username="shell-admin", email="shell-admin@example.test"
     )
@@ -41,6 +42,7 @@ def superuser_fixture(django_user_model):
 
 @pytest.fixture(name="staff_without_permissions")
 def staff_without_permissions_fixture(django_user_model):
+    """Provide staff without permissions."""
     return django_user_model.objects.create_user(
         username="plain-staff",
         email="plain-staff@example.test",
@@ -66,6 +68,7 @@ def _sidebar_links(response) -> list[str]:
 # -- access control ---------------------------------------------------------------
 @pytest.mark.django_db
 def test_anonymous_visitors_are_sent_to_the_project_login():
+    """Anonymous visitors are sent to the project login."""
     response = Client().get("/admin/", follow=True)
 
     final_url, status = response.redirect_chain[-1]
@@ -76,7 +79,8 @@ def test_anonymous_visitors_are_sent_to_the_project_login():
 
 @pytest.mark.django_db
 def test_signed_in_non_staff_users_get_403_not_a_redirect_loop():
-    user = get_user_model().objects.create_user(
+    """Signed in non staff users get 403 not a redirect loop."""
+    user = CustomUser.objects.create_user(
         username="member", email="member@example.test"
     )
     client = _client_for(user)
@@ -90,6 +94,7 @@ def test_signed_in_non_staff_users_get_403_not_a_redirect_loop():
 def test_staff_without_model_permissions_see_an_empty_console(
     staff_without_permissions,
 ):
+    """Staff without model permissions see an empty console."""
     client = _client_for(staff_without_permissions)
 
     dashboard = client.get(reverse("admin:index"))
@@ -124,6 +129,7 @@ def test_staff_without_model_permissions_see_an_empty_console(
 # -- dashboard and sidebar --------------------------------------------------------
 @pytest.mark.django_db
 def test_dashboard_lists_the_queues_that_hold_work_for_a_superuser(superuser):
+    """Dashboard lists the queues that hold work for a superuser."""
     build(PendingFirmware)
     comment = build(Comment)
     assert isinstance(comment, Comment)
@@ -149,16 +155,19 @@ def test_dashboard_lists_the_queues_that_hold_work_for_a_superuser(superuser):
 
 
 def test_every_registered_model_is_listed_in_the_sidebar():
+    """Every registered model is listed in the sidebar."""
     assert unlisted_models() == []
 
 
 def test_sidebar_only_lists_models_that_are_registered():
+    """Sidebar only lists models that are registered."""
     registered = {model._meta.label_lower for model in registered_admins()}
     assert listed_model_labels() <= registered
 
 
 @pytest.mark.django_db
 def test_every_sidebar_link_resolves_for_a_superuser(superuser):
+    """Every sidebar link resolves for a superuser."""
     client = _client_for(superuser)
     response = client.get(reverse("admin:index"))
     groups = response.context["sidebar_navigation"]
@@ -178,6 +187,7 @@ def test_every_sidebar_link_resolves_for_a_superuser(superuser):
 
 @pytest.mark.django_db
 def test_sidebar_highlights_exactly_one_entry_per_page(superuser):
+    """Sidebar highlights exactly one entry per page."""
     client = _client_for(superuser)
     for path in (
         reverse("admin:index"),
@@ -198,6 +208,7 @@ def test_sidebar_highlights_exactly_one_entry_per_page(superuser):
 
 @pytest.mark.django_db
 def test_custom_admin_pages_keep_the_sidebar_branding(superuser):
+    """Custom admin pages keep the sidebar branding."""
     client = _client_for(superuser)
     for path in (
         reverse("admin:users_notification_dashboard"),
@@ -212,6 +223,7 @@ def test_custom_admin_pages_keep_the_sidebar_branding(superuser):
 
 @pytest.mark.django_db
 def test_sidebar_hides_models_the_user_cannot_view(staff_without_permissions):
+    """Sidebar hides models the user cannot view."""
     request = (
         _client_for(staff_without_permissions).get(reverse("admin:index")).wsgi_request
     )
@@ -240,6 +252,7 @@ def _directive(policy: str, name: str) -> str:
 
 @pytest.mark.django_db
 def test_admin_csp_is_strict_and_distinct_from_the_public_policy(superuser):
+    """Admin CSP is strict and distinct from the public policy."""
     client = _client_for(superuser)
     public = client.get("/").headers["Content-Security-Policy"]
     response = client.get(reverse("admin:index"))
@@ -262,6 +275,7 @@ def test_admin_csp_is_strict_and_distinct_from_the_public_policy(superuser):
     "name", ["index", "blog_post_changelist", "blog_post_add", "users_customuser_add"]
 )
 def test_admin_pages_have_no_inline_script_or_event_handler(superuser, name):
+    """Admin pages have no inline script or event handler."""
     response = _client_for(superuser).get(reverse(f"admin:{name}"))
     html = response.content.decode()
 
@@ -274,6 +288,7 @@ def test_admin_pages_have_no_inline_script_or_event_handler(superuser, name):
 @pytest.mark.django_db
 @pytest.mark.parametrize("url_name", ["seo:dashboard", "ads:dashboard", "tags:manage"])
 def test_staff_pages_get_the_same_strict_policy_as_the_admin(superuser, url_name):
+    """Staff pages get the same strict policy as the admin."""
     client = _client_for(superuser)
     admin_policy = client.get(reverse("admin:index")).headers["Content-Security-Policy"]
     response = client.get(reverse(url_name))
@@ -287,6 +302,7 @@ def test_staff_pages_get_the_same_strict_policy_as_the_admin(superuser, url_name
 
 @pytest.mark.django_db
 def test_public_pages_keep_the_strict_policy_after_visiting_the_admin(superuser):
+    """Public pages keep the strict policy after visiting the admin."""
     client = _client_for(superuser)
     client.get(reverse("admin:index"))
 
@@ -296,6 +312,7 @@ def test_public_pages_keep_the_strict_policy_after_visiting_the_admin(superuser)
 # -- branding from the site settings accessor -----------------------------------------
 @pytest.mark.django_db
 def test_admin_header_follows_the_runtime_site_settings(superuser):
+    """Admin header follows the runtime site settings."""
     row = SiteSettings.get_solo()
     row.site_header = "Runtime Header Name"
     row.save()
@@ -305,8 +322,9 @@ def test_admin_header_follows_the_runtime_site_settings(superuser):
     assert b"Runtime Header Name" in response.content
 
 
-# -- obsolete admin assets are gone -----------------------------------------------------
+# -- obsolete admin assets are gone ----------------------------------------------------
 def test_obsolete_admin_frontend_assets_are_removed():
+    """Obsolete admin frontend assets are removed."""
     assert not (PROJECT_ROOT / "frontend" / "src" / "admin.js").exists()
     assert not (PROJECT_ROOT / "frontend" / "src" / "styles" / "admin.css").exists()
     assert "admin.js" not in (PROJECT_ROOT / "vite.config.js").read_text(
@@ -315,6 +333,7 @@ def test_obsolete_admin_frontend_assets_are_removed():
 
 
 def test_no_template_or_source_references_legacy_admin_classes():
+    """No template or source references legacy admin classes."""
     roots = [
         PROJECT_ROOT / "templates",
         PROJECT_ROOT / "frontend",

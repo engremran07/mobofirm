@@ -9,7 +9,7 @@ import pytest
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, models
 from django.http import HttpResponse
 from django.template import engines
 from django.template.response import SimpleTemplateResponse
@@ -33,6 +33,7 @@ class RelatedAdmin(admin_base.RelatedOverviewMixin, admin.ModelAdmin):
 
 
 def test_app_registry_is_a_singleton_with_every_app_on_by_default():
+    """App registry is a singleton with every app on by default."""
     first = AppRegistry.get_solo()
     second = AppRegistry.get_solo()
 
@@ -45,14 +46,17 @@ def test_app_registry_is_a_singleton_with_every_app_on_by_default():
 
 
 def test_the_two_device_flags_explain_what_they_do():
+    """The two device flags explain what they do."""
     devices = AppRegistry._meta.get_field("devices_enabled")
     identity = AppRegistry._meta.get_field("device_identity_enabled")
+    assert isinstance(devices, models.Field) and isinstance(identity, models.Field)
 
     assert "never switched off" in devices.help_text
     assert "automatically" in identity.help_text
 
 
 def test_search_settings_defaults_and_bounds():
+    """Search settings defaults and bounds."""
     settings_row = SearchSettings.get_solo()
     assert (
         settings_row.popular_enabled,
@@ -78,6 +82,7 @@ def test_search_settings_defaults_and_bounds():
 
 
 def test_metric_has_one_composite_index_and_no_redundant_name_index():
+    """Metric has one composite index and no redundant name index."""
     with connection.cursor() as cursor:
         constraints = connection.introspection.get_constraints(
             cursor, Metric._meta.db_table
@@ -96,6 +101,7 @@ def test_metric_has_one_composite_index_and_no_redundant_name_index():
 
 
 def test_metrics_are_stored_queried_and_timed():
+    """Metrics are stored queried and timed."""
     collector = MetricsCollector(backend="database")
 
     collector.increment("page_views", tags={"page": "home"})
@@ -116,6 +122,7 @@ def test_metrics_are_stored_queried_and_timed():
 
 
 def test_a_failed_metric_write_does_not_poison_the_callers_transaction(monkeypatch):
+    """A failed metric write does not poison the callers transaction."""
     from django.db import DatabaseError, transaction
 
     def broken_create(*_args, **_kwargs):
@@ -131,6 +138,7 @@ def test_a_failed_metric_write_does_not_poison_the_callers_transaction(monkeypat
 
 
 def test_unimplemented_backends_drop_samples_loudly_not_silently(caplog):
+    """Unimplemented backends drop samples loudly not silently."""
     collector = MetricsCollector(backend="statsd")
 
     with caplog.at_level("WARNING"):
@@ -142,6 +150,7 @@ def test_unimplemented_backends_drop_samples_loudly_not_silently(caplog):
 
 
 def test_cleanup_removes_only_metric_samples_older_than_the_window():
+    """Cleanup removes only metric samples older than the window."""
     old = Metric.objects.create(name="old", value=1)
     fresh = Metric.objects.create(name="fresh", value=1)
     Metric.objects.filter(pk=old.pk).update(
@@ -162,6 +171,7 @@ def test_cleanup_removes_only_metric_samples_older_than_the_window():
 
 
 def test_the_cleanup_task_has_time_limits_and_is_safe_to_redeliver():
+    """The cleanup task has time limits and is safe to redeliver."""
     assert cleanup_old_data.soft_time_limit == CLEANUP_SOFT_TIME_LIMIT
     assert cleanup_old_data.time_limit == CLEANUP_TIME_LIMIT
     assert 0 < CLEANUP_SOFT_TIME_LIMIT < CLEANUP_TIME_LIMIT
@@ -169,6 +179,7 @@ def test_the_cleanup_task_has_time_limits_and_is_safe_to_redeliver():
 
 
 def test_the_cleanup_task_runs_the_retention_command():
+    """The cleanup task runs the retention command."""
     Metric.objects.create(name="stale", value=1)
     Metric.objects.update(timestamp=timezone.now() - timedelta(days=400))
 
@@ -178,6 +189,7 @@ def test_the_cleanup_task_runs_the_retention_command():
 
 
 def test_related_overview_forgets_the_request_when_the_form_view_raises(monkeypatch):
+    """Related overview forgets the request when the form view raises."""
     seen: list[object] = []
 
     def exploding_view(*_args, **_kwargs):
@@ -198,6 +210,7 @@ def test_related_overview_forgets_the_request_when_the_form_view_raises(monkeypa
 def test_related_overview_keeps_the_request_until_a_lazy_response_is_rendered(
     monkeypatch,
 ):
+    """Related overview keeps the request until a lazy response is rendered."""
     response = SimpleTemplateResponse(engines["django"].from_string("ok"))
     monkeypatch.setattr(
         admin.ModelAdmin, "changeform_view", lambda *_args, **_kwargs: response
@@ -216,6 +229,7 @@ def test_related_overview_keeps_the_request_until_a_lazy_response_is_rendered(
 def test_related_overview_releases_the_request_for_an_already_rendered_response(
     monkeypatch,
 ):
+    """Related overview releases the request for an already rendered response."""
     rendered = HttpResponse("done")
     monkeypatch.setattr(
         admin.ModelAdmin, "changeform_view", lambda *_args, **_kwargs: rendered

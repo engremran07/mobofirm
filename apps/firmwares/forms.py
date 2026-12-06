@@ -10,12 +10,14 @@ from apps.core.editor.forms import RichTextField
 
 from .catalog_lookup import DETAILS_MAX
 from .models import (
+    MAX_FIRMWARE_FILE_SIZE_BYTES,
     AccessTier,
     Brand,
     Chipset,
     FirmwarePackageFormat,
     Model,
     Variant,
+    VerificationReport,
 )
 from .package_formats import (
     APPLE_BRAND_SLUGS,
@@ -25,7 +27,11 @@ from .package_formats import (
     vendor_for_device,
     vendor_summary,
 )
-from .services import RELEASE_INFO_LIMITS, max_upload_bytes
+from .services import (
+    MAX_ARCHIVE_PASSWORD_LENGTH,
+    RELEASE_INFO_LIMITS,
+    max_upload_bytes,
+)
 from .submissions import UploadSubmission, file_name_from_url
 from .tracking_models import FIRMWARE_REQUEST_TYPES, FIRMWARE_REQUEST_URGENCIES
 from .variant_rules import VariantIdentity, variant_is_required
@@ -40,12 +46,15 @@ def _hidden_choice(queryset: Any, message: str) -> forms.ModelChoiceField:
     )
 
 
-def _text(label: str, example: str, help_text: str, **kwargs: Any) -> forms.CharField:
+def _text(
+    label: str, example: str, help_text: str, *, max_length: int, **kwargs: Any
+) -> forms.CharField:
     """A single-line request field with an example placeholder and help text."""
     return forms.CharField(
         label=label,
         help_text=help_text,
         widget=forms.TextInput(attrs={"placeholder": example}),
+        max_length=max_length,
         **kwargs,
     )
 
@@ -314,6 +323,14 @@ class UploadForm(forms.Form):
         max_length=500,
         help_text="HTTPS link on an approved host; it must end with the file name.",
     )
+    file_size = forms.IntegerField(
+        label="File size (bytes)",
+        required=False,
+        min_value=1,
+        max_value=MAX_FIRMWARE_FILE_SIZE_BYTES,
+        widget=forms.NumberInput(attrs={"min": 1, "step": 1, "inputmode": "numeric"}),
+        help_text="Enter the verified size published for the external firmware file.",
+    )
     build_number = forms.CharField(label="Build number", max_length=128)
     android_version = forms.CharField(
         label="Android version", required=False, max_length=32
@@ -329,6 +346,7 @@ class UploadForm(forms.Form):
     archive_password = forms.CharField(
         label="Archive password",
         required=False,
+        max_length=MAX_ARCHIVE_PASSWORD_LENGTH,
         widget=forms.PasswordInput(render_value=False),
         help_text="Stored encrypted; shown only to reviewers.",
     )
@@ -454,6 +472,11 @@ class UploadForm(forms.Form):
                 self.add_error(
                     "external_url", "The link must end with the firmware file name."
                 )
+            if cleaned.get("file_size") is None:
+                self.add_error(
+                    "file_size",
+                    "Enter the verified firmware file size in bytes.",
+                )
         if cleaned.get("is_password_protected") and not cleaned.get("archive_password"):
             self.add_error("archive_password", "Enter the archive password.")
         if (
@@ -524,8 +547,34 @@ class UploadForm(forms.Form):
             changelog=data["changelog"].strip(),
             file=file,
             external_url=url,
+            file_size=data.get("file_size") if url else None,
             is_password_protected=data["is_password_protected"],
             archive_password=data["archive_password"],
             access_tier=tier,
             proposed_price=price,
         )
+
+
+class FirmwareVerificationFeedbackForm(forms.Form):
+    """Bounded, member-submitted observations for a public firmware record."""
+
+    verdict = forms.ChoiceField(
+        label="Test outcome",
+        choices=VerificationReport.Verdict.choices,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    method = forms.ChoiceField(
+        label="What did you test?",
+        choices=VerificationReport.TestMethod.choices,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    details = forms.CharField(
+        label="What happened?",
+        min_length=10,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 4}),
+        help_text=(
+            "Describe the device variant and observable result. Do not include "
+            "IMEI numbers, account details, passwords, or private logs."
+        ),
+    )

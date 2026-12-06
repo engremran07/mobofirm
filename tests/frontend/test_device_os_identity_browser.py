@@ -1,6 +1,6 @@
 """Browser check of the OS registration against a CDP virtual platform authenticator.
 
-Runs the built production bundle (``static/build/site.js``, under the strict CSP) on the
+Runs the built production bundle (``static/build/assets/site-*.js``, under the strict CSP) on the
 real server-rendered dialog: no injected scripts, no CSP bypass.
 """
 
@@ -9,7 +9,6 @@ from __future__ import annotations
 import pytest
 from allauth.account.models import EmailAddress
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import Error as PlaywrightError
@@ -17,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 from apps.devices.models import Device, DeviceBrowserLink
 from apps.devices.services import DEVICE_COOKIE_NAME, hash_browser_key
+from apps.users.models import CustomUser
 
 VIRTUAL_PLATFORM_AUTHENTICATOR = {
     "protocol": "ctap2",
@@ -88,7 +88,7 @@ def open_page(browser, live_server, cookies, errors, *, init_script: str = ""):
 
 @pytest.mark.django_db(transaction=True)
 def test_register_computer_then_switch_browser_without_a_new_registration(live_server):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="os-identity-browser",
         email="os-identity-browser@example.com",
         password="Pass-12345!",
@@ -156,7 +156,7 @@ def test_register_computer_then_switch_browser_without_a_new_registration(live_s
     devices = list(Device.objects.filter(user=user))
     assert len(devices) == 1
     assert devices[0].is_os_identity and devices[0].is_trusted
-    assert devices[0].browser_key_hash == ""
+    assert not devices[0].browser_key_hash
     linked = set(
         DeviceBrowserLink.objects.filter(device=devices[0]).values_list(
             "browser_key_hash", flat=True
@@ -169,7 +169,7 @@ def test_register_computer_then_switch_browser_without_a_new_registration(live_s
 def test_origin_error_explains_same_site_requirement_without_browser_fallback(
     live_server,
 ):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="os-identity-origin-error",
         email="os-identity-origin-error@example.com",
         password="Pass-12345!",
@@ -209,9 +209,9 @@ def test_origin_error_explains_same_site_requirement_without_browser_fallback(
             "you registered with (localhost and 127.0.0.1 are different), and HTTPS "
             "outside localhost. Browser-only registration is disabled."
         ).wait_for()
-        assert (
-            dialog.get_by_role("button", name="Register this browser only").count() == 0
-        )
+        assert not dialog.get_by_role(
+            "button", name="Register this browser only"
+        ).count()
         assert not errors
         context.close()
         browser.close()

@@ -130,7 +130,7 @@ def test_bounty_can_be_posted_viewed_and_cancelled_with_an_app_dialog(live_serve
         dialog.get_by_role("button", name="Cancel bounty").click()
         page.wait_for_load_state("load")
         page.get_by_text("This bounty is cancelled").wait_for()
-    assert dialogs == []
+    assert not dialogs
     assert not failures, "\n".join(failures)
     assert wallet.balance(poster) == 300
     assert bounty_services.availability()[0] is True

@@ -8,6 +8,7 @@ either app is not installed (the matching panel then says so).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -346,7 +347,9 @@ def upload_entries(user: Any, status: str = "") -> list[UploadEntry]:
             UploadEntry(
                 name=pending.original_file_name,
                 status=pending.admin_decision,
-                status_label=labels.get(pending.admin_decision, pending.admin_decision),
+                status_label=labels.get(
+                    pending.admin_decision or "", pending.admin_decision or ""
+                ),
                 tier_label=pending.get_access_tier_display(),
                 price_note=_price_note(pending),
                 brand=pending.uploaded_brand.name if pending.uploaded_brand else "",
@@ -417,7 +420,12 @@ REWARD_EVENT_PREFIXES = ("firmware.", "blog.")
 def blog_contributions(user: Any) -> list[Any]:
     """The member's blog posts with review status; empty when the blog app is off."""
     contributions_of = AppService.export("blog", "contributions_of")
-    return list(contributions_of(user)) if callable(contributions_of) else []
+    if not callable(contributions_of):
+        return []
+    found = contributions_of(user)
+    if not isinstance(found, Iterable):
+        raise TypeError("The blog contributions_of contract must return an iterable.")
+    return list(found)
 
 
 def blog_available() -> bool:
@@ -439,7 +447,10 @@ def reward_credits(user: Any) -> int | None:
     earned = AppService.export("wallet", "rewards_earned")
     if not callable(earned) or not django_apps.is_installed("apps.wallet"):
         return None
-    return int(earned(user, REWARD_EVENT_PREFIXES))
+    total = earned(user, REWARD_EVENT_PREFIXES)
+    if not isinstance(total, int):
+        raise TypeError("The wallet rewards_earned contract must return an int.")
+    return total
 
 
 def status_counts(rows: list[Any]) -> list[dict[str, Any]]:

@@ -32,6 +32,8 @@ from apps.users.api_authentication import (
     ExpiringTokenAuthentication,
     issue_api_token,
 )
+from apps.users.models import CustomUser
+from apps.users.referral_gateway import capture_signup_referral_code
 from apps.users.services.device_gate import (
     evaluate_device_policy,
     mark_device_gate_applied,
@@ -252,14 +254,13 @@ class ApiSignupView(_DjangoRequestAPIView):
             return Response(payload.errors, status=status.HTTP_400_BAD_REQUEST)
 
         referral_code = str(payload.validated_data.get("referral_code") or "").strip()
-        if referral_code:
-            from apps.referral import services
-
-            if not services.capture_code(django_request, referral_code):
-                return Response(
-                    {"referral_code": ["That referral code is invalid or inactive."]},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+        if referral_code and not capture_signup_referral_code(
+            django_request, referral_code
+        ):
+            return Response(
+                {"referral_code": ["That referral code is invalid or inactive."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         form = SignupForm(data=payload.validated_data)
         if not form.is_valid():
@@ -269,6 +270,8 @@ class ApiSignupView(_DjangoRequestAPIView):
             user, signup_response = form.try_save(django_request)
             if signup_response is not None or user is None:
                 return _email_confirmation_pending_response()
+            if not isinstance(user, CustomUser):
+                raise TypeError("Allauth signup returned an unexpected user type.")
             email_address = EmailAddress.objects.filter(
                 user=user,
                 email__iexact=user.email,
@@ -317,6 +320,8 @@ class ApiLoginView(_DjangoRequestAPIView):
             )
 
         user = form.user
+        if not isinstance(user, CustomUser):
+            raise TypeError("Allauth login returned an unexpected user type.")
         if not user.is_active:
             raise AuthenticationFailed("This account is inactive.")
 

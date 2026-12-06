@@ -1,19 +1,29 @@
+"""Tests for brand media admin."""
+
 from __future__ import annotations
 
 from io import BytesIO
 from tempfile import TemporaryDirectory
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
+from django.db import models
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from apps.firmwares.models import Brand, Model
+from apps.firmwares.models import (
+    MAX_CATALOG_IMAGE_BYTES,
+    Brand,
+    FlashingTool,
+    Model,
+)
+from apps.users.models import CustomUser
 
 
 def image_upload(filename: str) -> SimpleUploadedFile:
+    """Return image upload."""
     image = BytesIO()
     Image.new("RGB", (1, 1)).save(image, format="PNG")
     return SimpleUploadedFile(
@@ -29,7 +39,7 @@ class BrandMediaAdminTests(TestCase):
     def setUp(self):
         """Create a brand and authenticate a staff user for admin requests."""
         self.brand = Brand.objects.create(name="Upload Brand", slug="upload-brand")
-        staff = get_user_model().objects.create_superuser(
+        staff = CustomUser.objects.create_superuser(
             username="brand-admin",
             email="brand-admin@example.test",
             password="Pass-12345!",
@@ -65,7 +75,7 @@ class BrandMediaAdminTests(TestCase):
 
     def test_staff_without_model_add_permission_does_not_get_the_action(self):
         """Require model-add permission before exposing the inline action."""
-        staff = get_user_model().objects.create_user(
+        staff = CustomUser.objects.create_user(
             username="brand-viewer",
             email="brand-viewer@example.test",
             is_staff=True,
@@ -173,3 +183,27 @@ class BrandMediaAdminTests(TestCase):
                 self.fail("Device image was not saved.")
             self.assertTrue(image_path.endswith("device.png"))
             self.assertTrue(model.image_upload.storage.exists(image_path))
+
+
+class FlashingToolImageValidationTests(SimpleTestCase):
+    """Flashing tool image validation tests."""
+
+    def test_hero_image_upload_is_bounded(self):
+        """Hero image upload is bounded."""
+        accepted = SimpleUploadedFile(
+            "tool.png", b"x" * MAX_CATALOG_IMAGE_BYTES, content_type="image/png"
+        )
+        rejected = SimpleUploadedFile(
+            "tool.png",
+            b"x" * (MAX_CATALOG_IMAGE_BYTES + 1),
+            content_type="image/png",
+        )
+        unknown_size = UploadedFile(BytesIO(b"x"), "tool.png", "image/png", size=None)
+        field = FlashingTool._meta.get_field("hero_image")
+        assert isinstance(field, models.Field)
+
+        field.run_validators(accepted)
+        with self.assertRaises(ValidationError):
+            field.run_validators(rejected)
+        with self.assertRaises(ValidationError):
+            field.run_validators(unknown_size)

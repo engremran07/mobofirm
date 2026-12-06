@@ -37,15 +37,19 @@ MIN_WATCH = 20
 
 
 class Clock:
+    """Clock used by these tests."""
+
     def __init__(self) -> None:
         self.now = timezone.now()
 
     def advance(self, seconds: float) -> None:
+        """Return advance."""
         self.now += timedelta(seconds=seconds)
 
 
 @pytest.fixture(name="clock")
 def clock_fixture() -> Iterator[Clock]:
+    """Provide clock."""
     clock = Clock()
     with patch("django.utils.timezone.now", side_effect=lambda: clock.now):
         yield clock
@@ -53,6 +57,7 @@ def clock_fixture() -> Iterator[Clock]:
 
 @pytest.fixture(autouse=True)
 def fresh_state() -> Iterator[None]:
+    """Provide fresh state."""
     from apps.wallet.services import sync_registry
 
     cache.clear()
@@ -63,6 +68,8 @@ def fresh_state() -> Iterator[None]:
 
 @pytest.fixture(name="make_user")
 def make_user_fixture(django_user_model) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, verified: bool = True) -> Any:
         return django_user_model.objects.create_user(
             username=username,
@@ -76,16 +83,19 @@ def make_user_fixture(django_user_model) -> Callable[..., Any]:
 
 @pytest.fixture(name="user")
 def user_fixture(make_user) -> Any:
+    """Provide user."""
     return make_user("viewer")
 
 
 @pytest.fixture(name="other")
 def other_fixture(make_user) -> Any:
+    """Provide other."""
     return make_user("bystander")
 
 
 @pytest.fixture(name="switched_on")
 def switched_on_fixture() -> AdsSettings:
+    """Provide switched on."""
     row = AdsSettings.get_solo()
     row.ads_enabled = True
     row.rewarded_ads_enabled = True
@@ -95,6 +105,7 @@ def switched_on_fixture() -> AdsSettings:
 
 @pytest.fixture(name="placement")
 def placement_fixture() -> AdPlacement:
+    """Provide placement."""
     return AdPlacement.objects.create(
         name="Reward slot", slug="reward-slot", code="reward-slot"
     )
@@ -102,6 +113,7 @@ def placement_fixture() -> AdPlacement:
 
 @pytest.fixture(name="make_config")
 def make_config_fixture(request, placement) -> Callable[..., RewardedAdConfig]:
+    """Provide a config factory."""
     request.getfixturevalue("switched_on")
 
     def build(**overrides: Any) -> RewardedAdConfig:
@@ -124,11 +136,14 @@ def make_config_fixture(request, placement) -> Callable[..., RewardedAdConfig]:
 
 @pytest.fixture(name="config")
 def config_fixture(make_config) -> RewardedAdConfig:
+    """Provide config."""
     return make_config()
 
 
 @pytest.fixture(name="client_for")
 def client_for_fixture() -> Callable[..., Client]:
+    """Provide client for."""
+
     def build(user: Any, *, consent_given: bool = True, csrf: bool = False) -> Client:
         client = Client(enforce_csrf_checks=csrf)
         client.force_login(user)
@@ -142,16 +157,19 @@ def client_for_fixture() -> Callable[..., Client]:
 
 
 def start(client: Client, config: RewardedAdConfig) -> dict[str, Any]:
+    """Start."""
     response = client.post(reverse("ads:rewarded_start", args=[config.pk]))
     return {"status": response.status_code, **response.json()}
 
 
 def beat(client: Client, token: str, **extra: str) -> dict[str, Any]:
+    """Return beat."""
     response = client.post(reverse("ads:rewarded_heartbeat"), {"token": token, **extra})
     return {"status": response.status_code, **response.json()}
 
 
 def finish(client: Client, token: str) -> dict[str, Any]:
+    """Return finish."""
     response = client.post(reverse("ads:rewarded_complete"), {"token": token})
     return {"status": response.status_code, **response.json()}
 
@@ -167,11 +185,15 @@ def watch(client: Client, config: RewardedAdConfig, clock: Clock) -> dict[str, A
 
 
 def credits_of(user: Any) -> int:
+    """Return credits of."""
     return wallet.balance(user)
 
 
 class TestAvailability:
+    """Availability tests."""
+
     def test_nothing_is_enabled_by_default(self, client_for, user):
+        """Nothing is enabled by default."""
         client = client_for(user)
         config = RewardedAdConfig.objects.create(name="Draft")
 
@@ -186,6 +208,7 @@ class TestAvailability:
 
     @pytest.mark.usefixtures("switched_on")
     def test_a_config_without_a_placement_is_not_configured(self, client_for, user):
+        """A config without a placement is not configured."""
         config = RewardedAdConfig.objects.create(name="No slot", is_enabled=True)
         client = client_for(user)
 
@@ -199,22 +222,26 @@ class TestAvailability:
     def test_the_master_switch_wins_over_an_enabled_config(
         self, client_for, user, config
     ):
+        """The master switch wins over an enabled config."""
         AdsSettings.objects.update(rewarded_ads_enabled=False)
 
         assert start(client_for(user), config)["error"] == "not_available"
 
     def test_a_disabled_placement_is_not_configured(self, client_for, user, config):
+        """A disabled placement is not configured."""
         AdPlacement.objects.filter(pk=config.placement_id).update(is_enabled=False)
 
         assert start(client_for(user), config)["error"] == "not_available"
 
     def test_pages_need_a_signed_in_user(self, client, config):
+        """Pages need a signed in user."""
         page = client.get(reverse("ads:rewarded", args=[config.pk]))
 
         assert page.status_code == 302
         assert "login" in page["Location"]
 
     def test_json_endpoints_answer_401_instead_of_redirecting(self, client, config):
+        """JSON endpoints answer 401 instead of redirecting."""
         response = client.post(reverse("ads:rewarded_start", args=[config.pk]))
 
         assert response.status_code == 401
@@ -223,6 +250,7 @@ class TestAvailability:
     def test_the_ready_page_shows_the_timer_and_the_slot(
         self, client_for, user, config
     ):
+        """The ready page shows the timer and the slot."""
         page = client_for(user).get(reverse("ads:rewarded", args=[config.pk]))
 
         body = page.content.decode()
@@ -232,12 +260,14 @@ class TestAvailability:
         assert "<script" not in body.split('id="rewarded-ad"')[1].split("</section>")[0]
 
     def test_unknown_config_is_a_404(self, client_for, user):
+        """Unknown config is a 404."""
         assert (
             client_for(user).get(reverse("ads:rewarded", args=[999999])).status_code
             == 404
         )
 
     def test_offer_and_api_only_report_live_configs(self, config):
+        """Offer and API only report live configs."""
         offer = rewarded_offer("credits")
 
         assert offer["enabled"] is True
@@ -247,9 +277,12 @@ class TestAvailability:
 
 
 class TestEligibility:
+    """Eligibility tests."""
+
     def test_consent_is_required_and_nothing_is_recorded(
         self, client_for, user, config
     ):
+        """Consent is required and nothing is recorded."""
         client = client_for(user, consent_given=False)
 
         page = client.get(reverse("ads:rewarded", args=[config.pk]))
@@ -261,6 +294,7 @@ class TestEligibility:
         assert not RewardedAdView.objects.exists()
 
     def test_an_unverified_email_cannot_start(self, client_for, make_user, config):
+        """An unverified email cannot start."""
         client = client_for(make_user("unverified", verified=False))
 
         result = start(client, config)
@@ -269,6 +303,7 @@ class TestEligibility:
         assert not RewardedAdView.objects.exists()
 
     def test_post_requires_csrf(self, client_for, user, config):
+        """Post requires CSRF."""
         client = client_for(user, csrf=True)
 
         response = client.post(reverse("ads:rewarded_start", args=[config.pk]))
@@ -277,6 +312,7 @@ class TestEligibility:
         assert not RewardedAdView.objects.exists()
 
     def test_get_is_not_allowed_on_the_json_endpoints(self, client_for, user, config):
+        """Get is not allowed on the JSON endpoints."""
         client = client_for(user)
 
         assert (
@@ -287,7 +323,10 @@ class TestEligibility:
 
 
 class TestHonestWatch:
+    """Honest watch tests."""
+
     def test_a_full_watch_pays_credits_once(self, client_for, user, config, clock):
+        """A full watch pays credits once."""
         client = client_for(user)
 
         result = watch(client, config, clock)
@@ -304,6 +343,7 @@ class TestHonestWatch:
         assert entry.event_key == rewarded.EVENT_KEY
 
     def test_the_token_is_stored_only_as_a_digest(self, client_for, user, config):
+        """The token is stored only as a digest."""
         opened = start(client_for(user), config)
 
         view = RewardedAdView.objects.get()
@@ -313,6 +353,7 @@ class TestHonestWatch:
     def test_completing_twice_is_idempotent_and_flags_the_replay(
         self, client_for, user, config, clock
     ):
+        """Completing twice is idempotent and flags the replay."""
         client = client_for(user)
         opened = start(client, config)
         for _ in range(MIN_WATCH // 5 + 1):
@@ -331,6 +372,7 @@ class TestHonestWatch:
     def test_heartbeats_after_completion_are_refused_and_flagged(
         self, client_for, user, config, clock
     ):
+        """Heartbeats after completion are refused and flagged."""
         client = client_for(user)
         opened = start(client, config)
         for _ in range(MIN_WATCH // 5 + 1):
@@ -345,6 +387,7 @@ class TestHonestWatch:
 
     @pytest.mark.usefixtures("clock")
     def test_completing_at_once_is_refused_and_flagged(self, client_for, user, config):
+        """Completing at once is refused and flagged."""
         client = client_for(user)
         opened = start(client, config)
 
@@ -359,6 +402,7 @@ class TestHonestWatch:
 
     @pytest.mark.usefixtures("clock")
     def test_repeated_early_completion_rejects_the_view(self, client_for, user, config):
+        """Repeated early completion rejects the view."""
         client = client_for(user)
         opened = start(client, config)
         for _ in range(rewarded.MAX_EARLY_COMPLETIONS):
@@ -372,6 +416,7 @@ class TestHonestWatch:
     def test_waiting_without_heartbeats_cannot_beat_the_cap_per_beat(
         self, client_for, user, make_config, clock
     ):
+        """Waiting without heartbeats cannot beat the cap per beat."""
         config = make_config(min_watch_seconds=60)
         client = client_for(user)
         opened = start(client, config)
@@ -388,13 +433,16 @@ class TestHonestWatch:
     def test_heartbeats_keep_a_long_watch_valid(
         self, client_for, user, make_config, clock
     ):
+        """Heartbeats keep a long watch valid."""
         config = make_config(min_watch_seconds=40)
         client = client_for(user)
         opened = start(client, config)
+        progress = None
         for _ in range(9):
             clock.advance(5)
             progress = beat(client, opened["token"])
 
+        assert progress is not None
         assert progress["watched_seconds"] == 45
         assert progress["remaining_seconds"] == 0
         assert finish(client, opened["token"])["reward_granted"] is True
@@ -402,6 +450,7 @@ class TestHonestWatch:
     def test_a_client_claiming_more_than_elapsed_is_flagged(
         self, client_for, user, config, clock
     ):
+        """A client claiming more than elapsed is flagged."""
         client = client_for(user)
         opened = start(client, config)
         clock.advance(5)
@@ -413,6 +462,7 @@ class TestHonestWatch:
         assert view.accrued_ms == 5000
 
     def test_a_session_that_ran_too_long_expires(self, client_for, user, config, clock):
+        """A session that ran too long expires."""
         client = client_for(user)
         opened = start(client, config)
         clock.advance(MIN_WATCH + rewarded.SESSION_GRACE_SECONDS + 1)
@@ -425,24 +475,30 @@ class TestHonestWatch:
 
     @pytest.mark.usefixtures("clock")
     def test_the_floor_overrides_a_tiny_configured_time(self, make_config):
+        """The floor overrides a tiny configured time."""
         config = make_config(min_watch_seconds=1)
 
         assert rewarded.effective_min_watch(config) == 5
 
     @override_settings(REWARDED_AD_MIN_WATCH_FLOOR_SECONDS=0)
     def test_a_settings_override_allows_short_watches_for_tests(self, make_config):
+        """A settings override allows short watches for tests."""
         assert rewarded.effective_min_watch(make_config(min_watch_seconds=1)) == 1
 
     def test_an_unset_time_uses_the_site_default(self, make_config):
+        """An unset time uses the site default."""
         assert rewarded.effective_min_watch(make_config(min_watch_seconds=0)) == (
             rewarded.DEFAULT_MIN_WATCH_SECONDS
         )
 
 
 class TestTokensAreBoundToTheirOwner:
+    """Tokens are bound to their owner tests."""
+
     def test_another_users_token_is_invalid(
         self, client_for, user, other, config, clock
     ):
+        """Another users token is invalid."""
         mine = client_for(user)
         theirs = client_for(other)
         opened = start(mine, config)
@@ -457,6 +513,7 @@ class TestTokensAreBoundToTheirOwner:
         assert RewardedAdView.objects.get().status == "started"
 
     def test_garbage_and_missing_tokens_are_rejected(self, client_for, user, config):
+        """Garbage and missing tokens are rejected."""
         client = client_for(user)
         start(client, config)
 
@@ -465,6 +522,7 @@ class TestTokensAreBoundToTheirOwner:
         assert beat(client, "x" * 500)["error"] == "invalid_token"
 
     def test_a_bad_claim_is_a_400(self, client_for, user, config):
+        """A bad claim is a 400."""
         client = client_for(user)
         opened = start(client, config)
 
@@ -474,10 +532,13 @@ class TestTokensAreBoundToTheirOwner:
 
 
 class TestSingleActiveView:
+    """Single active view tests."""
+
     @pytest.mark.usefixtures("clock")
     def test_restarting_expires_the_previous_view_and_its_token(
         self, client_for, user, config
     ):
+        """Restarting expires the previous view and its token."""
         client = client_for(user)
         first = start(client, config)
         second = start(client, config)
@@ -492,6 +553,7 @@ class TestSingleActiveView:
         assert beat(client, first["token"])["error"] == "invalid_token"
 
     def test_start_is_rate_limited(self, client_for, user, config):
+        """Start is rate limited."""
         client = client_for(user)
         for _ in range(rewarded.STARTS_PER_HOUR):
             assert start(client, config)["ok"]
@@ -502,9 +564,12 @@ class TestSingleActiveView:
 
 
 class TestCaps:
+    """Caps tests."""
+
     def test_cooldown_blocks_an_immediate_second_view_and_records_it(
         self, client_for, user, make_config, clock
     ):
+        """Cooldown blocks an immediate second view and records it."""
         config = make_config(cooldown_minutes=30)
         client = client_for(user)
         assert watch(client, config, clock)["ok"]
@@ -517,6 +582,7 @@ class TestCaps:
         assert rewarded.FLAG_TOO_FREQUENT in refused.flags and refused.is_flagged
 
     def test_the_cooldown_ends(self, client_for, user, make_config, clock):
+        """The cooldown ends."""
         config = make_config(cooldown_minutes=30)
         client = client_for(user)
         watch(client, config, clock)
@@ -525,6 +591,7 @@ class TestCaps:
         assert start(client, config)["ok"]
 
     def test_the_daily_cap(self, client_for, user, make_config, clock):
+        """The daily cap."""
         config = make_config(daily_limit_per_user=2)
         client = client_for(user)
         watch(client, config, clock)
@@ -536,6 +603,7 @@ class TestCaps:
         assert credits_of(user) == 10
 
     def test_the_daily_cap_resets_tomorrow(self, client_for, user, make_config, clock):
+        """The daily cap resets tomorrow."""
         config = make_config(daily_limit_per_user=1)
         client = client_for(user)
         watch(client, config, clock)
@@ -544,6 +612,7 @@ class TestCaps:
         assert start(client, config)["ok"]
 
     def test_the_monthly_cap(self, client_for, user, make_config, clock):
+        """The monthly cap."""
         config = make_config(monthly_limit_per_user=1)
         client = client_for(user)
         watch(client, config, clock)
@@ -554,6 +623,7 @@ class TestCaps:
         assert (blocked["status"], blocked["error"]) == (429, "monthly_cap")
 
     def test_caps_are_per_user(self, client_for, user, other, make_config, clock):
+        """Caps are per user."""
         config = make_config(daily_limit_per_user=1)
         watch(client_for(user), config, clock)
 
@@ -562,6 +632,7 @@ class TestCaps:
     def test_the_wallet_rule_can_block_the_credits_without_failing_the_view(
         self, client_for, user, config, clock
     ):
+        """The wallet rule can block the credits without failing the view."""
         RewardRule.objects.filter(event_key=rewarded.EVENT_KEY).update(enabled=False)
 
         result = watch(client_for(user), config, clock)
@@ -575,6 +646,7 @@ class TestCaps:
     def test_the_wallet_daily_credit_cap_stops_further_credits(
         self, client_for, user, config, clock
     ):
+        """The wallet daily credit cap stops further credits."""
         RewardRule.objects.filter(event_key=rewarded.EVENT_KEY).update(
             daily_cap=5, cooldown_seconds=0
         )
@@ -589,9 +661,12 @@ class TestCaps:
 
 
 class TestRewardTypes:
+    """Reward types tests."""
+
     def test_device_reset_grants_idempotent_allowances(
         self, client_for, user, make_config, clock
     ):
+        """Device reset grants idempotent allowances."""
         config = make_config(
             reward_type=RewardedAdConfig.RewardType.DEVICE_RESET, reward_amount=2
         )
@@ -606,6 +681,7 @@ class TestRewardTypes:
     def test_replaying_a_device_reset_completion_adds_nothing(
         self, client_for, user, make_config, clock
     ):
+        """Replaying a device reset completion adds nothing."""
         config = make_config(reward_type=RewardedAdConfig.RewardType.DEVICE_RESET)
         client = client_for(user)
         opened = start(client, config)
@@ -618,6 +694,7 @@ class TestRewardTypes:
         assert DeviceResetAllowance.objects.filter(user=user).count() == 1
 
     def test_the_device_reset_offer_points_to_the_ad(self, make_config):
+        """The device reset offer points to the ad."""
         config = make_config(reward_type=RewardedAdConfig.RewardType.DEVICE_RESET)
 
         offer = rewarded_offer("device_reset")
@@ -627,6 +704,7 @@ class TestRewardTypes:
     def test_download_bonus_adds_to_the_allowance_until_it_expires(
         self, client_for, user, make_config, clock
     ):
+        """Download bonus adds to the allowance until it expires."""
         config = make_config(
             reward_type=RewardedAdConfig.RewardType.DOWNLOAD_BONUS,
             reward_amount=7,
@@ -650,6 +728,7 @@ class TestRewardTypes:
     def test_ad_free_turns_ads_off_for_the_period(
         self, client_for, user, make_config, clock, switched_on
     ):
+        """Ad free turns ads off for the period."""
         config = make_config(
             reward_type=RewardedAdConfig.RewardType.AD_FREE, reward_amount=2
         )
@@ -668,17 +747,20 @@ class TestRewardTypes:
     def test_other_users_keep_seeing_ads(
         self, client_for, user, other, make_config, clock, switched_on
     ):
+        """Other users keep seeing ads."""
         config = make_config(reward_type=RewardedAdConfig.RewardType.AD_FREE)
         watch(client_for(user), config, clock)
 
         assert switched_on.should_show_ads(user=other, page_url="/x/") is True
 
     def test_anonymous_users_never_get_the_modifier_query(self, switched_on):
+        """Anonymous users never get the modifier query."""
         assert switched_on.should_show_ads(user=AnonymousUser(), page_url="/") is True
 
     def test_validation_keeps_rewards_small_and_requires_a_placement_to_enable(
         self, placement
     ):
+        """Validation keeps rewards small and requires a placement to enable."""
         from django.core.exceptions import ValidationError
 
         with pytest.raises(ValidationError):
@@ -698,7 +780,10 @@ class TestRewardTypes:
 
 
 class TestAnalyticsAndAdmin:
+    """Analytics and admin tests."""
+
     def test_analytics_summarise_the_funnel(self, client_for, user, config, clock):
+        """Analytics summarise the funnel."""
         client = client_for(user)
         watch(client, config, clock)
         start(client, config)
@@ -713,6 +798,7 @@ class TestAnalyticsAndAdmin:
     def test_admin_pages_load_and_the_dashboard_says_not_configured(
         self, django_user_model
     ):
+        """Admin pages load and the dashboard says not configured."""
         admin_user = django_user_model.objects.create_superuser(
             username="ads_admin", email="ads_admin@example.com", password=PASSWORD
         )
@@ -734,6 +820,7 @@ class TestAnalyticsAndAdmin:
         assert b"Preview ad formats" not in dashboard.content
 
     def test_admin_detail_pages_load(self, django_user_model, config, user):
+        """Admin detail pages load."""
         admin_user = django_user_model.objects.create_superuser(
             username="ads_admin2", email="ads_admin2@example.com", password=PASSWORD
         )
@@ -755,6 +842,7 @@ class TestAnalyticsAndAdmin:
         )
 
     def test_the_dashboard_lists_a_live_config(self, django_user_model, config):
+        """The dashboard lists a live config."""
         admin_user = django_user_model.objects.create_superuser(
             username="ads_admin3", email="ads_admin3@example.com", password=PASSWORD
         )

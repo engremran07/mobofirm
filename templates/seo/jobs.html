@@ -1,31 +1,52 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% if can_process %}
-    <form method="post" action="{% url 'seo:process_jobs' %}">
-      {% csrf_token %}
-      {% staff_button _("Process pending jobs now") tone="primary" %}
-    </form>
-  {% endif %}
+    {% if can_process %}
+        <form method="post" action="{% url 'seo:process_jobs' %}">
+            {% csrf_token %}
+            {% staff_button _("Process pending jobs now") tone="primary" %}
+        </form>
+    {% endif %}
 {% endblock %}
-{% block page_nav %}{% include "seo/_tabs.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "seo/_tabs.html" %}
+{% endblock %}
 {% block page_body %}
-<p class="text-body-secondary mb-0">{% blocktranslate with waiting=pending errors=failed %}{{ waiting }} pending, {{ errors }} failed. Jobs are recorded after content commits and succeed only when every attempted action was verified. Processing runs here without Celery; with a worker, the beat task does the same every minute.{% endblocktranslate %}</p>
-{% if jobs %}
-  {% staff_table label=_("SEO jobs") %}
-    <thead><tr><th scope="col">{% translate "Kind" %}</th><th scope="col">{% translate "Key" %}</th><th scope="col">{% translate "Status" %}</th><th scope="col" class="text-end">{% translate "Attempts" %}</th><th scope="col">{% translate "Result / error" %}</th></tr></thead>
-    <tbody>
-      {% for job in jobs %}
-        <tr>
-          <td>{{ job.kind }}</td><td><code>{{ job.job_key }}</code></td>
-          <td>{% if job.status == "succeeded" %}{% staff_badge job.get_status_display "success" %}{% elif job.status == "failed" %}{% staff_badge job.get_status_display "danger" %}{% elif job.status == "pending" %}{% staff_badge job.get_status_display "warning" %}{% else %}{% staff_badge job.get_status_display %}{% endif %}</td>
-          <td class="text-end">{{ job.attempts }}/{{ job.max_attempts }}</td>
-          <td>{% if job.last_error %}<strong>{{ job.last_error }}</strong>{% else %}<code>{{ job.result }}</code>{% endif %}</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  {% endstaff_table %}
+    <p class="text-body-secondary mb-0">{% blocktranslate with waiting=pending errors=failed %}{{ waiting }} pending, {{ errors }} failed. Jobs are recorded after content commits and succeed only when every attempted action was verified. Processing runs here without Celery; with a worker, the beat task does the same every minute.{% endblocktranslate %}</p>
+    {% if jobs %}
+        {% staff_table label=_("SEO jobs") %}
+        <thead>
+            <tr>
+                <th scope="col">{% translate "Kind" %}</th>
+                <th scope="col">{% translate "Key" %}</th>
+                <th scope="col">{% translate "Status" %}</th>
+                <th scope="col" class="text-end">{% translate "Attempts" %}</th>
+                <th scope="col">{% translate "Result / error" %}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for job in jobs %}
+                <tr>
+                    <td>{{ job.kind }}</td>
+                    <td><code>{{ job.job_key }}</code></td>
+                    <td>
+                        {% if job.status == "succeeded" %}
+                            {% staff_badge job.get_status_display "success" %}
+                        {% elif job.status == "failed" %}
+                            {% staff_badge job.get_status_display "danger" %}
+                        {% elif job.status == "pending" %}
+                            {% staff_badge job.get_status_display "warning" %}
+                        {% else %}
+                            {% staff_badge job.get_status_display %}
+                        {% endif %}
+                    </td>
+                    <td class="text-end">{{ job.attempts }}/{{ job.max_attempts }}</td>
+                    <td>{% if job.last_error %}<strong>{{ job.last_error }}</strong>{% else %}<code>{{ job.result }}</code>{% endif %}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    {% endstaff_table %}
 {% else %}
-  {% staff_empty %}{% translate "No jobs recorded." %}{% endstaff_empty %}
+    {% staff_empty %}{% translate "No jobs recorded." %}{% endstaff_empty %}
 {% endif %}
 {% endblock %}

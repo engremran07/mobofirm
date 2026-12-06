@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from django.apps import apps as django_apps
 from django.contrib import admin
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.urls import reverse
@@ -15,11 +14,13 @@ from apps.core.admin_base import RelatedOverviewMixin
 from apps.core.utils.managers import default_manager
 from apps.firmwares.models import AutomatedBlogLink, OfficialFirmware, PendingFirmware
 from apps.firmwares.models import Model as DeviceModel
+from apps.users.models import CustomUser
 from tests.backend.admin.admin_model_factory import build, registered_admins
 
 
 @pytest.fixture(name="client")
 def client_fixture(django_user_model) -> Client:
+    """Provide client."""
     superuser = django_user_model.objects.create_superuser(
         username="task-pages-admin", email="task-pages-admin@example.test"
     )
@@ -41,6 +42,7 @@ def _device_with_firmware() -> tuple[DeviceModel, OfficialFirmware]:
 
 
 def test_model_page_has_a_related_tab_with_firmware_and_blog_link(client):
+    """Model page has a related tab with firmware and blog link."""
     device, _firmware = _device_with_firmware()
     post = build(Post)
     assert isinstance(post, Post)
@@ -59,6 +61,7 @@ def test_model_page_has_a_related_tab_with_firmware_and_blog_link(client):
 
 
 def test_model_page_related_tab_is_honest_when_nothing_is_linked(client):
+    """Model page related tab is honest when nothing is linked."""
     device = build(DeviceModel)
     assert isinstance(device, DeviceModel)
 
@@ -72,6 +75,7 @@ def test_model_page_related_tab_is_honest_when_nothing_is_linked(client):
 
 
 def test_firmware_changelist_accepts_the_model_filter_used_by_the_related_tab(client):
+    """Firmware changelist accepts the model filter used by the related tab."""
     device, firmware = _device_with_firmware()
 
     response = client.get(
@@ -84,6 +88,7 @@ def test_firmware_changelist_accepts_the_model_filter_used_by_the_related_tab(cl
 
 
 def test_pending_upload_link_filter_is_accepted(client):
+    """Pending upload link filter is accepted."""
     device = build(DeviceModel)
     assert isinstance(device, DeviceModel)
     build(PendingFirmware)
@@ -97,7 +102,8 @@ def test_pending_upload_link_filter_is_accepted(client):
 
 
 def test_user_page_lists_related_records_with_filtered_links(client):
-    user = get_user_model().objects.create_user(
+    """User page lists related records with filtered links."""
+    user = CustomUser.objects.create_user(
         username="related-owner", email="related-owner@example.test"
     )
 
@@ -112,10 +118,11 @@ def test_user_page_lists_related_records_with_filtered_links(client):
 
 @pytest.mark.django_db
 def test_related_overview_only_lists_models_the_staff_user_may_view():
-    target = get_user_model().objects.create_user(
+    """Related overview only lists models the staff user may view."""
+    target = CustomUser.objects.create_user(
         username="related-target", email="related-target@example.test"
     )
-    staff = get_user_model().objects.create_user(
+    staff = CustomUser.objects.create_user(
         username="related-staff", email="related-staff@example.test", is_staff=True
     )
     staff.user_permissions.add(
@@ -137,6 +144,7 @@ def test_related_overview_only_lists_models_the_staff_user_may_view():
 
 @pytest.mark.django_db
 def test_every_declared_related_link_resolves_to_a_real_field():
+    """Every declared related link resolves to a real field."""
     declared = 0
     for model_admin in registered_admins().values():
         if not isinstance(model_admin, RelatedOverviewMixin):
@@ -147,5 +155,5 @@ def test_every_declared_related_link_resolves_to_a_real_field():
             assert admin.site.is_registered(related), link
             field = related._meta.get_field(link.lookup.split("__")[0])
             assert field.is_relation, link
-            assert default_manager(related).filter(**{link.lookup: 0}).count() == 0
+            assert not default_manager(related).filter(**{link.lookup: 0}).exists()
     assert declared

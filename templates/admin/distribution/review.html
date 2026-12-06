@@ -1,27 +1,34 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
-{% block page_nav %}{% include "admin/distribution/_nav.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "admin/distribution/_nav.html" %}
+{% endblock %}
 {% block page_body %}
-{% if rows %}
-  {% staff_grid wide=True %}
-    {% for row in rows %}{% with job=row.job %}
-      {% with review_key=job.pk|stringformat:"s" %}
-      {% staff_card title=job.title ident="review-"|add:review_key cell=True %}
-        <p class="small text-body-secondary mb-0">{{ job.channel.name }} · {{ job.content_kind }} · {% translate "planned" %} {{ row.time|date:"Y-m-d H:i" }}{% if job.hook %} · {% translate "style:" %} {{ job.hook }}{% endif %}</p>
-        <form method="post" action="{% url 'admin:distribution_channel_job_decide' job.pk %}" class="d-flex flex-column gap-3">{% csrf_token %}
-          {% blocktranslate with limit=row.limit asvar text_help %}Limit {{ limit }} characters. The tracked link must stay in the text.{% endblocktranslate %}
-          {% staff_textarea ident="text-"|add:review_key name="text" label=_("Post text (edit before it is sent)") value=job.text rows=6 help_text=text_help %}
-          {% staff_input ident="note-"|add:review_key name="note" label=_("Reason (only used when rejecting)") maxlength=300 %}
-          {% staff_row %}
-            {% staff_button _("Approve") name="decision" value="approve" tone="primary" %}
-            {% staff_button _("Reject") name="decision" value="reject" tone="danger" %}
-          {% endstaff_row %}
-        </form>
-      {% endstaff_card %}
-      {% endwith %}
-    {% endwith %}{% endfor %}
-  {% endstaff_grid %}
+    {% if rows %}
+        {% staff_grid wide=True %}
+        {% for row in rows %}
+            {% with job=row.job %}
+                {% with review_key=job.pk|stringformat:"s" %}
+                    {% staff_card title=job.title ident="review-"|add:review_key cell=True %}
+                    <p class="small text-body-secondary mb-0">{{ job.channel.name }} · {{ job.content_kind }} · {% translate "planned" %} {{ row.time|date:"Y-m-d H:i" }}{% if job.hook %} · {% translate "style:" %} {{ job.hook }}{% endif %}</p>
+                    <form method="post"
+                          action="{% url 'admin:distribution_channel_job_decide' job.pk %}"
+                          class="d-flex flex-column gap-3">
+                        {% csrf_token %}
+                        {% blocktranslate with limit=row.limit asvar text_help %}Limit {{ limit }} characters. The tracked link must stay in the text.{% endblocktranslate %}
+                        {% staff_textarea ident="text-"|add:review_key name="text" label=_("Post text (edit before it is sent)") value=job.text rows=6 help_text=text_help %}
+                        {% staff_input ident="note-"|add:review_key name="note" label=_("Reason (only used when rejecting)") maxlength=300 %}
+                        {% staff_row %}
+                        {% staff_button _("Approve") name="decision" value="approve" tone="primary" %}
+                        {% staff_button _("Reject") name="decision" value="reject" tone="danger" %}
+                {% endstaff_row %}
+                </form>
+            {% endstaff_card %}
+        {% endwith %}
+    {% endwith %}
+{% endfor %}
+{% endstaff_grid %}
 {% else %}
-  {% staff_empty title=_("Nothing is waiting for approval") %}{% translate "Set a channel to “Staff approval required” to review its posts here first." %}{% endstaff_empty %}
+{% staff_empty title=_("Nothing is waiting for approval") %}{% translate "Set a channel to “Staff approval required” to review its posts here first." %}{% endstaff_empty %}
 {% endif %}
 {% endblock %}

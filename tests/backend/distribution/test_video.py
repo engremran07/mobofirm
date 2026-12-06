@@ -25,7 +25,8 @@ from PIL import Image
 from apps.distribution import videos
 from apps.distribution.content import Content
 from apps.distribution.models import DistributionSettings, ShareJob, VideoJob
-from apps.distribution.video import audio, capabilities, packs, plan, render, sources
+from apps.distribution.video import audio, capabilities, packs, render, sources
+from apps.distribution.video import plan as video_plan
 from apps.distribution.video.plan import Brand, PlanError
 
 pytestmark = pytest.mark.django_db
@@ -34,6 +35,7 @@ HOSTILE = "</script><img src=x onerror=alert(1)> & <b>bold</b>"
 
 
 def firmware_source(**extra) -> sources.Source:
+    """Return firmware source."""
     base = {
         "kind": "firmware",
         "ref": "official:1",
@@ -51,6 +53,7 @@ def firmware_source(**extra) -> sources.Source:
 
 
 def guide_source(**extra) -> sources.Source:
+    """Return guide source."""
     base = {
         "kind": "blog",
         "ref": "post:2",
@@ -74,6 +77,7 @@ def guide_source(**extra) -> sources.Source:
 
 
 def roundup_source() -> sources.Source:
+    """Return roundup source."""
     return sources.Source(
         "roundup",
         "week:2026-W47",
@@ -91,6 +95,7 @@ def roundup_source() -> sources.Source:
 
 
 def all_cases():
+    """Return all cases."""
     return [
         (packs.PACKS["firmware-release"], firmware_source()),
         (packs.PACKS["flashing-guide"], guide_source()),
@@ -116,7 +121,8 @@ def all_cases():
 
 
 def build(pack, source, *, preset="9x16", hook="A", **extra):
-    return plan.build_plan(
+    """Build."""
+    return video_plan.build_plan(
         pack.build(source, hook, BRAND),
         preset=preset,
         brand=BRAND,
@@ -140,6 +146,7 @@ def test_environment_requirements():
 
 
 def test_capability_report_lists_every_tool_with_guidance():
+    """Capability report lists every tool with guidance."""
     report = {c.key: c for c in capabilities.report()}
     assert set(report) == {"ffmpeg", "chromium", "tts", "fonts"}
     assert (
@@ -152,6 +159,7 @@ def test_capability_report_lists_every_tool_with_guidance():
 
 
 def test_voice_is_optional_and_never_cloud(monkeypatch):
+    """Voice is optional and never cloud."""
     monkeypatch.setattr(capabilities, "espeak_path", lambda: "")
     monkeypatch.setattr(capabilities, "piper_path", lambda: ("", ""))
     assert capabilities.tts_engine() == ""
@@ -161,17 +169,18 @@ def test_voice_is_optional_and_never_cloud(monkeypatch):
 # ------------------------------------------------------------------- plans ----
 
 
-@pytest.mark.parametrize("preset", sorted(plan.PRESETS))
+@pytest.mark.parametrize("preset", sorted(video_plan.PRESETS))
 def test_every_pack_fits_the_duration_rule_in_every_preset(preset):
+    """Every pack fits the duration rule in every preset."""
     for pack, source in all_cases():
         for hook in ("A", "B"):
             built = build(pack, source, preset=preset, hook=hook)
-            assert plan.MIN_MS <= built["total"] <= plan.MAX_MS, (
+            assert video_plan.MIN_MS <= built["total"] <= video_plan.MAX_MS, (
                 pack.slug,
                 hook,
                 built["total"],
             )
-            assert built["w"] == plan.PRESETS[preset].width and built["fps"] == 30
+            assert built["w"] == video_plan.PRESETS[preset].width and built["fps"] == 30
             scenes = built["scenes"]
             assert scenes[0]["start"] == 0 and scenes[-1]["kind"] == "cta"
             assert all(a["end"] > b["start"] for a, b in pairwise(scenes))  # overlap
@@ -181,6 +190,7 @@ def test_every_pack_fits_the_duration_rule_in_every_preset(preset):
 
 
 def test_hook_variants_differ_and_templates_are_versioned():
+    """Hook variants differ and templates are versioned."""
     one = build(packs.PACKS["firmware-release"], firmware_source(), hook="A")
     two = build(packs.PACKS["firmware-release"], firmware_source(), hook="B")
     assert one["beats"][0]["text"] != two["beats"][0]["text"]
@@ -193,6 +203,7 @@ def test_hook_variants_differ_and_templates_are_versioned():
 
 
 def test_guide_steps_appear_on_the_beat_that_narrates_them():
+    """Guide steps appear on the beat that narrates them."""
     built = build(packs.PACKS["flashing-guide"], guide_source())
     steps = next(s for s in built["scenes"] if s["kind"] == "steps")
     assert len(steps["data"]["steps"]) == 5 and len(steps["data"]["at"]) == 5
@@ -204,61 +215,78 @@ def test_guide_steps_appear_on_the_beat_that_narrates_them():
 
 
 def test_too_short_and_too_long_plans_are_refused():
-    tiny = plan.Draft(
-        (plan.Beat("a", "Hi there."),),
-        (plan.SceneSpec("s", "hook", {"headline": "x", "kicker": "k"}, ("a",)),),
+    """Too short and too long plans are refused."""
+    tiny = video_plan.Draft(
+        (video_plan.Beat("a", "Hi there."),),
+        (video_plan.SceneSpec("s", "hook", {"headline": "x", "kicker": "k"}, ("a",)),),
     )
-    padded = plan.build_plan(
+    padded = video_plan.build_plan(
         tiny, preset="9x16", brand=BRAND
     )  # padded up to the minimum
-    assert padded["total"] >= plan.MIN_MS
-    beats = tuple(plan.Beat(f"b{i}", "word " * 30) for i in range(12))
+    assert padded["total"] >= video_plan.MIN_MS
+    beats = tuple(video_plan.Beat(f"b{i}", "word " * 30) for i in range(12))
     scenes = tuple(
-        plan.SceneSpec(f"s{i}", "hook", {"headline": "x", "kicker": "k"}, (f"b{i}",))
+        video_plan.SceneSpec(
+            f"s{i}", "hook", {"headline": "x", "kicker": "k"}, (f"b{i}",)
+        )
         for i in range(12)
     )
     with pytest.raises(PlanError, match="limit is"):
-        plan.build_plan(plan.Draft(beats, scenes), preset="9x16", brand=BRAND)
+        video_plan.build_plan(
+            video_plan.Draft(beats, scenes), preset="9x16", brand=BRAND
+        )
 
 
 def test_optional_beats_are_dropped_before_a_video_runs_long():
-    beats = [plan.Beat(f"b{i}", "word " * 18, optional=i > 3) for i in range(10)]
+    """Optional beats are dropped before a video runs long."""
+    beats = [video_plan.Beat(f"b{i}", "word " * 18, optional=i > 3) for i in range(10)]
     scenes = [
-        plan.SceneSpec(f"s{i}", "hook", {"headline": "x", "kicker": "k"}, (f"b{i}",))
+        video_plan.SceneSpec(
+            f"s{i}", "hook", {"headline": "x", "kicker": "k"}, (f"b{i}",)
+        )
         for i in range(10)
     ]
-    built = plan.build_plan(
-        plan.Draft(tuple(beats), tuple(scenes)), preset="9x16", brand=BRAND
+    built = video_plan.build_plan(
+        video_plan.Draft(tuple(beats), tuple(scenes)), preset="9x16", brand=BRAND
     )
-    assert built["total"] <= plan.MAX_MS and len(built["beats"]) < 10
+    assert built["total"] <= video_plan.MAX_MS and len(built["beats"]) < 10
 
 
 def test_template_parameters_are_validated():
+    """Template parameters are validated."""
     base = packs.PACKS["firmware-release"].build(firmware_source(), "A", BRAND)
     with pytest.raises(PlanError, match="Unknown preset"):
-        plan.build_plan(base, preset="4x3", brand=BRAND)
+        video_plan.build_plan(base, preset="4x3", brand=BRAND)
     with pytest.raises(PlanError, match="Brand colour"):
-        plan.build_plan(base, preset="9x16", brand=Brand("x", "y", {"accent": "red"}))
-    bad_kind = plan.Draft(base.beats, (plan.SceneSpec("s", "explode", {}, ()),))
+        video_plan.build_plan(
+            base, preset="9x16", brand=Brand("x", "y", {"accent": "red"})
+        )
+    bad_kind = video_plan.Draft(
+        base.beats, (video_plan.SceneSpec("s", "explode", {}, ()),)
+    )
     with pytest.raises(PlanError, match="Unknown scene kind"):
-        plan.build_plan(bad_kind, preset="9x16", brand=BRAND)
-    dup = plan.Draft((plan.Beat("a", "x y"), plan.Beat("a", "x z")), base.scenes)
+        video_plan.build_plan(bad_kind, preset="9x16", brand=BRAND)
+    dup = video_plan.Draft(
+        (video_plan.Beat("a", "x y"), video_plan.Beat("a", "x z")), base.scenes
+    )
     with pytest.raises(PlanError, match="unique"):
-        plan.build_plan(dup, preset="9x16", brand=BRAND)
-    long_beat = plan.Draft(
-        (plan.Beat("a", "x" * 400),), (plan.SceneSpec("s", "hook", {}, ("a",)),)
+        video_plan.build_plan(dup, preset="9x16", brand=BRAND)
+    long_beat = video_plan.Draft(
+        (video_plan.Beat("a", "x" * 400),),
+        (video_plan.SceneSpec("s", "hook", {}, ("a",)),),
     )
     with pytest.raises(PlanError, match="characters"):
-        plan.build_plan(long_beat, preset="9x16", brand=BRAND)
+        video_plan.build_plan(long_beat, preset="9x16", brand=BRAND)
 
 
 def test_brand_tokens_match_the_console_palette():
+    """Brand tokens match the console palette."""
     palette = (
         Path(__file__).resolve().parents[3] / "frontend/src/shared/tokens/_palette.scss"
     ).read_text(encoding="utf-8")
     assert (
-        plan.BRAND_COLORS["accent"] in palette
-        and plan.BRAND_COLORS["accent2"] in palette
+        video_plan.BRAND_COLORS["accent"] in palette
+        and video_plan.BRAND_COLORS["accent2"] in palette
     )
 
 
@@ -266,23 +294,26 @@ def test_brand_tokens_match_the_console_palette():
 
 
 def test_plan_json_cannot_close_a_script_block_or_inject_markup():
+    """Plan JSON cannot close a script block or inject markup."""
     source = firmware_source(title=HOSTILE, brand=HOSTILE, model=HOSTILE)
     built = build(packs.PACKS["firmware-release"], source)
-    html = plan.page_html(built)
+    html = video_plan.page_html(built)
     assert (
         html.count("</script>") == 2
     )  # the plan block and the runtime, nothing smuggled in
-    encoded = plan.plan_json(built)
+    encoded = video_plan.plan_json(built)
     assert "<" not in encoded and ">" not in encoded and "&" not in encoded
     assert json.loads(encoded)["scenes"][1]["data"]["name"].startswith(
         "</script>"
     )  # data intact
     assert (
-        plan.CSP.startswith("default-src 'none'") and "connect-src 'none'" in plan.CSP
+        video_plan.CSP.startswith("default-src 'none'")
+        and "connect-src 'none'" in video_plan.CSP
     )
 
 
 def test_the_render_page_treats_hostile_text_as_text():
+    """The render page treats hostile text as text."""
     ready, detail = capabilities.chromium_ready()
     assert ready, detail
     from apps.distribution.video.render import ChromiumFrames
@@ -309,6 +340,7 @@ def test_the_render_page_treats_hostile_text_as_text():
 
 
 def test_local_images_are_verified_and_remote_ones_ignored():
+    """Local images are verified and remote ones ignored."""
     from apps.distribution.video import art
 
     buffer = io.BytesIO()
@@ -349,8 +381,9 @@ def test_oversized_local_images_are_rejected_before_decode(monkeypatch, tmp_path
 BOXES = ".headline, .title, .kicker, .sub, .stat, .badge, .qr, .button, .site, .warn, .device-name, .lower-third, .point, .step, .bar-row, .device-stage"
 
 
-@pytest.mark.parametrize("preset", sorted(plan.PRESETS))
+@pytest.mark.parametrize("preset", sorted(video_plan.PRESETS))
 def test_text_stays_inside_the_platform_safe_zones(preset):
+    """Text stays inside the platform safe zones."""
     from apps.distribution.video.render import ChromiumFrames
 
     for pack, source in all_cases():
@@ -385,6 +418,7 @@ def test_text_stays_inside_the_platform_safe_zones(preset):
 
 
 def ffprobe(path: Path) -> dict:
+    """Return ffprobe."""
     ffmpeg = Path(capabilities.ffmpeg_path())
     binary = str(ffmpeg.with_name("ffprobe" + ffmpeg.suffix))
     run = subprocess.run(
@@ -406,6 +440,7 @@ def ffprobe(path: Path) -> dict:
 
 
 def loudness(path: Path) -> float:
+    """Return loudness."""
     run = subprocess.run(
         [
             capabilities.ffmpeg_path(),
@@ -431,7 +466,7 @@ def loudness(path: Path) -> float:
 def test_golden_clip_renders_a_valid_h264_video_with_normalised_audio(tmp_path):
     """A real 3-second render: Chromium frames, procedural music, ffmpeg H.264 + AAC."""
     pack = packs.PACKS["smoke"]
-    built = plan.build_plan(
+    built = video_plan.build_plan(
         pack.build(firmware_source(), "A", BRAND),
         preset="9x16",
         brand=BRAND,
@@ -462,6 +497,7 @@ def test_golden_clip_renders_a_valid_h264_video_with_normalised_audio(tmp_path):
 
 
 def test_frames_are_deterministic():
+    """Frames are deterministic."""
     from apps.distribution.video.render import ChromiumFrames
 
     built = build(packs.PACKS["firmware-release"], firmware_source())
@@ -473,6 +509,7 @@ def test_frames_are_deterministic():
 
 
 def test_procedural_music_has_the_requested_length_and_a_recorded_licence(tmp_path):
+    """Procedural music has the requested length and a recorded licence."""
     import wave
 
     path = audio.write_bed(tmp_path / "bed.wav", 2000, 3, [0, 1000])
@@ -482,6 +519,7 @@ def test_procedural_music_has_the_requested_length_and_a_recorded_licence(tmp_pa
 
 
 def test_encoder_command_follows_the_platform_recipe(tmp_path):
+    """Encoder command follows the platform recipe."""
     built = build(packs.PACKS["firmware-release"], firmware_source())
     command = render.FfmpegEncoder("ffmpeg").command(
         built, tmp_path, tmp_path / "f", tmp_path / "a.wav"
@@ -505,6 +543,8 @@ def test_encoder_command_follows_the_platform_recipe(tmp_path):
 
 
 class StubFrames:
+    """Stub frames used by these tests."""
+
     def __init__(self, _plan, delay=0.0):
         self.delay = delay
         buffer = io.BytesIO()
@@ -518,6 +558,7 @@ class StubFrames:
         return None
 
     def frame(self, _ms):
+        """Return frame."""
         import time
 
         time.sleep(self.delay)
@@ -525,10 +566,14 @@ class StubFrames:
 
 
 class StubEncoder:
+    """Stub encoder used by these tests."""
+
     def __init__(self):
         self.calls = 0
 
-    def encode(self, _plan, work, _frames, _soundtrack, _deadline):
+    def encode(self, plan, work, frames, soundtrack, deadline):
+        """Encode."""
+        del plan, frames, soundtrack, deadline
         self.calls += 1
         out = work / "out.mp4"
         out.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"x" * 4096)
@@ -536,6 +581,7 @@ class StubEncoder:
 
 
 def new_draft(**extra):
+    """Return new draft."""
     job, reason = videos.create(
         "firmware", "official:1", source=firmware_source(), **extra
     )
@@ -544,12 +590,14 @@ def new_draft(**extra):
 
 
 def queued(job):
+    """Return queued."""
     assert videos.request_render(job, dispatch=lambda pk: None)
     job.refresh_from_db()
     return job
 
 
 def render_stubbed(job, **extra):
+    """Render stubbed."""
     options = {
         "frames_factory": StubFrames,
         "encoder": StubEncoder(),
@@ -585,6 +633,7 @@ class MemoryStorage:
 
 
 def test_creation_is_idempotent_and_validates_content():
+    """Creation is idempotent and validates content."""
     first = new_draft()
     again, reason = videos.create("firmware", "official:1", source=firmware_source())
     assert again == first and "already exists" in reason
@@ -614,6 +663,7 @@ def test_creation_is_idempotent_and_validates_content():
 
 
 def test_state_machine_draft_to_ready_to_approved_to_posted():
+    """State machine draft to ready to approved to posted."""
     job = queued(new_draft())
     assert job.status == VideoJob.Status.RENDERING
     assert not videos.request_render(job, dispatch=lambda pk: None)  # already queued
@@ -702,12 +752,14 @@ def test_successful_render_replacement_removes_old_files_after_commit(
 
 
 def test_a_second_worker_cannot_render_the_same_job():
+    """A second worker cannot render the same job."""
     job = queued(new_draft())
     assert render_stubbed(job) == "ready"
     assert render_stubbed(job) == ""  # nothing left to claim
 
 
 def test_nothing_is_postable_without_approval():
+    """Nothing is postable without approval."""
     job = queued(new_draft())
     render_stubbed(job)
     job.refresh_from_db()
@@ -723,6 +775,7 @@ def test_nothing_is_postable_without_approval():
 
 
 def test_approve_requires_a_file():
+    """Approve requires a file."""
     job = new_draft()
     VideoJob.objects.filter(pk=job.pk).update(status="ready")
     job.refresh_from_db()
@@ -730,6 +783,7 @@ def test_approve_requires_a_file():
 
 
 def test_approving_releases_waiting_posts():
+    """Approving releases waiting posts."""
     from apps.distribution.models import Channel
 
     channel = Channel.objects.create(name="tt", kind="tiktok", enabled=False)
@@ -753,6 +807,7 @@ def test_approving_releases_waiting_posts():
 
 
 def test_the_render_deadline_kills_a_slow_renderer(tmp_path):
+    """The render deadline kills a slow renderer."""
     built = build(packs.PACKS["firmware-release"], firmware_source())
 
     def slow(plan_data):
@@ -772,20 +827,26 @@ def test_the_render_deadline_kills_a_slow_renderer(tmp_path):
 
 
 def test_parallel_workers_are_killed_on_timeout(tmp_path, monkeypatch):
+    """Parallel workers are killed on timeout."""
     killed: list[bool] = []
 
     class Hung:
+        """Hung used by these tests."""
+
         returncode = None
         stderr = None
 
         def poll(self):
+            """Return poll."""
             return self.returncode
 
         def kill(self):
+            """Return kill."""
             killed.append(True)
             self.returncode = -9
 
         def wait(self, timeout=None):
+            """Wait."""
             del timeout
             return self.returncode
 
@@ -804,6 +865,7 @@ def test_parallel_workers_are_killed_on_timeout(tmp_path, monkeypatch):
 
 
 def test_a_retryable_failure_requeues_and_a_final_one_stops(monkeypatch):
+    """A retryable failure requeues and a final one stops."""
     job = queued(new_draft())
     original = render.render_video
 
@@ -840,6 +902,7 @@ def test_a_retryable_failure_requeues_and_a_final_one_stops(monkeypatch):
 
 
 def test_missing_ffmpeg_fails_clearly_without_posting(monkeypatch):
+    """Missing ffmpeg fails clearly without posting."""
     monkeypatch.setattr(capabilities, "can_render", lambda: False)
     job = new_draft()
     assert not videos.request_render(job)
@@ -853,6 +916,7 @@ def test_missing_ffmpeg_fails_clearly_without_posting(monkeypatch):
 def test_publishing_enlists_one_draft_after_commit_and_never_twice(
     make_post, django_capture_on_commit_callbacks
 ):
+    """Publishing enlists one draft after commit and never twice."""
     with django_capture_on_commit_callbacks(execute=True):
         post = make_post("A brand new journal post about flashing")
     assert (
@@ -876,6 +940,7 @@ def test_publishing_enlists_one_draft_after_commit_and_never_twice(
 def test_a_bulk_import_cannot_flood_the_queue(
     make_post, django_capture_on_commit_callbacks
 ):
+    """A bulk import cannot flood the queue."""
     DistributionSettings.objects.update_or_create(pk=1, defaults={"video_daily_cap": 3})
     with django_capture_on_commit_callbacks(execute=True):
         for index in range(12):
@@ -895,6 +960,7 @@ def test_a_bulk_import_cannot_flood_the_queue(
 def test_automatic_drafts_can_be_switched_off(
     make_post, django_capture_on_commit_callbacks
 ):
+    """Automatic drafts can be switched off."""
     DistributionSettings.objects.update_or_create(
         pk=1, defaults={"video_auto_enlist": False}
     )
@@ -904,6 +970,7 @@ def test_automatic_drafts_can_be_switched_off(
 
 
 def test_retention_removes_old_files_but_keeps_approved_videos():
+    """Retention removes old files but keeps approved videos."""
     old_ready, kept = queued(new_draft()), queued(new_draft(hook="B"))
     render_stubbed(old_ready)
     render_stubbed(kept)
@@ -920,6 +987,7 @@ def test_retention_removes_old_files_but_keeps_approved_videos():
 
 
 def test_stale_renders_are_failed_by_the_sweep():
+    """Stale renders are failed by the sweep."""
     job = queued(new_draft())
     VideoJob.objects.filter(pk=job.pk).update(
         updated_at=timezone.now() - timedelta(hours=2)
@@ -930,6 +998,7 @@ def test_stale_renders_are_failed_by_the_sweep():
 
 
 def test_weekly_roundup_is_created_once_per_week(monkeypatch):
+    """Weekly roundup is created once per week."""
     monkeypatch.setattr(
         sources,
         "load",
@@ -943,6 +1012,7 @@ def test_weekly_roundup_is_created_once_per_week(monkeypatch):
 
 
 def test_params_snapshot_round_trips():
+    """Params snapshot round trips."""
     original = guide_source()
     job, _ = videos.create("blog", "post:2", source=original)
     assert job is not None
@@ -953,10 +1023,12 @@ def test_params_snapshot_round_trips():
 
 
 def videos_url():
+    """Return videos URL."""
     return reverse("admin:distribution_channel_videos")
 
 
 def ready_job():
+    """Return ready job."""
     job = queued(new_draft())
     render_stubbed(job)
     job.refresh_from_db()
@@ -964,6 +1036,7 @@ def ready_job():
 
 
 def test_videos_page_shows_the_capability_report_queue_and_filters(admin_client):
+    """Videos page shows the capability report queue and filters."""
     ready_job()
     response = admin_client.get(videos_url())
     body = response.content.decode()
@@ -988,8 +1061,9 @@ def test_videos_page_shows_the_capability_report_queue_and_filters(admin_client)
 
 
 def test_live_region_polls_only_while_something_renders(admin_client):
+    """Live region polls only while something renders."""
     job = queued(new_draft())
-    live = {"HTTP_HX_REQUEST": "true", "HTTP_HX_TARGET": "dist-videos-live"}
+    live = {"HTTP_HX_REQUEST": "true", "HTTP_HX_TARGET": "div#dist-videos-live"}
     busy = admin_client.get(videos_url(), **live).content.decode()
     assert (
         'id="dist-videos-live"' in busy
@@ -1002,6 +1076,7 @@ def test_live_region_polls_only_while_something_renders(admin_client):
 
 
 def test_approve_reject_and_bulk_follow_post_redirect_get(admin_client):
+    """Approve reject and bulk follow post redirect get."""
     one, two, three = ready_job(), None, None
     approve = reverse(
         "admin:distribution_channel_video_decide", args=[one.pk, "approve"]
@@ -1022,6 +1097,7 @@ def test_approve_reject_and_bulk_follow_post_redirect_get(admin_client):
             preset="1x1",
         )[0]
     )
+    assert three is not None
     render_stubbed(three)
     reject = reverse("admin:distribution_channel_video_decide", args=[two.pk, "reject"])
     admin_client.post(reject, {"note": "Caption too long"})
@@ -1042,6 +1118,7 @@ def test_approve_reject_and_bulk_follow_post_redirect_get(admin_client):
 
 
 def test_create_and_render_posts_validate_input(admin_client, make_post):
+    """Create and render posts validate input."""
     post = make_post("A post that gets a manual video here")
     url = reverse("admin:distribution_channel_video_create")
     ok = admin_client.post(
@@ -1066,6 +1143,7 @@ def test_create_and_render_posts_validate_input(admin_client, make_post):
 
 
 def test_scheduling_needs_an_approved_video(admin_client, make_post, make_channel):
+    """Scheduling needs an approved video."""
     post = make_post("A post whose video will be scheduled soon")
     channel = make_channel("tiktok", name="tt-main")
     job, _ = videos.create("blog", f"post:{post.pk}", pack_slug="blog-post")
@@ -1084,6 +1162,7 @@ def test_scheduling_needs_an_approved_video(admin_client, make_post, make_channe
 
 
 def test_permissions_gate_every_video_action(staff_client):
+    """Permissions gate every video action."""
     job = ready_job()
     viewer = staff_client("view_videojob")
     nobody = staff_client()
@@ -1113,6 +1192,7 @@ def test_permissions_gate_every_video_action(staff_client):
 
 
 def test_media_is_streamed_to_staff_with_ranges_and_never_cached(admin_client):
+    """Media is streamed to staff with ranges and never cached."""
     job = ready_job()
     url = reverse("admin:distribution_channel_video_media", args=[job.pk, "video"])
     full = admin_client.get(url)
@@ -1155,6 +1235,7 @@ def test_media_is_streamed_to_staff_with_ranges_and_never_cached(admin_client):
 
 
 def test_the_tab_and_picker_link_to_videos(admin_client):
+    """The tab and picker link to videos."""
     body = admin_client.get(
         reverse("admin:distribution_channel_dashboard")
     ).content.decode()

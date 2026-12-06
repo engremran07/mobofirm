@@ -1,3 +1,5 @@
+"""Browser coverage for public pages, homepage blocks, and footer navigation."""
+
 from __future__ import annotations
 
 import pytest
@@ -16,6 +18,7 @@ from tests.frontend.browser_support import chromium, ready, visit_all, watch
 
 @pytest.mark.django_db(transaction=True)
 def test_seeded_pages_render_without_console_csp_or_overflow_problems(live_server):
+    """Render seeded public pages without browser, CSP, or overflow errors."""
     call_command("seed_pages")
     paths = [reverse("pages:index")] + [
         reverse("pages:page", kwargs={"slug": slug})
@@ -45,6 +48,7 @@ def test_seeded_pages_render_without_console_csp_or_overflow_problems(live_serve
 def test_contents_links_jump_to_headings_and_the_page_has_one_main_landmark(
     live_server,
 ):
+    """Verify contents links, page landmarks, and breadcrumb navigation."""
     call_command("seed_pages")
     failures: list[str] = []
     with chromium() as browser:
@@ -74,6 +78,7 @@ def test_contents_links_jump_to_headings_and_the_page_has_one_main_landmark(
 def test_contents_box_sits_beside_the_article_on_wide_screens_and_above_it_on_phones(
     live_server,
 ):
+    """Place the contents box beside or above the article by viewport width."""
     call_command("seed_pages")
     url = f"{live_server.url}{reverse('pages:page', kwargs={'slug': 'privacy'})}"
     with chromium() as browser:
@@ -96,6 +101,7 @@ def test_contents_box_sits_beside_the_article_on_wide_screens_and_above_it_on_ph
 
 @pytest.mark.django_db(transaction=True)
 def test_help_index_uses_help_urls_and_separates_widgets_from_page_cards(live_server):
+    """Keep help widgets and page cards distinct and correctly navigable."""
     call_command("seed_pages")
     brand = Brand.objects.create(name="Spacing Brand", slug="spacing-brand")
     model = Model.objects.create(brand=brand, name="S1", slug="s1")
@@ -117,7 +123,7 @@ def test_help_index_uses_help_urls_and_separates_widgets_from_page_cards(live_se
         widgets = page.locator(".widget-grid").bounding_box()
         assert cards and widgets
         assert widgets["y"] - (cards["y"] + cards["height"]) >= 24
-        assert page.locator(".card-grid a[href^='/pages/']").count() == 0
+        assert not page.locator(".card-grid a[href^='/pages/']").count()
 
         dimensions = page.evaluate(
             "() => ({width: document.documentElement.clientWidth, "
@@ -144,6 +150,7 @@ def test_help_index_uses_help_urls_and_separates_widgets_from_page_cards(live_se
 
 @pytest.mark.django_db(transaction=True)
 def test_homepage_integration_blocks_and_footer_navigation(live_server):
+    """Verify homepage content and footer links reach their public destinations."""
     call_command("seed_pages")
     brand = Brand.objects.create(name="Browser Brand", slug="browser-brand")
     model = Model.objects.create(brand=brand, name="B1", slug="b1")

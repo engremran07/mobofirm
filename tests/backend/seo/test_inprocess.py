@@ -1,3 +1,5 @@
+"""Tests for inprocess."""
+
 from __future__ import annotations
 
 from django.test import TestCase, override_settings
@@ -14,7 +16,10 @@ HOSTS = ["example.org", "testserver", "localhost"]
 
 @override_settings(SITE_URL=SITE, ALLOWED_HOSTS=HOSTS)
 class InProcessFetcherTests(TestCase):
+    """In process fetcher tests."""
+
     def test_serves_pages_through_the_real_url_conf(self):
+        """Serves pages through the real URL conf."""
         make_catalog()
 
         result = InProcessFetcher().fetch(
@@ -28,6 +33,7 @@ class InProcessFetcherTests(TestCase):
         self.assertEqual(result.redirects, ())
 
     def test_follows_redirects_and_records_the_chain(self):
+        """Follows redirects and records the chain."""
         Redirect.objects.create(
             source="/old-atlas/", target="/firmwares/nova/atlas-one/"
         )
@@ -40,6 +46,7 @@ class InProcessFetcherTests(TestCase):
         self.assertEqual(result.redirects[0][0], 301)
 
     def test_other_hosts_and_methods_are_refused(self):
+        """Other hosts and methods are refused."""
         with self.assertRaises(BlockedDestination):
             InProcessFetcher().fetch(
                 "https://evil.example/", allowed_hosts=frozenset({"example.org"})
@@ -48,12 +55,16 @@ class InProcessFetcherTests(TestCase):
             InProcessFetcher().fetch(f"{SITE}/", method="DELETE")
 
     def test_missing_pages_return_their_status(self):
+        """Missing pages return their status."""
         self.assertEqual(InProcessFetcher().fetch(f"{SITE}/no/such/page/").status, 404)
 
 
 class TransportChoiceTests(TestCase):
+    """Transport choice tests."""
+
     @override_settings(ALLOWED_HOSTS=HOSTS)
     def test_the_site_crawls_itself_in_process_and_others_over_http(self):
+        """The site crawls itself in process and others over HTTP."""
         self.assertTrue(self_crawl(SITE))
         self.assertFalse(self_crawl("https://elsewhere.example"))
         self.assertIsInstance(choose_fetcher(SITE), InProcessFetcher)
@@ -63,16 +74,21 @@ class TransportChoiceTests(TestCase):
 
     @override_settings(ALLOWED_HOSTS=HOSTS, SEO_CRAWL_TRANSPORT="http")
     def test_the_transport_can_be_forced_to_http(self):
+        """The transport can be forced to HTTP."""
         self.assertFalse(self_crawl(SITE))
 
     @override_settings(ALLOWED_HOSTS=["other"], SEO_CRAWL_TRANSPORT="inprocess")
     def test_the_transport_can_be_forced_in_process(self):
+        """The transport can be forced in process."""
         self.assertTrue(self_crawl(SITE))
 
 
 @override_settings(SITE_URL=SITE, ALLOWED_HOSTS=HOSTS)
 class SelfCrawlTests(TestCase):
+    """Self crawl tests."""
+
     def test_a_render_crawl_completes_without_a_network_and_stores_link_counts(self):
+        """A render crawl completes without a network and stores link counts."""
         make_catalog()
         scan.run_scan()
 

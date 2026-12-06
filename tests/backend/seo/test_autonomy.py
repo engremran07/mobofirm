@@ -1,10 +1,11 @@
+"""Tests for autonomy."""
+
 from __future__ import annotations
 
 import json
 from datetime import timedelta
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -12,12 +13,14 @@ from apps.firmwares.models import OfficialFirmware
 from apps.seo import autonomy, entity_graph, indexnow, jobs, ledger
 from apps.seo.fetcher import BlockedDestination, FetchError, FetchResult
 from apps.seo.models import ChangeLedger, Redirect, SEOJob, SEOSettings
+from apps.users.models import CustomUser
 from tests.backend.seo.seo_helpers import SITE, make_catalog
 
 Mode = SEOSettings.AutonomyMode
 
 
 def set_mode(mode, **extra):
+    """Set mode."""
     row = SEOSettings.get_solo()
     row.autonomy_mode = mode
     for key, value in extra.items():
@@ -27,6 +30,7 @@ def set_mode(mode, **extra):
 
 
 def submit_redirect(source="/old/", target="/new/", key=None, kind="redirect_create"):
+    """Submit redirect."""
     return autonomy.submit_change(
         kind=kind,
         action=ChangeLedger.Action.CREATE,
@@ -46,7 +50,10 @@ def submit_redirect(source="/old/", target="/new/", key=None, kind="redirect_cre
 
 
 class PolicyGateTests(TestCase):
+    """Policy gate tests."""
+
     def test_off_mode_records_and_applies_nothing(self):
+        """Off mode records and applies nothing."""
         set_mode(Mode.OFF)
 
         self.assertIsNone(submit_redirect())
@@ -54,6 +61,7 @@ class PolicyGateTests(TestCase):
         self.assertEqual(Redirect.objects.count(), 0)
 
     def test_suggest_mode_only_proposes(self):
+        """Suggest mode only proposes."""
         set_mode(Mode.SUGGEST)
 
         entry = submit_redirect()
@@ -64,6 +72,7 @@ class PolicyGateTests(TestCase):
         self.assertEqual(Redirect.objects.count(), 0)
 
     def test_safe_autopilot_applies_low_risk_and_holds_the_rest(self):
+        """Safe autopilot applies low risk and holds the rest."""
         set_mode(Mode.SAFE_AUTOPILOT)
 
         low = submit_redirect()
@@ -80,6 +89,7 @@ class PolicyGateTests(TestCase):
         )
 
     def test_full_mode_applies_high_risk_but_never_protected_policies(self):
+        """Full mode applies high risk but never protected policies."""
         set_mode(Mode.FULL)
 
         high = submit_redirect("/a/", "/b/", kind="redirect_retarget")
@@ -92,6 +102,7 @@ class PolicyGateTests(TestCase):
         self.assertEqual(unknown.status, ChangeLedger.Status.PROPOSED)
 
     def test_disabled_seo_never_records(self):
+        """Disabled SEO never records."""
         row = set_mode(Mode.FULL)
         row.seo_enabled = False
         row.save()
@@ -99,6 +110,7 @@ class PolicyGateTests(TestCase):
         self.assertIsNone(submit_redirect())
 
     def test_changes_are_idempotent_by_key(self):
+        """Changes are idempotent by key."""
         set_mode(Mode.SAFE_AUTOPILOT)
 
         first = submit_redirect()
@@ -110,6 +122,7 @@ class PolicyGateTests(TestCase):
         self.assertEqual(Redirect.objects.count(), 1)
 
     def test_invalid_changes_fail_visibly_instead_of_applying(self):
+        """Invalid changes fail visibly instead of applying."""
         set_mode(Mode.FULL)
         Redirect.objects.create(source="/b/", target="/a/")
 
@@ -124,6 +137,7 @@ class PolicyGateTests(TestCase):
         self.assertEqual(Redirect.objects.count(), 1)
 
     def test_a_failed_verification_rolls_the_write_back(self):
+        """A failed verification rolls the write back."""
         set_mode(Mode.SAFE_AUTOPILOT)
 
         with mock.patch.object(
@@ -138,13 +152,16 @@ class PolicyGateTests(TestCase):
 
 
 class ApprovalAndRollbackTests(TestCase):
+    """Approval and rollback tests."""
+
     def setUp(self):
         set_mode(Mode.SUGGEST)
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="approver", email="a@example.com", password="pw-123456-x"
         )
 
     def test_approval_applies_and_records_the_decider(self):
+        """Approval applies and records the decider."""
         entry = submit_redirect()
         assert entry is not None
 
@@ -155,6 +172,7 @@ class ApprovalAndRollbackTests(TestCase):
         self.assertTrue(Redirect.objects.filter(source="/old/").exists())
 
     def test_rejection_leaves_state_untouched_and_blocks_reapproval(self):
+        """Rejection leaves state untouched and blocks reapproval."""
         entry = submit_redirect()
         assert entry is not None
 
@@ -166,6 +184,7 @@ class ApprovalAndRollbackTests(TestCase):
             ledger.approve(entry, self.user)
 
     def test_rollback_of_a_create_removes_the_row(self):
+        """Rollback of a create removes the row."""
         proposed = submit_redirect()
         assert proposed is not None
         entry = ledger.approve(proposed, self.user)
@@ -178,6 +197,7 @@ class ApprovalAndRollbackTests(TestCase):
             ledger.rollback(entry, self.user)
 
     def test_rollback_of_an_update_restores_the_previous_value(self):
+        """Rollback of an update restores the previous value."""
         redirect = Redirect.objects.create(source="/one/", target="/two/")
         entry = autonomy.submit_change(
             kind="redirect_flatten",
@@ -201,6 +221,7 @@ class ApprovalAndRollbackTests(TestCase):
         self.assertEqual(redirect.target, "/two/")
 
     def test_rollback_refuses_when_the_target_changed_since(self):
+        """Rollback refuses when the target changed since."""
         redirect = Redirect.objects.create(source="/one/", target="/two/")
         entry = autonomy.submit_change(
             kind="redirect_flatten",
@@ -225,6 +246,7 @@ class ApprovalAndRollbackTests(TestCase):
         )
 
     def test_manual_edits_are_ledgered_and_reversible(self):
+        """Manual edits are ledgered and reversible."""
         redirect = Redirect.objects.create(source="/m/", target="/n/")
         before = ledger.serialize(redirect)
         redirect.target = "/o/"
@@ -245,6 +267,7 @@ class ApprovalAndRollbackTests(TestCase):
         self.assertEqual(redirect.target, "/n/")
 
     def test_deleted_rows_can_be_restored(self):
+        """Deleted rows can be restored."""
         redirect = Redirect.objects.create(source="/gone/", target="/there/")
         before = ledger.serialize(redirect)
         pk = redirect.pk
@@ -265,6 +288,7 @@ class ApprovalAndRollbackTests(TestCase):
         self.assertEqual((restored.source, restored.target), ("/gone/", "/there/"))
 
     def test_only_listed_models_can_be_changed(self):
+        """Only listed models can be changed."""
         entry = ChangeLedger.objects.create(
             idempotency_key="bad",
             kind="redirect_create",
@@ -281,10 +305,13 @@ class ApprovalAndRollbackTests(TestCase):
 
 
 class FakeIndexNowFetcher:
+    """Fake index now fetcher used by these tests."""
+
     def __init__(self, status=200, error=None):
         self.status, self.error, self.calls = status, error, []
 
     def fetch(self, url, **kwargs):
+        """Fetch."""
         self.calls.append((url, kwargs))
         if self.error:
             raise self.error
@@ -293,12 +320,16 @@ class FakeIndexNowFetcher:
 
 @override_settings(SITE_URL=SITE)
 class IndexNowTests(TestCase):
+    """Index now tests."""
+
     def enable(self):
+        """Enable."""
         return set_mode(
             Mode.SAFE_AUTOPILOT, indexnow_enabled=True, indexnow_key="abc123def4567890"
         )
 
     def test_submission_uses_the_safe_fetcher_and_only_own_urls(self):
+        """Submission uses the safe fetcher and only own URLs."""
         self.enable()
         fake = FakeIndexNowFetcher(202)
 
@@ -319,6 +350,7 @@ class IndexNowTests(TestCase):
         self.assertEqual(payload["keyLocation"], f"{SITE}/abc123def4567890.txt")
 
     def test_disabled_or_unconfigured_submission_is_an_error_not_a_success(self):
+        """Disabled or unconfigured submission is an error not a success."""
         with self.assertRaises(indexnow.IndexNowError):
             indexnow.submit([f"{SITE}/a/"])
         self.enable()
@@ -326,6 +358,7 @@ class IndexNowTests(TestCase):
             indexnow.submit([f"{SITE}/a/"])
 
     def test_rejections_and_network_failures_are_classified(self):
+        """Rejections and network failures are classified."""
         self.enable()
         cases = [
             (FakeIndexNowFetcher(403), False),
@@ -346,10 +379,14 @@ class IndexNowTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class ContentEventJobTests(TestCase):
+    """Content event job tests."""
+
     def publish_post(self):
+        """Publish post."""
         return make_catalog().post
 
     def test_publishing_records_one_idempotent_job_after_commit(self):
+        """Publishing records one idempotent job after commit."""
         set_mode(Mode.SAFE_AUTOPILOT)
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -370,12 +407,14 @@ class ContentEventJobTests(TestCase):
         self.assertTrue(job.payload["public"])
 
     def test_no_job_is_recorded_before_commit_or_when_off(self):
+        """No job is recorded before commit or when off."""
         set_mode(Mode.OFF)
         with self.captureOnCommitCallbacks(execute=True):
             self.publish_post()
         self.assertEqual(SEOJob.objects.count(), 0)
 
     def test_duplicate_delivery_collapses_on_the_job_key(self):
+        """Duplicate delivery collapses on the job key."""
         set_mode(Mode.SAFE_AUTOPILOT)
         moment = timezone.now()
         first = jobs.record_content_change(
@@ -390,6 +429,7 @@ class ContentEventJobTests(TestCase):
         self.assertEqual(SEOJob.objects.count(), 1)
 
     def job_for(self, post, **payload):
+        """Return job for."""
         return SEOJob.objects.filter(
             payload__label="blog.post",
             payload__pk=str(post.pk),
@@ -397,6 +437,7 @@ class ContentEventJobTests(TestCase):
         ).get()
 
     def test_a_moved_public_url_gets_a_redirect_and_an_indexnow_ping(self):
+        """A moved public URL gets a redirect and an indexnow ping."""
         set_mode(
             Mode.SAFE_AUTOPILOT, indexnow_enabled=True, indexnow_key="abc123def4567890"
         )
@@ -431,6 +472,7 @@ class ContentEventJobTests(TestCase):
         self.assertEqual(entry.after["target"], "/blog/renamed-guide/")
 
     def test_suggest_mode_proposes_the_redirect_without_applying_or_pinging(self):
+        """Suggest mode proposes the redirect without applying or pinging."""
         set_mode(Mode.SUGGEST)
         with self.captureOnCommitCallbacks(execute=True):
             post = self.publish_post()
@@ -452,6 +494,7 @@ class ContentEventJobTests(TestCase):
         self.assertEqual(entry.after["source"], old_path)
 
     def test_unpublishing_notifies_without_inventing_a_redirect(self):
+        """Unpublishing notifies without inventing a redirect."""
         set_mode(Mode.SAFE_AUTOPILOT)
         with self.captureOnCommitCallbacks(execute=True):
             post = self.publish_post()
@@ -467,6 +510,7 @@ class ContentEventJobTests(TestCase):
         self.assertEqual(Redirect.objects.count(), 0)
 
     def test_deleting_published_content_records_a_job(self):
+        """Deleting published content records a job."""
         set_mode(Mode.SAFE_AUTOPILOT)
         with self.captureOnCommitCallbacks(execute=True):
             post = self.publish_post()
@@ -479,6 +523,7 @@ class ContentEventJobTests(TestCase):
         self.assertTrue(job.payload["previous_public"])
 
     def test_firmware_publication_is_observed_through_its_registered_source(self):
+        """Firmware publication is observed through its registered source."""
         set_mode(Mode.SAFE_AUTOPILOT)
         data = make_catalog()
         SEOJob.objects.all().delete()
@@ -494,6 +539,7 @@ class ContentEventJobTests(TestCase):
         self.assertIn("firmwares.officialfirmware", labels)
 
     def test_edits_that_do_not_change_publication_state_do_not_spam_firmware_jobs(self):
+        """Edits that do not change publication state do not spam firmware jobs."""
         set_mode(Mode.SAFE_AUTOPILOT)
         data = make_catalog()
         SEOJob.objects.all().delete()
@@ -509,7 +555,10 @@ class ContentEventJobTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class JobExecutionTests(TestCase):
+    """Job execution tests."""
+
     def moved_job(self, **extra):
+        """Return moved job."""
         set_mode(
             Mode.SAFE_AUTOPILOT,
             indexnow_enabled=True,
@@ -525,6 +574,7 @@ class JobExecutionTests(TestCase):
         )
 
     def test_transient_failures_back_off_and_eventually_fail_visibly(self):
+        """Transient failures back off and eventually fail visibly."""
         job = self.moved_job()
         assert job is not None
         fake = FakeIndexNowFetcher(503)
@@ -549,6 +599,7 @@ class JobExecutionTests(TestCase):
         self.assertEqual(job.attempts, job.max_attempts)
 
     def test_permanent_rejections_fail_immediately_and_are_never_success(self):
+        """Permanent rejections fail immediately and are never success."""
         job = self.moved_job()
         assert job is not None
 
@@ -562,6 +613,7 @@ class JobExecutionTests(TestCase):
         self.assertEqual(job.attempts, 1)
 
     def test_a_job_with_nothing_to_do_is_skipped_not_succeeded(self):
+        """A job with nothing to do is skipped not succeeded."""
         set_mode(Mode.SUGGEST)
         job = jobs.record_content_change(
             "blog.post",
@@ -578,6 +630,7 @@ class JobExecutionTests(TestCase):
         self.assertEqual(job.status, SEOJob.Status.SKIPPED)
 
     def test_a_failed_redirect_marks_the_job_failed(self):
+        """A failed redirect marks the job failed."""
         set_mode(Mode.SAFE_AUTOPILOT)
         Redirect.objects.create(source="/blog/new/", target="/blog/old/")
         job = jobs.record_content_change(
@@ -596,6 +649,7 @@ class JobExecutionTests(TestCase):
         self.assertIn("failed", job.last_error)
 
     def test_unknown_job_kinds_and_stale_running_jobs(self):
+        """Unknown job kinds and stale running jobs."""
         unknown = SEOJob.objects.create(kind="mystery", job_key="mystery:1")
         stale = SEOJob.objects.create(
             kind=jobs.CONTENT_CHANGED,
@@ -616,6 +670,7 @@ class JobExecutionTests(TestCase):
         self.assertIn(stale.status, {SEOJob.Status.SKIPPED, SEOJob.Status.SUCCEEDED})
 
     def test_celery_tasks_and_beat_schedule_reference_real_tasks(self):
+        """Celery tasks and beat schedule reference real tasks."""
         from django.conf import settings
 
         from apps.seo import tasks
@@ -640,7 +695,10 @@ class JobExecutionTests(TestCase):
 
 
 class EntityGraphTests(TestCase):
+    """Entity graph tests."""
+
     def test_graph_is_built_only_from_real_relations_and_is_rebuildable(self):
+        """Graph is built only from real relations and is rebuildable."""
         data = make_catalog()
 
         counts = entity_graph.rebuild()

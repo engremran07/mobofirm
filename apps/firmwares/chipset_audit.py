@@ -1,10 +1,11 @@
 """Audit and prune chipset rows outside the smartphone/tablet SoC allow-list.
 
 The catalogue only covers phone and tablet SoCs (see
-:data:`apps.firmwares.chipsets.SUPPORTED_CHIPSET_VENDORS`). Chipset rows of any other
-vendor (for example Intel) were created by older free-text resolution. This module
-reports them with everything that references them and removes only the rows nothing
-references; a referenced row is never deleted.
+:data:`apps.firmwares.chipsets.SUPPORTED_CHIPSET_VENDORS`). Chipset rows for
+unsupported vendors or parts (for example Amlogic TV/display or Intel laptop parts)
+may come from older free-text resolution. This module reports them with everything
+that references them and removes only unreferenced rows. A referenced row is never
+deleted.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from dataclasses import dataclass, field
 
 from django.db import transaction
 
-from .chipsets import is_supported_vendor
+from .chipsets import canonical_vendor, normalize_chipset
 from .models import (
     AutomatedBlogLink,
     Chipset,
@@ -72,14 +73,21 @@ def _references(chipset: Chipset) -> dict[str, int]:
 
 
 def unsupported_chipsets() -> list[ChipsetUsage]:
-    """Chipset rows whose vendor is outside the allow-list, with their references."""
+    """Unsupported vendor/part rows and their references."""
     return [
         ChipsetUsage(chipset, _references(chipset))
         for chipset in Chipset.objects.select_related("vendor").order_by(
             "vendor__name", "name"
         )
-        if not is_supported_vendor(chipset.vendor.name)
+        if not _is_supported_chipset(chipset)
     ]
+
+
+def _is_supported_chipset(chipset: Chipset) -> bool:
+    normalized = normalize_chipset(chipset.display_name)
+    return bool(
+        normalized and normalized.vendor == canonical_vendor(chipset.vendor.name)
+    )
 
 
 def prune_unreferenced(usages: list[ChipsetUsage]) -> int:

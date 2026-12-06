@@ -46,6 +46,7 @@ MODELS = (
 def test_every_wallet_model_is_registered_and_its_changelist_loads(
     admin_client: Client,
 ) -> None:
+    """Every wallet model is registered and its changelist loads."""
     services.sync_registry()
     registered = {
         model._meta.model_name
@@ -63,6 +64,7 @@ def test_every_wallet_model_is_registered_and_its_changelist_loads(
 
 
 def test_the_ledger_is_read_only_in_the_admin(admin_client: Client, user: Any) -> None:
+    """The ledger is read only in the admin."""
     entry = services.credit(user, 5, reason=LedgerReason.TOPUP, key="admin:ledger")
 
     detail = admin_client.get(
@@ -82,6 +84,7 @@ def test_the_ledger_is_read_only_in_the_admin(admin_client: Client, user: Any) -
 def test_wallet_detail_shows_ledger_tabs_and_the_integrity_check(
     admin_client: Client, user: Any
 ) -> None:
+    """Wallet detail shows ledger tabs and the integrity check."""
     services.credit(user, 5, reason=LedgerReason.TOPUP, key="admin:wallet")
     wallet = Wallet.objects.get(user=user)
 
@@ -94,6 +97,7 @@ def test_wallet_detail_shows_ledger_tabs_and_the_integrity_check(
 def test_staff_adjustment_dialog_changes_the_balance_with_a_reason(
     admin_client: Client, user: Any
 ) -> None:
+    """Staff adjustment dialog changes the balance with a reason."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="admin:fund")
     wallet = Wallet.objects.get(user=user)
     url = reverse("admin:wallet_wallet_adjust_balance", args=[wallet.pk])
@@ -112,6 +116,7 @@ def test_staff_adjustment_dialog_changes_the_balance_with_a_reason(
 
 
 def test_adjustment_without_the_permission_is_denied(user: Any, make_user: Any) -> None:
+    """Adjustment without the permission is denied."""
     clerk = make_user("clerk")
     clerk.is_staff = True
     clerk.save()
@@ -136,6 +141,7 @@ def test_adjustment_without_the_permission_is_denied(user: Any, make_user: Any) 
 
 
 def test_freeze_and_unfreeze_dialogs(admin_client: Client, user: Any) -> None:
+    """Freeze and unfreeze dialogs."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="admin:fund3")
     wallet = Wallet.objects.get(user=user)
 
@@ -156,6 +162,7 @@ def test_freeze_and_unfreeze_dialogs(admin_client: Client, user: Any) -> None:
 def test_topup_confirmation_dialog_grants_the_credits_once(
     admin_client: Client, user: Any
 ) -> None:
+    """Topup confirmation dialog grants the credits once."""
     request = services.request_topup(user, 100)
     url = reverse("admin:wallet_topuprequest_confirm_topup", args=[request.pk])
 
@@ -171,6 +178,7 @@ def test_topup_confirmation_dialog_grants_the_credits_once(
 def test_payout_dialogs_walk_the_request_through_its_states(
     admin_client: Client, user: Any
 ) -> None:
+    """Payout dialogs walk the request through its states."""
     services.credit(user, 600, reason=LedgerReason.EARNING, key="admin:sale")
     payout = services.request_payout(user, 600, method="bank", destination="DE00")
 
@@ -192,6 +200,7 @@ def test_payout_dialogs_walk_the_request_through_its_states(
 def test_payout_rejection_dialog_requires_a_reason_and_refunds(
     admin_client: Client, user: Any
 ) -> None:
+    """Payout rejection dialog requires a reason and refunds."""
     services.credit(user, 600, reason=LedgerReason.EARNING, key="admin:sale2")
     payout = services.request_payout(user, 600, method="bank", destination="DE00")
     url = reverse("admin:wallet_payoutrequest_reject_request", args=[payout.pk])
@@ -209,6 +218,7 @@ def test_payout_rejection_dialog_requires_a_reason_and_refunds(
 def test_reward_rules_are_editable_but_not_creatable(
     admin_client: Client, rule: Any
 ) -> None:
+    """Reward rules are editable but not creatable."""
     change = reverse("admin:wallet_rewardrule_change", args=[rule.pk])
 
     assert admin_client.get(change).status_code == 200
@@ -216,6 +226,7 @@ def test_reward_rules_are_editable_but_not_creatable(
 
 
 def test_wallet_settings_singleton_page_loads(admin_client: Client) -> None:
+    """Wallet settings singleton page loads."""
     WalletSettings.get_solo()
 
     response = admin_client.get(
@@ -229,6 +240,7 @@ def test_wallet_settings_singleton_page_loads(admin_client: Client) -> None:
 def test_a_wallet_form_can_never_write_the_counters_back(
     admin_client: Client, user: Any
 ) -> None:
+    """A wallet form can never write the counters back."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="admin:stale")
     wallet = Wallet.objects.get(user=user)
     url = reverse("admin:wallet_wallet_change", args=[wallet.pk])
@@ -242,6 +254,7 @@ def test_a_wallet_form_can_never_write_the_counters_back(
 def test_request_records_change_only_through_their_actions(
     admin_client: Client, user: Any
 ) -> None:
+    """Request records change only through their actions."""
     topup = services.request_topup(user, 100)
 
     response = admin_client.post(
@@ -258,6 +271,7 @@ def test_request_records_change_only_through_their_actions(
 def test_wallet_page_pages_the_ledger_instead_of_listing_every_row(
     admin_client: Client, user: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Wallet page pages the ledger instead of listing every row."""
     monkeypatch.setattr(wallet_admin.WalletLedgerInline, "per_page", 3)
     for number in range(1, 6):
         services.credit(
@@ -280,6 +294,7 @@ def test_wallet_page_pages_the_ledger_instead_of_listing_every_row(
 def test_repair_records_are_read_only_in_the_admin(
     admin_client: Client, user: Any, staff: Any
 ) -> None:
+    """Repair records are read only in the admin."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="admin:repair")
     wallet = Wallet.objects.get(user=user)
     with ledger_posting():
@@ -305,6 +320,7 @@ def test_repair_records_are_read_only_in_the_admin(
 def test_the_ledger_changelist_does_not_query_per_row(
     admin_client: Client, make_user: Any
 ) -> None:
+    """The ledger changelist does not query per row."""
     url = reverse("admin:wallet_ledgerentry_changelist")
 
     def count_queries() -> int:

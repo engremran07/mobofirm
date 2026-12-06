@@ -5,7 +5,6 @@ import re
 
 import pytest
 from django.conf import settings as django_settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import Error as PlaywrightError
@@ -19,7 +18,9 @@ from apps.seo.models import (
     LinkSuggestion,
     Redirect,
     SEOJob,
+    SEOSettings,
 )
+from apps.users.models import CustomUser
 from tests.backend.seo.seo_helpers import SITE, make_catalog, make_post
 from tests.frontend.browser_support import (
     chromium,
@@ -48,7 +49,7 @@ def launch(playwright):
     try:
         return playwright.chromium.launch()
     except PlaywrightError as error:
-        pytest.fail(
+        return pytest.fail(
             "Chromium is required for SEO browser checks. Install it with "
             f"`python -m playwright install chromium`.\n{error}"
         )
@@ -85,7 +86,7 @@ def test_sitemaps_and_robots_render_without_csp_or_console_errors(live_server):
         page.goto(f"{live_server.url}/sitemap.xml", wait_until="load")
         assert (
             page.evaluate("getComputedStyle(document.documentElement).display")
-            == "block"
+            == "flex"
         )
         assert page.locator("sitemapindex > sitemap").count() > 0
         assert "Mobofirm sitemap index" in page.evaluate(
@@ -119,8 +120,67 @@ def test_sitemaps_and_robots_render_without_csp_or_console_errors(live_server):
         )
         browser.close()
 
-    assert errors == []
-    assert warnings == []
+    assert not errors
+    assert not warnings
+
+
+@pytest.mark.django_db(transaction=True)
+def test_footer_sitemap_link_tracks_setting_without_overflow_or_browser_errors(
+    live_server,
+):
+    """Expose the sitemap footer link only while sitemap generation is enabled."""
+    settings_row = SEOSettings.get_solo()
+    settings_row.sitemap_enabled = True
+    settings_row.save()
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page()
+        collect_errors(page, errors)
+        page.on(
+            "console",
+            lambda message: (
+                warnings.append(message.text) if message.type == "warning" else None
+            ),
+        )
+        for width in (360, 768, 1365):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.goto(f"{live_server.url}/", wait_until="load")
+            assert (
+                page.get_by_role(
+                    "link", name="XML sitemap", include_hidden=True
+                ).count()
+                == 1
+            )
+            dimensions = overflow(page)
+            assert dimensions["document"] <= dimensions["viewport"] + 1
+        browser.close()
+
+    settings_row.sitemap_enabled = False
+    settings_row.save()
+
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 360, "height": 900})
+        collect_errors(page, errors)
+        page.on(
+            "console",
+            lambda message: (
+                warnings.append(message.text) if message.type == "warning" else None
+            ),
+        )
+        page.goto(f"{live_server.url}/", wait_until="load")
+        assert not page.get_by_role(
+            "link", name="XML sitemap", include_hidden=True
+        ).count()
+        dimensions = overflow(page)
+        assert dimensions["document"] <= dimensions["viewport"] + 1
+        browser.close()
+
+    assert not errors
+    assert not warnings
 
 
 @pytest.mark.django_db(transaction=True)
@@ -158,7 +218,7 @@ def test_view_source_head_is_correct_on_key_public_pages(live_server, settings):
             assert len(head.robots_meta) == 1, path
             assert head.canonicals == [f"{SITE}{'/' if path == '/' else path}"], path
             assert "x-robots-tag" not in raw.headers, path
-            assert head.jsonld_errors == 0
+            assert not head.jsonld_errors
             assert "BreadcrumbList" in head.jsonld_types or path == "/"
 
             page.goto(url, wait_until="load")
@@ -186,7 +246,7 @@ def test_view_source_head_is_correct_on_key_public_pages(live_server, settings):
             assert dimensions["document"] <= dimensions["viewport"] + 1, path
         browser.close()
 
-    assert errors == []
+    assert not errors
 
 
 @pytest.mark.django_db(transaction=True)
@@ -205,7 +265,7 @@ def test_noindex_surfaces_in_the_served_head_for_search_and_variants(
         ):
             head = parse_html(page.request.get(f"{live_server.url}{path}").text())
             assert head.robots_meta[0].startswith("noindex"), path
-            assert head.jsonld_types == []
+            assert not head.jsonld_types
         admin = page.request.get(f"{live_server.url}/admin/login/")
         assert admin.headers["x-robots-tag"] == "noindex, nofollow"
         browser.close()
@@ -214,7 +274,7 @@ def test_noindex_surfaces_in_the_served_head_for_search_and_variants(
 @pytest.mark.django_db(transaction=True)
 def test_seo_control_center_is_usable_responsive_and_error_free(live_server):
     make_catalog()
-    admin_user = get_user_model().objects.create_superuser(
+    admin_user = CustomUser.objects.create_superuser(
         username="seo-browser-admin",
         email="seo-browser-admin@example.com",
         password="browser-pass-12345",
@@ -307,7 +367,7 @@ def test_seo_control_center_is_usable_responsive_and_error_free(live_server):
         page.get_by_role("button", name="Filter").click()
         page.wait_for_url(re.compile(r"severity=error"))
         assert page.get_by_text("The page has no <title>.").is_visible()
-        assert page.get_by_text("Response took 4000 ms.").count() == 0
+        assert not page.get_by_text("Response took 4000 ms.").count()
 
         page.goto(f"{live_server.url}{reverse('seo:inspect')}", wait_until="load")
         page.get_by_label("Page path or URL").fill("/firmwares/nova/atlas-one/")
@@ -328,7 +388,7 @@ def test_seo_control_center_is_usable_responsive_and_error_free(live_server):
     proposal.refresh_from_db()
     assert proposal.status == ChangeLedger.Status.APPLIED
     assert Redirect.objects.filter(source="/old-browser/").exists()
-    assert errors == []
+    assert not errors
 
 
 @pytest.mark.django_db(transaction=True)
@@ -345,7 +405,7 @@ def test_issues_board_review_and_inline_fix_flow(live_server, settings):
         body="<p>" + " ".join(["word"] * 200) + "</p>",
         summary="s" * 90,
     )
-    admin_user = get_user_model().objects.create_superuser(
+    admin_user = CustomUser.objects.create_superuser(
         username="seo-review-admin",
         email="seo-review-admin@example.com",
         password="Pass-12345!",
@@ -423,7 +483,7 @@ def test_issues_board_review_and_inline_fix_flow(live_server, settings):
         page.goto(
             f"{live_server.url}{reverse('seo:issues')}?group=posts", wait_until="load"
         )
-        assert page.locator(f"#issue-{issue.pk}").count() == 0
+        assert not page.locator(f"#issue-{issue.pk}").count()
 
         page.goto(f"{live_server.url}{post.get_absolute_url()}", wait_until="load")
         assert page.title() == "Flash the Atlas One safely, step by step"
@@ -460,7 +520,7 @@ def test_scan_queue_and_interlinking_actions_run_from_the_screens(
             "previous_public": False,
         },
     )
-    admin_user = get_user_model().objects.create_superuser(
+    admin_user = CustomUser.objects.create_superuser(
         username="seo-actions-admin",
         email="seo-actions-admin@example.com",
         password="Pass-12345!",
@@ -501,6 +561,6 @@ def test_scan_queue_and_interlinking_actions_run_from_the_screens(
         assert page.get_by_text(re.compile("Refreshed 1 guide post")).is_visible()
         context.close()
 
-    assert SEOJob.objects.filter(status=SEOJob.Status.PENDING).count() == 0
+    assert not SEOJob.objects.filter(status=SEOJob.Status.PENDING).count()
     assert LinkSuggestion.objects.filter(status="accepted").count() == 1
     assert not failures, "\n".join(failures)

@@ -14,6 +14,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_creates_the_standard_ladder_of_packages():
+    """Creates the standard ladder of packages."""
     call_command("seed_packages")
 
     packages = {package.slug: package for package in PackageTier.objects.all()}
@@ -26,7 +27,37 @@ def test_creates_the_standard_ladder_of_packages():
     assert packages["gold"].applies_to_paid
 
 
+def test_seeded_parallel_download_caps_match_the_package_ladder():
+    """Seeded parallel download caps match the package ladder."""
+    call_command("seed_packages")
+
+    packages = {package.slug: package for package in PackageTier.objects.all()}
+
+    assert {
+        slug: packages[slug].max_concurrent_downloads
+        for slug in ("free", "silver", "gold", "premium", "platinum")
+    } == {"free": 1, "silver": 2, "gold": 3, "premium": 4, "platinum": 5}
+    assert {
+        slug: packages[slug].external_downloads_per_window
+        for slug in ("free", "silver", "gold", "premium", "platinum")
+    } == {"free": 10, "silver": 15, "gold": 60, "premium": 30, "platinum": 120}
+
+
+def test_reseeding_preserves_staff_external_link_cap_changes():
+    """Reseeding preserves staff external link cap changes."""
+    call_command("seed_packages")
+    silver = PackageTier.objects.get(slug="silver")
+    silver.external_downloads_per_window = 9
+    silver.save(update_fields=["external_downloads_per_window"])
+
+    call_command("seed_packages")
+
+    silver.refresh_from_db()
+    assert silver.external_downloads_per_window == 9
+
+
 def test_the_ladder_carries_the_ad_rules():
+    """The ladder carries the ad rules."""
     call_command("seed_packages")
 
     free, silver, gold, platinum = (
@@ -49,6 +80,7 @@ def test_the_ladder_carries_the_ad_rules():
 
 
 def test_existing_rows_are_kept_and_only_get_untouched_ad_fields():
+    """Existing rows are kept and only get untouched ad fields."""
     PackageTier.objects.create(
         name="Free",
         slug="free",
@@ -87,6 +119,7 @@ def test_existing_rows_are_kept_and_only_get_untouched_ad_fields():
 
 
 def test_non_default_staff_values_survive_a_rerun():
+    """Non default staff values survive a rerun."""
     call_command("seed_packages")
     PackageTier.objects.filter(slug="free").update(unlock_ads_free=7)
     PackageTier.objects.filter(slug="gold").update(unlock_cooldown_seconds=90)
@@ -98,6 +131,7 @@ def test_non_default_staff_values_survive_a_rerun():
 
 
 def test_the_disabled_unlock_ad_is_created_once():
+    """The disabled unlock ad is created once."""
     from apps.ads.models import RewardedAdConfig
 
     call_command("seed_packages")
@@ -110,6 +144,7 @@ def test_the_disabled_unlock_ad_is_created_once():
 
 
 def test_exactly_one_default_package_and_summaries_render():
+    """Exactly one default package and summaries render."""
     call_command("seed_packages")
 
     assert PackageTier.objects.filter(is_default=True).count() == 1
@@ -118,6 +153,7 @@ def test_exactly_one_default_package_and_summaries_render():
 
 
 def test_rerun_keeps_values_staff_edited():
+    """Rerun keeps values staff edited."""
     call_command("seed_packages")
     PackageTier.objects.filter(slug="premium").update(price=Decimal(12))
 
@@ -128,6 +164,7 @@ def test_rerun_keeps_values_staff_edited():
 
 
 def test_new_accounts_get_the_seeded_free_allowance(django_user_model):
+    """New accounts get the seeded free allowance."""
     call_command("seed_packages")
     user = django_user_model.objects.create_user(
         username="fresh", email="fresh@example.com", password="Pass-12345!"

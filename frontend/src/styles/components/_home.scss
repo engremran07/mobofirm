@@ -10,7 +10,115 @@
 }
 
 .home-hero {
+  overflow: visible;
   padding: clamp(1.5rem, 1rem + 3.2vw, 3.5rem);
+
+  &:focus-within {
+    z-index: 2;
+  }
+}
+
+.home-hero::before {
+  border-radius: inherit;
+}
+
+.home-hero__backdrop {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.home-bento {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--mf-space-3);
+  grid-template-columns: minmax(0, 1.35fr) minmax(14rem, 0.65fr);
+  grid-template-rows: repeat(2, minmax(8.5rem, auto));
+}
+
+.home-bento__intro {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  gap: var(--mf-space-4);
+  grid-row: span 2;
+}
+
+.home-bento__link {
+  display: grid;
+  min-width: 0;
+  align-content: space-between;
+  gap: var(--mf-space-3);
+  padding: var(--mf-space-4);
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-lg);
+  background: var(--mf-surface-raised);
+  box-shadow: var(--mf-elev-1);
+  color: var(--mf-text);
+  text-decoration: none;
+
+  @include motion {
+    transition:
+      border-color var(--mf-duration-base) var(--mf-ease-out),
+      box-shadow var(--mf-duration-base) var(--mf-ease-out),
+      transform var(--mf-duration-base) var(--mf-ease-out);
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--mf-accent) 42%, var(--mf-border));
+    box-shadow: var(--mf-elev-2);
+    color: var(--mf-text);
+  }
+
+  @include motion {
+    &:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  @include focus-ring;
+}
+
+.home-bento__link-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: var(--mf-radius-md);
+  background: var(--mf-accent-soft);
+  color: var(--mf-accent-strong);
+
+  svg,
+  i {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+.home-bento__link-copy {
+  display: grid;
+  gap: var(--mf-space-1);
+}
+
+.home-bento__link-title {
+  font-size: var(--mf-text-base);
+  font-weight: 720;
+}
+
+.home-bento__link-description {
+  margin: 0;
+  color: var(--mf-text-muted);
+  font-size: var(--mf-text-sm);
+  line-height: var(--mf-leading-body);
+}
+
+.home-bento__link-arrow {
+  justify-self: end;
+  color: var(--mf-accent);
 }
 
 .home-hero__glow {
@@ -87,82 +195,18 @@
 }
 
 .home-search {
-  display: flex;
   width: 100%;
   max-width: 44rem;
-  align-items: center;
-  gap: var(--mf-space-2);
-  padding: 0.4rem 0.4rem 0.4rem 1rem;
-  border: 1px solid var(--mf-border);
-  border-radius: var(--mf-radius-pill);
-  background: var(--mf-surface-raised);
-  box-shadow: var(--mf-elev-2);
-
-  @include motion {
-    transition:
-      border-color var(--mf-duration-base) var(--mf-ease-out),
-      box-shadow var(--mf-duration-base) var(--mf-ease-out);
-  }
-
-  &:focus-within {
-    border-color: var(--mf-accent);
-    box-shadow: var(--mf-glow);
-  }
-}
-
-.home-search__icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  color: var(--mf-text-muted);
-
-  svg,
-  i {
-    width: 1.25rem;
-    height: 1.25rem;
-  }
-}
-
-.home-search__input {
-  min-width: 0;
-  flex: 1;
-  padding: 0.55rem 0.25rem;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: var(--mf-text-base);
-
-  &:focus {
-    outline: none;
-    box-shadow: none;
-  }
-}
-
-.home-search__submit {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--mf-space-2);
-  border-radius: var(--mf-radius-pill);
-  white-space: nowrap;
-
-  svg,
-  i {
-    width: 1.1rem;
-    height: 1.1rem;
-  }
 }
 
 @include down(sm) {
-  .home-search {
-    flex-wrap: wrap;
-    border-radius: var(--mf-radius-lg);
-    padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+  .home-bento {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
   }
 
-  .home-search__submit {
-    width: 100%;
-    justify-content: center;
+  .home-bento__intro {
+    grid-row: auto;
   }
 
   .home-hero {
@@ -177,13 +221,6 @@
   .home-stat {
     padding: var(--mf-space-2) var(--mf-space-3);
   }
-}
-
-.home-hero__results {
-  width: 100%;
-  min-width: 0;
-  color: var(--mf-text-muted);
-  font-size: var(--mf-text-sm);
 }
 
 .home-stats {

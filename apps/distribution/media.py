@@ -341,7 +341,7 @@ def ensure_video(spec: MediaSpec) -> AssetResult:
             )
         except (subprocess.TimeoutExpired, OSError) as error:
             return AssetResult(None, f"ffmpeg could not run: {error}"[:300])
-        if run.returncode != 0 or not output.exists():
+        if run.returncode or not output.exists():
             detail = run.stderr.decode(errors="replace").strip()[-200:]
             return AssetResult(None, f"ffmpeg failed: {detail}"[:300])
         data = output.read_bytes()

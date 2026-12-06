@@ -19,6 +19,8 @@ from django.test import SimpleTestCase
 ROOT = Path(__file__).resolve().parents[3]
 DOCKERFILE = ROOT / "Dockerfile"
 DOCKERIGNORE = ROOT / ".dockerignore"
+NGINX_CONFIG = ROOT / "deploy" / "nginx" / "mobofirm.conf"
+COMPOSE_CONFIG = ROOT / "docker-compose.yml"
 
 
 def _logical_lines(text: str) -> list[str]:
@@ -66,6 +68,7 @@ def context_copy_sources() -> list[tuple[str, str]]:
 
 
 def tracked_files(source: str) -> list[str]:
+    """Return tracked files."""
     result = subprocess.run(
         ["git", "ls-files", "--", source],
         cwd=ROOT,
@@ -77,6 +80,7 @@ def tracked_files(source: str) -> list[str]:
 
 
 def ignored_by_dockerignore(source: str) -> str | None:
+    """Return ignored by dockerignore."""
     for raw in DOCKERIGNORE.read_text(encoding="utf-8").splitlines():
         pattern = raw.strip()
         if not pattern or pattern.startswith(("#", "!")):
@@ -88,7 +92,10 @@ def ignored_by_dockerignore(source: str) -> str | None:
 
 
 class ContainerBuildContractTests(SimpleTestCase):
+    """Container build contract tests."""
+
     def test_dockerfile_declares_context_copy_sources(self):
+        """Dockerfile declares context copy sources."""
         sources = {source for _stage, source in context_copy_sources()}
 
         self.assertTrue(
@@ -106,6 +113,7 @@ class ContainerBuildContractTests(SimpleTestCase):
         )
 
     def test_every_context_copy_source_is_tracked_by_git(self):
+        """Every context copy source is tracked by git."""
         for stage, source in context_copy_sources():
             with self.subTest(stage=stage, source=source):
                 self.assertTrue(
@@ -115,6 +123,7 @@ class ContainerBuildContractTests(SimpleTestCase):
                 )
 
     def test_no_context_copy_source_is_excluded_by_dockerignore(self):
+        """No context copy source is excluded by dockerignore."""
         for stage, source in context_copy_sources():
             with self.subTest(stage=stage, source=source):
                 self.assertIsNone(
@@ -135,3 +144,56 @@ class ContainerBuildContractTests(SimpleTestCase):
         """``static/build`` is generated: the image gets it from the frontend stage."""
         self.assertEqual(ignored_by_dockerignore("static/build"), "static/build")
         self.assertEqual(tracked_files("static/build"), [])
+
+    def test_hashed_vite_assets_are_immutable_and_stable_static_revalidates(self):
+        """Hashed vite assets are immutable and stable static revalidates."""
+        config = NGINX_CONFIG.read_text(encoding="utf-8")
+        stable_static = config.split("location /static/ {", maxsplit=1)[1].split(
+            "}", maxsplit=1
+        )[0]
+        hashed_public_assets = config.split(
+            "location /static/build/assets/ {", maxsplit=1
+        )[1].split("}", maxsplit=1)[0]
+        hashed_console_assets = config.split(
+            "location /static/build/admin/assets/ {", maxsplit=1
+        )[1].split("}", maxsplit=1)[0]
+
+        self.assertIn('add_header Cache-Control "public, no-cache"', stable_static)
+        self.assertNotIn("immutable", stable_static)
+        self.assertIn(
+            'add_header Cache-Control "public, immutable"', hashed_public_assets
+        )
+        self.assertIn(
+            'add_header Cache-Control "public, immutable"', hashed_console_assets
+        )
+
+    def test_application_containers_use_read_only_hardened_runtime_defaults(self):
+        """Application containers use read only hardened runtime defaults."""
+        config = COMPOSE_CONFIG.read_text(encoding="utf-8")
+        app_defaults = config.split("x-app: &app", maxsplit=1)[1].split(
+            "\nservices:", maxsplit=1
+        )[0]
+
+        self.assertIn("  read_only: true", app_defaults)
+        self.assertIn("    - /tmp", app_defaults)
+        self.assertIn("    - ALL", app_defaults)
+        self.assertIn("    - no-new-privileges:true", app_defaults)
+
+    def test_external_container_images_use_tagged_sha256_digests(self):
+        """External container images use tagged sha256 digests."""
+        dockerfile_images = re.findall(
+            r"(?m)^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)",
+            DOCKERFILE.read_text(encoding="utf-8"),
+        )
+        compose_images = re.findall(
+            r"(?m)^\s*image:\s*([^\s#]+)",
+            COMPOSE_CONFIG.read_text(encoding="utf-8"),
+        )
+        image_references = dockerfile_images + [
+            image for image in compose_images if image != "mobofirm:latest"
+        ]
+
+        self.assertTrue(image_references)
+        for image in image_references:
+            with self.subTest(image=image):
+                self.assertRegex(image, r"^.+:[^@]+@sha256:[0-9a-f]{64}$")

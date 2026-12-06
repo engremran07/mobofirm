@@ -52,6 +52,7 @@ def package_form(**overrides) -> dict[str, str]:
         "fair_daily_size": "0",
         "fair_monthly_files": "0",
         "fair_monthly_size": "0",
+        "external_downloads_per_window": "0",
         "max_concurrent_downloads": "0",
         "cooldown_seconds": "0",
         "resume_support": "on",
@@ -79,10 +80,12 @@ def root_fixture(staff):
 
 @pytest.fixture(name="order")
 def order_fixture(user, pro_tier):
+    """Provide order."""
     return services.create_order(user, pro_tier)
 
 
 def order_url(placed: Order, name: str) -> str:
+    """Return order URL."""
     return reverse(f"admin:shop_order_{name}", args=[placed.pk])
 
 
@@ -96,13 +99,18 @@ def registered_shop_admins() -> dict:
 
 
 class TestPackageAdmin:
+    """Package admin tests."""
+
     def test_the_form_has_the_documented_tabs_and_a_preview(self, root, pro_tier):
+        """The form has the documented tabs and a preview."""
         response = root.get(
             reverse("admin:shop_packagetier_change", args=[pro_tier.pk])
         )
 
         assert response.status_code == 200
-        names = [str(name) for name, _ in PackageTierAdmin.fieldsets]
+        tier_fieldsets = PackageTierAdmin.fieldsets
+        assert tier_fieldsets is not None
+        names = [str(name) for name, _ in tier_fieldsets]
         assert names == [
             "Basic",
             "Bandwidth",
@@ -115,13 +123,16 @@ class TestPackageAdmin:
         ]
         text = response.content.decode()
         assert pro_tier.summary() in text
-        assert all(
-            "tab" in options["classes"] for _, options in PackageTierAdmin.fieldsets
+        assert all("tab" in options.get("classes", ()) for _, options in tier_fieldsets)
+        fieldsets = {str(name): options for name, options in tier_fieldsets}
+        assert "external_downloads_per_window" in fieldsets["Fair usage"].get(
+            "fields", ()
         )
 
     def test_the_changelist_shows_the_summary_state_and_filters(
         self, root, pro_tier, default_tier
     ):
+        """The changelist shows the summary state and filters."""
         response = root.get(reverse("admin:shop_packagetier_changelist"))
 
         text = response.content.decode()
@@ -133,17 +144,30 @@ class TestPackageAdmin:
             assert flag in text
 
     def test_the_add_form_previews_nothing_until_saved(self, root):
+        """The add form previews nothing until saved."""
         response = root.get(reverse("admin:shop_packagetier_add"))
 
         assert response.status_code == 200
         assert "Save the package to see its summary" in response.content.decode()
+        assert (
+            response.context["adminform"].form["max_concurrent_downloads"].value() == 1
+        )
+        assert (
+            response.context["adminform"].form["external_downloads_per_window"].value()
+            == 0
+        )
 
     def test_a_valid_package_is_created(self, root):
-        response = root.post(reverse("admin:shop_packagetier_add"), package_form())
+        """A valid package is created."""
+        response = root.post(
+            reverse("admin:shop_packagetier_add"),
+            package_form(external_downloads_per_window="11"),
+        )
 
         assert response.status_code == 302
         created = PackageTier.objects.get(slug="silver")
         assert created.summary() == "10 files per month · free · 3 devices · $5/mo"
+        assert created.external_downloads_per_window == 11
 
     @pytest.mark.parametrize(
         ("overrides", "message"),
@@ -162,6 +186,7 @@ class TestPackageAdmin:
     def test_cross_field_validation_explains_the_problem(
         self, root, overrides, message
     ):
+        """Cross field validation explains the problem."""
         response = root.post(
             reverse("admin:shop_packagetier_add"), package_form(**overrides)
         )
@@ -172,6 +197,7 @@ class TestPackageAdmin:
 
     @pytest.mark.usefixtures("default_tier")
     def test_only_one_default_package(self, root):
+        """Only one default package."""
         response = root.post(
             reverse("admin:shop_packagetier_add"),
             package_form(
@@ -183,6 +209,7 @@ class TestPackageAdmin:
         assert "already the default" in response.content.decode()
 
     def test_the_package_page_lists_its_holders(self, root, user, pro_tier):
+        """The package page lists its holders."""
         services.activate_package(user, pro_tier)
 
         text = root.get(
@@ -193,6 +220,7 @@ class TestPackageAdmin:
         assert user.username in text or user.email in text
 
     def test_bulk_activate_and_deactivate(self, root, pro_tier, default_tier):
+        """Bulk activate and deactivate."""
         url = reverse("admin:shop_packagetier_changelist")
         selected = [pro_tier.pk, default_tier.pk]
 
@@ -206,6 +234,7 @@ class TestPackageAdmin:
         assert pro_tier.is_active
 
     def test_duplicate_dialog_creates_a_draft_copy(self, root, pro_tier):
+        """Duplicate dialog creates a draft copy."""
         url = reverse("admin:shop_packagetier_duplicate_package", args=[pro_tier.pk])
 
         assert root.get(url).status_code == 200
@@ -218,6 +247,7 @@ class TestPackageAdmin:
     def test_archive_dialog_hides_the_package_and_refuses_the_default(
         self, root, user, pro_tier, default_tier
     ):
+        """Archive dialog hides the package and refuses the default."""
         pending = services.create_order(user, pro_tier)
 
         root.post(
@@ -237,6 +267,7 @@ class TestPackageAdmin:
         assert default_tier.is_active and default_tier.is_public
 
     def test_dialog_actions_need_permission(self, make_user, pro_tier):
+        """Dialog actions need permission."""
         staff_member = make_user("plain-staff", verified=True)
         staff_member.is_staff = True
         staff_member.save()
@@ -257,7 +288,10 @@ class TestPackageAdmin:
 
 
 class TestUserPackageAdmin:
+    """User package admin tests."""
+
     def test_the_page_carries_the_quota_override_inline(self, root, user, pro_tier):
+        """The page carries the quota override inline."""
         held = services.activate_package(user, pro_tier)
 
         text = root.get(
@@ -270,6 +304,7 @@ class TestUserPackageAdmin:
     def test_saving_an_override_records_who_granted_it(
         self, root, staff, user, pro_tier
     ):
+        """Saving an override records who granted it."""
         held = services.activate_package(user, pro_tier)
         url = reverse("admin:shop_userpackage_change", args=[held.pk])
         data = {
@@ -296,6 +331,7 @@ class TestUserPackageAdmin:
         assert (override.limit_files, override.granted_by) == (500, staff)
 
     def test_cancel_package_dialog_and_bulk_action(self, root, user, pro_tier):
+        """Cancel package dialog and bulk action."""
         package = services.activate_package(user, pro_tier)
         url = reverse("admin:shop_userpackage_cancel_package", args=[package.pk])
 
@@ -314,7 +350,10 @@ class TestUserPackageAdmin:
 
 
 class TestOrderAdmin:
+    """Order admin tests."""
+
     def test_the_detail_page_shows_the_items_inline(self, root, order):
+        """The detail page shows the items inline."""
         response = root.get(order_url(order, "change"))
 
         assert response.status_code == 200
@@ -322,11 +361,13 @@ class TestOrderAdmin:
 
     @pytest.mark.usefixtures("order")
     def test_the_list_summarises_the_items(self, root):
+        """The list summarises the items."""
         text = root.get(reverse("admin:shop_order_changelist")).content.decode()
 
         assert "Pro" in text and "Items" in text
 
     def test_mark_paid_dialog_provisions_the_order_once(self, root, staff, user, order):
+        """Mark paid dialog provisions the order once."""
         opened = root.get(order_url(order, "mark_order_paid"))
         first = root.post(
             order_url(order, "mark_order_paid"), {**DIALOG, "reference": "RCPT-42"}
@@ -341,6 +382,7 @@ class TestOrderAdmin:
         assert UserPackage.objects.filter(user=user).count() == 1
 
     def test_cancelled_orders_cannot_be_paid(self, root, order):
+        """Cancelled orders cannot be paid."""
         root.post(order_url(order, "cancel_order"), DIALOG)
         order.refresh_from_db()
         assert order.status == Order.Status.CANCELLED
@@ -354,6 +396,7 @@ class TestOrderAdmin:
     def test_paid_orders_cannot_be_cancelled_but_can_be_refunded(
         self, root, user, order
     ):
+        """Paid orders cannot be cancelled but can be refunded."""
         root.post(order_url(order, "mark_order_paid"), DIALOG)
         root.post(order_url(order, "cancel_order"), DIALOG)
         order.refresh_from_db()
@@ -367,6 +410,7 @@ class TestOrderAdmin:
         assert UserPackage.objects.get(user=user).status == "cancelled"
 
     def test_bulk_actions_still_work(self, root, order):
+        """Bulk actions still work."""
         root.post(
             reverse("admin:shop_order_changelist"),
             {"action": "mark_paid", "_selected_action": [order.pk]},
@@ -378,6 +422,7 @@ class TestOrderAdmin:
     def test_staff_without_change_permission_cannot_run_order_actions(
         self, make_user, order
     ):
+        """Staff without change permission cannot run order actions."""
         viewer = make_user("shop-viewer")
         viewer.is_staff = True
         viewer.save()
@@ -397,14 +442,35 @@ class TestOrderAdmin:
         assert order.status == Order.Status.PENDING
 
     def test_orders_cannot_be_added_by_hand(self, root):
+        """Orders cannot be added by hand."""
         assert root.get(reverse("admin:shop_order_add")).status_code == 403
+
+    def test_orders_cannot_be_deleted_even_by_a_superuser(
+        self, django_user_model, order
+    ):
+        """Orders cannot be deleted even by a superuser."""
+        superuser = django_user_model.objects.create_superuser(
+            username="shop-order-delete-admin",
+            email="shop-order-delete-admin@example.test",
+            password="x-test-password-123",
+        )
+        client = Client()
+        client.force_login(superuser)
+
+        response = client.get(reverse("admin:shop_order_delete", args=[order.pk]))
+
+        assert response.status_code == 403
+        assert Order.objects.filter(pk=order.pk).exists()
 
 
 class TestRegistration:
+    """Registration tests."""
+
     @pytest.mark.usefixtures("default_tier")
     def test_the_retired_models_are_gone_and_every_page_renders(
         self, root, staff, order
     ):
+        """The retired models are gone and every page renders."""
         registered = registered_shop_admins()
         labels = {model._meta.label for model in registered}
         assert labels == {

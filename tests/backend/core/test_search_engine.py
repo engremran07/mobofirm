@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -37,14 +36,16 @@ from apps.firmwares.models import (
 )
 from apps.pages.models import Page
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 
-User = get_user_model()
+User = CustomUser
 
 
 @pytest.fixture(name="catalog")
 def build_catalog():
+    """Provide catalog."""
     brand = Brand.objects.create(name="Zephyrix", slug="zephyrix")
     chipset = create_chipset_record(
         vendor="Quantum", family="Qx", name="Qx 900", slug="quantum-qx-900"
@@ -93,15 +94,18 @@ def build_catalog():
 
 
 def kinds_of(hits: list[SearchHit]) -> set[str]:
+    """Return kinds of."""
     return {hit.kind for hit in hits}
 
 
 def titles(hits: list[SearchHit]) -> list[str]:
+    """Return titles."""
     return [hit.title for hit in hits]
 
 
 @pytest.mark.usefixtures("catalog")
 def test_firmware_providers_return_every_catalog_kind():
+    """Firmware providers return every catalog kind."""
     hits = search("zephyr", limit=50)
     assert {"brand", "model", "variant", "tool", "firmware"} <= kinds_of(hits)
     chipset_hits = search("qx 900", limit=20)
@@ -116,6 +120,7 @@ def test_firmware_providers_return_every_catalog_kind():
 
 @pytest.mark.usefixtures("catalog")
 def test_only_public_approved_content_is_returned():
+    """Only public approved content is returned."""
     hits = search("zephyr", limit=50)
     assert "zephyr-approved.zip" in titles(hits)
     assert "zephyr-pending.zip" not in titles(hits)
@@ -123,6 +128,7 @@ def test_only_public_approved_content_is_returned():
 
 
 def test_model_and_variant_pickers_are_narrowed_by_filters(catalog):
+    """Model and variant pickers are narrowed by filters."""
     other = Brand.objects.create(name="Other Brand", slug="other-brand")
     Model.objects.create(brand=other, name="Zephyr Clone", slug="zephyr-clone")
     brand_id = str(catalog["brand"].pk)
@@ -139,6 +145,7 @@ def test_model_and_variant_pickers_are_narrowed_by_filters(catalog):
 
 @pytest.mark.usefixtures("catalog")
 def test_blog_tag_and_page_providers_respect_visibility():
+    """Blog tag and page providers respect visibility."""
     author = User.objects.create_user(username="writer", email="w@example.com")
     category = Category.objects.create(name="Flashing Guides")
     tag = Tag.objects.create(name="Bootloader", is_curated=True, is_active=True)
@@ -192,6 +199,7 @@ def test_blog_tag_and_page_providers_respect_visibility():
 
 @pytest.mark.usefixtures("catalog")
 def test_staff_only_kinds_are_hidden_from_everyone_else():
+    """Staff only kinds are hidden from everyone else."""
     User.objects.create_user(username="zoe-account", email="zoe@example.com")
     staff = User.objects.create_user(
         username="zed-admin", email="zed@example.com", is_staff=True
@@ -207,6 +215,7 @@ def test_staff_only_kinds_are_hidden_from_everyone_else():
 
 
 def test_countries_and_calling_codes_are_pick_only_and_typed_ahead():
+    """Countries and calling codes are pick only and typed ahead."""
     assert search("pak") == []  # not navigable: absent from global search
     countries = search("pak", kinds=["country"])
     assert countries[0].value == "PK"
@@ -227,6 +236,7 @@ def test_countries_and_calling_codes_are_pick_only_and_typed_ahead():
 
 @pytest.mark.usefixtures("catalog")
 def test_ranking_prefers_exact_then_prefix_then_substring():
+    """Ranking prefers exact then prefix then substring."""
     Brand.objects.create(name="Atlas", slug="atlas")
     Brand.objects.create(name="Atlas Mobile", slug="atlas-mobile")
     Brand.objects.create(name="Grand Atlas", slug="grand-atlas")
@@ -236,6 +246,7 @@ def test_ranking_prefers_exact_then_prefix_then_substring():
 
 @pytest.mark.usefixtures("catalog")
 def test_empty_and_short_queries_do_not_hit_the_catalog():
+    """Empty and short queries do not hit the catalog."""
     assert search("") == []
     assert search("   ") == []
     # Catalog pickers (brand/model/variant) answer from one character; the rest want two.
@@ -248,12 +259,17 @@ def test_empty_and_short_queries_do_not_hit_the_catalog():
 
 @pytest.mark.usefixtures("catalog")
 def test_every_word_must_match():
+    """Every word must match."""
     assert search("zephyr nonsense", kinds=["model"]) == []
     assert titles(search("zephyr one", kinds=["model"])) == ["Zephyr One"]
 
 
 def test_registry_rejects_conflicting_kinds_and_accepts_custom_providers():
+    """Registry rejects conflicting kinds and accepts custom providers."""
+
     class First(SearchProvider):
+        """First used by these tests."""
+
         kind = "unit_test_kind"
         label = "Unit"
         label_plural = "Units"
@@ -262,7 +278,7 @@ def test_registry_rejects_conflicting_kinds_and_accepts_custom_providers():
             return [SearchHit(kind=self.kind, title="Hello", score=1.0)]
 
     class Second(First):
-        pass
+        """Second used by these tests."""
 
     register(First())
     try:
@@ -277,9 +293,12 @@ def test_registry_rejects_conflicting_kinds_and_accepts_custom_providers():
 
 @pytest.mark.usefixtures("catalog")
 def test_failing_provider_does_not_break_the_search():
+    """Failing provider does not break the search."""
     from django.db import DatabaseError
 
     class Broken(SearchProvider):
+        """Broken used by these tests."""
+
         kind = "unit_broken"
         label = "Broken"
         label_plural = "Broken"
@@ -296,19 +315,21 @@ def test_failing_provider_does_not_break_the_search():
 
 @pytest.mark.usefixtures("catalog")
 def test_suggest_endpoint_renders_an_accessible_listbox(client: Client):
+    """Suggest endpoint renders an accessible listbox."""
     response = client.get(
-        reverse("search:suggest"), {"q": "zephyr", "id": "site-search"}
+        reverse("search:suggest"), {"q": "zephyr", "id": "home-search"}
     )
     html = response.content.decode()
     assert response.status_code == 200
     assert 'role="option"' in html
-    assert 'id="site-search-option-0"' in html
+    assert 'id="home-search-option-0"' in html
     assert 'aria-selected="false"' in html
     assert "See all results for" in html
     assert "Cache-Control" in response.headers
 
 
 def test_suggest_pick_mode_exposes_values_and_data_attributes(client: Client):
+    """Suggest pick mode exposes values and data attributes."""
     response = client.get(
         reverse("search:suggest"),
         {"q": "pak", "kinds": "country", "mode": "pick", "id": "id_country"},
@@ -322,6 +343,7 @@ def test_suggest_pick_mode_exposes_values_and_data_attributes(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_suggest_escapes_queries_and_titles(client: Client):
+    """Suggest escapes queries and titles."""
     Brand.objects.create(name='<script>alert("x")</script>', slug="xss-brand")
     payload = "<script>alert(1)</script>"
     empty = client.get(reverse("search:suggest"), {"q": payload}).content.decode()
@@ -336,6 +358,7 @@ def test_suggest_escapes_queries_and_titles(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_suggest_sanitises_prefix_kinds_and_limit(client: Client):
+    """Suggest sanitises prefix kinds and limit."""
     response = client.get(
         reverse("search:suggest"),
         {"q": "zephyr", "id": '"><x', "kinds": "BRAND, bad kind!", "limit": "nope"},
@@ -348,6 +371,7 @@ def test_suggest_sanitises_prefix_kinds_and_limit(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_results_page_groups_by_kind_and_filters(client: Client):
+    """Results page groups by kind and filters."""
     response = client.get(reverse("search:results"), {"q": "zephyr"})
     html = response.content.decode()
     assert response.status_code == 200
@@ -364,6 +388,7 @@ def test_results_page_groups_by_kind_and_filters(client: Client):
 
 
 def test_results_page_hides_pick_only_kinds(client: Client):
+    """Results page hides pick only kinds."""
     page = client.get(reverse("search:results"), {"q": "pakistan"}).content.decode()
     assert "Countries" not in page
     forced = client.get(
@@ -377,6 +402,7 @@ def test_results_page_hides_pick_only_kinds(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_empty_results_offer_request_ctas_with_the_typed_query(client: Client):
+    """Empty results offer request ctas with the typed query."""
     page = client.get(reverse("search:results"), {"q": "Nonexistium"}).content.decode()
     assert "No results" in page
     for kind in ("brand", "model", "variant", "chipset", "firmware"):
@@ -389,6 +415,7 @@ def test_empty_results_offer_request_ctas_with_the_typed_query(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_signed_in_users_get_direct_prefilled_request_links(client: Client):
+    """Signed in users get direct prefilled request links."""
     user = User.objects.create_user(username="asker", email="asker@example.com")
     client.force_login(user)
     page = client.get(reverse("search:results"), {"q": "Nonexistium"}).content.decode()
@@ -399,13 +426,14 @@ def test_signed_in_users_get_direct_prefilled_request_links(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_suggest_empty_state_lists_request_ctas(client: Client):
+    """Suggest empty state lists request ctas."""
     html = client.get(
-        reverse("search:suggest"), {"q": "Nonexistium", "id": "site-search"}
+        reverse("search:suggest"), {"q": "Nonexistium", "id": "home-search"}
     ).content.decode()
     assert "No matches for" in html
     assert 'data-request-cta="chipset"' in html
     footer = client.get(
-        reverse("search:suggest"), {"q": "zephyr", "id": "site-search"}
+        reverse("search:suggest"), {"q": "zephyr", "id": "home-search"}
     ).content.decode()
     assert "Can’t find it? Request it" in footer
     assert "#request-missing" in footer
@@ -413,11 +441,13 @@ def test_suggest_empty_state_lists_request_ctas(client: Client):
 
 @pytest.mark.usefixtures("catalog")
 def test_legacy_universal_search_url_still_resolves(client: Client):
+    """Legacy universal search URL still resolves."""
     response = client.get(reverse("firmwares:universal_search"), {"q": "zephyr"})
     assert response.status_code == 200
 
 
 def test_geo_lookups():
+    """Geo lookups."""
     assert country_from_timezone("Asia/Karachi") == "PK"
     assert country_from_timezone("Asia/Calcutta") == "IN"  # legacy alias
     assert country_from_timezone("Mars/Base") is None

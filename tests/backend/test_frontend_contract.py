@@ -15,14 +15,17 @@ from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.template import Context, Template
 from django.template.loader import render_to_string
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.urls import NoReverseMatch, reverse
 
 from apps.pages.seed import seed_pages
+from tests.backend.html_helpers import tags_normalized
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = PROJECT_ROOT / "templates"
 FRONTEND = PROJECT_ROOT / "frontend" / "src"
+
+
 SHELL_TEMPLATE_DIRS = (
     "includes",
     "components",
@@ -74,9 +77,15 @@ def test_every_template_icon_is_registered_in_the_icon_set():
         # covered by tests/backend/admin/test_console_core_shell_icons.py.
         if relative.parts[1] in {"admin", "console"}:
             continue
+        template_text = template.read_text(encoding="utf-8")
         for name in re.findall(
-            r'(?:data-lucide|(?<![-\w])icon)="([a-z0-9-]+)"',
-            template.read_text(encoding="utf-8"),
+            r'(?:data-lucide|(?<![-\w])icon)="([a-z0-9-]+)"', template_text
+        ):
+            pascal = "".join(part.capitalize() for part in name.split("-"))
+            used.setdefault(pascal, f"{relative}: {name}")
+        for name in re.findall(
+            r"\{%\s*block\s+auth_icon\s*%\}\s*([a-z0-9-]+)\s*\{%\s*endblock\s*%\}",
+            template_text,
         ):
             pascal = "".join(part.capitalize() for part in name.split("-"))
             used.setdefault(pascal, f"{relative}: {name}")
@@ -117,10 +126,11 @@ def test_dead_templates_are_removed():
 
 
 @pytest.mark.django_db
-def test_header_has_navigation_search_and_current_section(client):
-    """The header exposes navigation, search and the current-section marker."""
+def test_header_has_navigation_and_current_section_and_home_hosts_search(client):
+    """The header exposes navigation and the current-section marker; the shared
+    search lives in the homepage hero, not in the public header."""
     response = client.get(reverse("firmwares:brand_list"))
-    html = response.content.decode()
+    html = tags_normalized(response.content.decode())
 
     assert response.status_code == 200
     for label in ("Firmware", "Brands", "Chipsets", "Tools &amp; Guides", "Blog"):
@@ -131,13 +141,26 @@ def test_header_has_navigation_search_and_current_section(client):
         html,
     )
     assert 'aria-current="page">Firmware<' not in html
-    assert 'role="search"' in html
-    assert f'action="{reverse("search:results")}"' in html
-    assert f'hx-get="{reverse("search:suggest")}"' in html
-    assert 'role="combobox"' in html
+    header = html.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
+    assert 'role="search"' not in header
     assert 'id="global-feedback"' in html
     assert 'hx-indicator:inherited="#global-progress"' in html
     assert "hx-headers:inherited=" in html
+
+    home = tags_normalized(client.get(reverse("home")).content.decode())
+    assert 'role="search"' in home
+    assert f'action="{reverse("search:results")}"' in home
+    assert f'hx-get="{reverse("search:suggest")}"' in home
+    assert 'role="combobox"' in home
+
+
+@pytest.mark.django_db
+@override_settings(LANGUAGE_CODE="ar", LANGUAGES=(("ar", "Arabic"),))
+def test_public_document_sets_rtl_direction_for_bidi_languages(client):
+    """The document root follows the active language's text direction."""
+    html = tags_normalized(client.get(reverse("home")).content.decode())
+
+    assert '<html lang="ar" dir="rtl"' in html
 
 
 @pytest.mark.django_db
@@ -150,6 +173,20 @@ def test_footer_links_privacy_terms_consent_and_status(client):
         assert f'href="/help/{slug}/"' in html
         assert client.get(f"/help/{slug}/").status_code == 200
     assert f'href="{reverse("health-live")}"' in html
+    assert "data-page-performance" in html
+    assert "data-page-load-duration" in html
+    assert html.count("data-page-performance-metric=") == 12
+    assert re.search(r"2018-\d{4}, Made with .* by A3onis labs", html)
+    footer = html.split('<footer class="site-footer">', maxsplit=1)[1].split(
+        "</footer>", maxsplit=1
+    )[0]
+    for theme_control in (
+        "data-theme-toggle",
+        "data-theme-set",
+        "data-contrast-toggle",
+        'aria-label="Appearance"',
+    ):
+        assert theme_control not in footer
 
 
 @pytest.mark.django_db
@@ -170,8 +207,11 @@ def test_theme_initialiser_is_a_synchronous_head_script_with_guarded_storage(cli
     head = html.split("</head>")[0]
     source = (FRONTEND / "theme-init.js").read_text(encoding="utf-8")
 
-    assert re.search(r'<script src="[^"]*theme-init\.js"></script>', head)
-    assert "defer" not in head.split("theme-init.js")[1].split(">")[0]
+    theme_script = re.search(
+        r'<script src="/static/build/assets/theme-init-[^"]+\.js"></script>', head
+    )
+    assert theme_script
+    assert "defer" not in theme_script.group(0)
     assert "try {" in source and "catch" in source
     assert "prefers-color-scheme" in source
     assert "<script>" not in html
@@ -243,7 +283,9 @@ def test_form_field_partial_wires_labels_errors_and_descriptions():
     """The field partial links labels, help text and errors accessibly."""
     form = _ContractForm(data={"name": "", "agree": "on"})
     form.is_valid()
-    html = render_to_string("components/form_field.html", {"field": form["name"]})
+    html = tags_normalized(
+        render_to_string("components/form_field.html", {"field": form["name"]})
+    )
 
     assert '<label class="form-label" for="id_name">' in html
     assert 'aria-describedby="id_name_help id_name_errors"' in html

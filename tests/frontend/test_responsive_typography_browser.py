@@ -11,12 +11,12 @@ from datetime import timedelta
 from typing import Literal
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.blog.models import Category, Post, PostStatus
 from apps.firmwares.models import OfficialFirmware
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import ready, watch
 from tests.frontend.catalog_browser_support import locked_chromium, seed_catalog
 
@@ -75,7 +75,7 @@ def seeded_public_site(request):
         view_count=1234,
         download_count=56,
     )
-    author = get_user_model().objects.create_user(
+    author = CustomUser.objects.create_user(
         username="responsive-author", email="responsive-author@example.test"
     )
     category = Category.objects.create(name="Guides")

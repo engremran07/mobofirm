@@ -1,12 +1,12 @@
 """
 Chipset-aware tool matching service.
 
-Central intelligence layer for recommending correct flashing tools
-based on device brand, chipset, and guide type. Prevents wrong
-recommendations like Odin for Alcatel, SP Flash Tool for a Qualcomm phone or any
-Android tool for an iPhone. Only smartphone and tablet SoC vendors (Apple included)
-are known here; the package formats and their tools live in
-:mod:`apps.firmwares.package_formats`.
+Recommends correct flashing tools from a device's brand, chipset, and guide type and
+prevents wrong recommendations like Odin for Alcatel, SP Flash Tool for a Qualcomm
+phone or any Android tool for an iPhone. Only smartphone and tablet SoC vendors (Apple
+included) are known here; the package formats and their tools live in
+:mod:`apps.firmwares.package_formats`, and catalog tool queries in
+:mod:`apps.firmwares.driver_catalog`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from .package_formats import APPLE_TOOLS
 
 if TYPE_CHECKING:
-    from .models import FlashingTool
+    from .models import Model
 
 logger = logging.getLogger(__name__)
 
@@ -54,37 +54,6 @@ KNOWN_CHIPSETS: dict[tuple[str, str], str] = {
     ("acer", "chromebook tab 10"): "Rockchip OP1 (RK3399)",
     ("acer", "super zx"): "Qualcomm Snapdragon 680",
     ("acer", "super zx pro"): "Qualcomm Snapdragon 778G",
-}
-
-# ── Brand-default chipset families ──────────────────────────────────
-# Fallback when model-specific chipset is unknown.
-
-BRAND_DEFAULT_CHIPSET: dict[str, str] = {
-    "alcatel": "MediaTek",
-    "acer": "MediaTek",
-    "apple": "Apple",
-    "asus": "Qualcomm",
-    "google": "Google Tensor",
-    "honor": "Qualcomm",
-    "huawei": "Kirin",
-    "infinix": "MediaTek",
-    "itel": "Unisoc",
-    "lenovo": "Qualcomm",
-    "lg": "Qualcomm",
-    "motorola": "Qualcomm",
-    "nokia": "Qualcomm",
-    "nothing": "Qualcomm",
-    "oneplus": "Qualcomm",
-    "oppo": "Qualcomm",
-    "poco": "Qualcomm",
-    "realme": "MediaTek",
-    "redmi": "Qualcomm",
-    "samsung": "Qualcomm",
-    "sony": "Qualcomm",
-    "tecno": "MediaTek",
-    "vivo": "Qualcomm",
-    "xiaomi": "Qualcomm",
-    "zte": "Qualcomm",
 }
 
 # ── Brand-restricted tools ──────────────────────────────────────────
@@ -137,17 +106,22 @@ def get_chipset_family(chipset: str) -> str:
 
 
 def resolve_chipset(brand_name: str, model_name: str) -> str:
-    """Resolve chipset for a brand+model using known data or brand defaults.
+    """Return the chipset of a known device, or ``""`` when it is unknown.
 
-    Returns full chipset string (e.g. "MediaTek MT6739") if known,
-    or family name (e.g. "MediaTek") as fallback.
+    A brand's usual chipset vendor is never assumed: brands ship devices on several
+    vendors, and a guessed vendor would recommend the wrong flashing tool.
     """
     key = (brand_name.lower().strip(), model_name.lower().strip())
-    known = KNOWN_CHIPSETS.get(key)
-    if known:
-        return known
-    # Brand default
-    return BRAND_DEFAULT_CHIPSET.get(brand_name.lower().strip(), "")
+    return KNOWN_CHIPSETS.get(key, "")
+
+
+def model_chipset_text(model: Model | None) -> str:
+    """The model's primary chipset: its canonical record, else the catalogued text."""
+    if model is None:
+        return ""
+    if model.chipset_ref is not None:
+        return model.chipset_ref.display_name
+    return model.chipset
 
 
 def is_tool_compatible(tool_name: str, brand_name: str) -> bool:
@@ -160,68 +134,14 @@ def is_tool_compatible(tool_name: str, brand_name: str) -> bool:
     # Check brand restriction
     restricted_brands = BRAND_RESTRICTED_TOOLS.get(tool_lower)
     if restricted_brands:
-        return brand_name.lower() in {brand.lower() for brand in restricted_brands}
+        return brand_name.strip().lower() in {
+            brand.lower() for brand in restricted_brands
+        }
 
     # Apple devices don't use the Android flashing tools
-    return brand_name not in NON_ANDROID_BRANDS
-
-
-def get_compatible_tools_from_db(
-    brand_name: str,
-    chipset: str,
-    *,
-    limit: int = 8,
-) -> list[FlashingTool]:
-    """Query DB for compatible flashing tools based on brand and chipset.
-
-    Filters by chipset vendor and removes brand-incompatible tools.
-    Returns tools ordered by relevance (featured first).
-    """
-    from .chipsets import vendor_for
-    from .models import FlashingTool
-
-    qs = FlashingTool.objects.filter(is_active=True)
-
-    # Filter by chipset vendor if known
-    vendor = vendor_for(chipset)
-    if vendor:
-        qs = qs.filter(chipsets__vendor__name=vendor).distinct()
-
-    tools = list(qs.order_by("-is_featured", "name")[:20])
-
-    # Remove brand-restricted tools that don't match
-    compatible: list[FlashingTool] = []
-    for tool in tools:
-        if is_tool_compatible(tool.name, brand_name):
-            compatible.append(tool)
-
-    return compatible[:limit]
-
-
-def filter_tools_for_brand(
-    tools: list[FlashingTool],
-    brand_name: str,
-    chipset: str = "",
-) -> list[FlashingTool]:
-    """Filter an existing tool list, removing incompatible ones.
-
-    Used to validate template-assigned tools against a specific device.
-    """
-    from .chipsets import vendor_for
-
-    vendor = vendor_for(chipset)
-
-    result: list[FlashingTool] = []
-    for tool in tools:
-        if not is_tool_compatible(tool.name, brand_name):
-            continue
-        # If the chipset vendor is known, the tool must support it when it lists any
-        if vendor:
-            tool_vendors = {c.vendor.name for c in tool.chipsets.all()}
-            if tool_vendors and vendor not in tool_vendors:
-                continue
-        result.append(tool)
-    return result
+    return brand_name.strip().lower() not in {
+        brand.lower() for brand in NON_ANDROID_BRANDS
+    }
 
 
 def get_primary_flash_tool_name(brand_name: str, chipset: str) -> str:

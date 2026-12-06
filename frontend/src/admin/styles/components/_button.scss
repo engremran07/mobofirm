@@ -1,6 +1,8 @@
 // Buttons re-skin Bootstrap's .btn through its own custom properties, so
 // hover/active/disabled/focus states keep working and a Bootstrap 6 bump only
 // has to keep the --bs-btn-* contract.
+@use "../../../shared/components/shared" as shared;
+
 @layer components {
   .btn {
     --bs-btn-padding-x: var(--mf-space-4);
@@ -37,7 +39,11 @@
     min-block-size: var(--mf-control-h-sm);
   }
 
-  .btn-lg { --bs-btn-padding-x: var(--mf-space-5); min-block-size: 3rem; }
+  .btn-lg {
+    --bs-btn-padding-x: var(--mf-space-5);
+
+    min-block-size: 3rem;
+  }
 
   .btn-icon {
     --bs-btn-padding-x: 0;
@@ -111,13 +117,15 @@
     --bs-btn-active-border-color: color-mix(in srgb, var(--btn-tone), var(--mf-text) 22%);
     --bs-btn-disabled-bg: var(--btn-tone);
     --bs-btn-disabled-border-color: var(--btn-tone);
-
     --btn-ink: var(--mf-accent-ink);
 
     box-shadow: var(--mf-elev-1);
   }
 
-  .btn-danger { --btn-tone: var(--mf-danger); --btn-ink: var(--mf-danger-ink); }
+  .btn-danger {
+    --btn-tone: var(--mf-danger);
+    --btn-ink: var(--mf-danger-ink);
+  }
   .btn-success { --btn-tone: var(--mf-success); }
   .btn-warning { --btn-tone: var(--mf-warning); }
 
@@ -229,10 +237,16 @@
       line-height: 1;
     }
 
-    &:hover { color: var(--mf-text); background: var(--mf-hover); opacity: 1; }
+    &:hover {
+      color: var(--mf-text);
+      background: var(--mf-hover);
+      opacity: 1;
+    }
   }
 
   @keyframes c-spin {
     to { transform: rotate(360deg); }
   }
+
+  @include shared.button-taxonomy;
 }

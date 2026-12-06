@@ -17,12 +17,12 @@ notifications cannot diverge. Pending requests stay editable until decided.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from typing import Any, ClassVar
 
 from django import forms
 from django.contrib import messages
-from django.contrib.admin import register
+from django.contrib.admin import FieldListFilter, register
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Case, IntegerField, QuerySet, Value, When
@@ -317,6 +317,16 @@ def _problem_text(error: PermissionDenied | ValidationError) -> str:
     return " ".join(getattr(error, "messages", [str(error)]))
 
 
+# Variable-length tuple types let each queue below replace these shared defaults.
+REQUEST_ACTIONS: tuple[str, ...] = ("approve_selected", "reject_selected")
+REQUEST_OBJECT_ACTIONS: tuple[str, ...] = ("approve_request", "reject_request")
+REQUEST_LIST_FILTER: tuple[tuple[str, type[FieldListFilter]], ...] = (
+    ("status", ChoicesDropdownFilter),
+    ("created_at", RangeDateTimeFilter),
+)
+REQUEST_SELECT_RELATED: tuple[str, ...] = ("requested_by", "reviewed_by")
+
+
 class RequestReviewAdmin(NoAddModelAdmin):
     """Shared review behaviour of the five request queues.
 
@@ -326,14 +336,11 @@ class RequestReviewAdmin(NoAddModelAdmin):
 
     pending_status: ClassVar[str] = "pending"
     data_fields: ClassVar[tuple[str, ...]] = ()
-    actions: Sequence[str] = ("approve_selected", "reject_selected")
-    actions_row: Sequence[str] = ("approve_request", "reject_request")
-    actions_detail: Sequence[str] = ("approve_request", "reject_request")
-    list_filter: ClassVar[tuple[Any, ...]] = (
-        ("status", ChoicesDropdownFilter),
-        ("created_at", RangeDateTimeFilter),
-    )
-    list_select_related: ClassVar[tuple[str, ...]] = ("requested_by", "reviewed_by")
+    actions = REQUEST_ACTIONS
+    actions_row = REQUEST_OBJECT_ACTIONS
+    actions_detail = REQUEST_OBJECT_ACTIONS
+    list_filter = REQUEST_LIST_FILTER
+    list_select_related = REQUEST_SELECT_RELATED
 
     @display(description=_("Status"), ordering="status", label=BADGE_REQUEST_STATUS)
     def status_badge(self, obj: Any) -> str:

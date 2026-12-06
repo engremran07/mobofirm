@@ -6,7 +6,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
@@ -24,6 +23,7 @@ from apps.firmwares.models import (
     Model,
     OfficialFirmware,
 )
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 
@@ -115,9 +115,7 @@ def _world() -> dict[str, Any]:
 
 def _publish_guide(world: dict[str, Any], title: str, published: bool) -> None:
     slug = title.lower().replace(" ", "-")
-    author = get_user_model().objects.create_user(
-        username=slug, email=f"{slug}@example.test"
-    )
+    author = CustomUser.objects.create_user(username=slug, email=f"{slug}@example.test")
     post = Post.objects.create(
         title=title, body="<p>Guide</p>", author=author, firmware_brand=world["samsung"]
     )
@@ -299,11 +297,95 @@ def test_tools_search_filters_tools_and_hides_guides_while_searching() -> None:
     assert b"Heimdall" not in fragment.content
 
 
+def test_tool_filters_resolve_brand_chipset_and_related_search(
+    world: dict[str, Any],
+) -> None:
+    """Brand filters use exact model chipset links; search includes related names."""
+    tool = world["odin"]
+    tool.chipsets.add(world["sd8"])
+
+    matching = _get("firmwares:flashing_tools", {"brand": "samsung"})
+    assert matching.context["tool_total"] == 1
+    assert b"Odin" in matching.content
+
+    unrelated = _get("firmwares:flashing_tools", {"brand": "xiaomi"})
+    assert unrelated.context["tool_total"] == 0
+
+    tool.supported_brands.add(world["xiaomi"])
+    by_brand_name = _get("firmwares:flashing_tools", {"q": "Xiaomi"})
+    assert by_brand_name.context["tool_total"] == 1
+
+
+def test_brand_filter_includes_tools_linked_by_exact_chipset(
+    world: dict[str, Any],
+) -> None:
+    """Unrestricted tools match brands through an exact active-model chipset link."""
+    generic = FlashingTool.objects.create(
+        category=world["odin"].category,
+        name="Generic Qualcomm Flasher",
+        slug="generic-qualcomm-flasher",
+    )
+    generic.chipsets.add(world["sd8"])
+
+    matching = _get("firmwares:flashing_tools", {"brand": "samsung"})
+    assert matching.context["tool_total"] == 1
+    assert b"Generic Qualcomm Flasher" in matching.content
+
+    unrelated = _get("firmwares:flashing_tools", {"brand": "xiaomi"})
+    assert b"Generic Qualcomm Flasher" not in unrelated.content
+
+
+def test_brand_filter_combines_explicit_and_chipset_associations() -> None:
+    """Brand results include direct tools and unrestricted exact-chipset tools."""
+    brand = Brand.objects.create(name="Acme", slug="acme")
+    chipset = create_chipset_record(
+        name="Helio G99",
+        slug="mediatek-helio-g99",
+        vendor="MediaTek",
+        family="Helio",
+    )
+    Model.objects.create(brand=brand, name="Phone", slug="phone", chipset_ref=chipset)
+    category = FlashingToolCategory.objects.create(name="Legacy", slug="legacy")
+    direct_tool = FlashingTool.objects.create(
+        category=category, name="Acme Flasher", slug="acme-flasher"
+    )
+    direct_tool.supported_brands.add(brand)
+    generic_tool = FlashingTool.objects.create(
+        category=category, name="Generic MTK Flasher", slug="generic-mtk-flasher"
+    )
+    generic_tool.chipsets.add(chipset)
+
+    matching = _get("firmwares:flashing_tools", {"brand": "acme"})
+    assert matching.context["tool_total"] == 2
+    assert b"Acme Flasher" in matching.content
+    assert b"Generic MTK Flasher" in matching.content
+
+
+def test_tool_filters_apply_category_type_and_vendor(world: dict[str, Any]) -> None:
+    """Tool filters apply category type and vendor."""
+    odin = world["odin"]
+    odin.chipsets.add(world["sd8"])
+    odin.tool_type = FlashingTool.ToolType.OEM
+    odin.save(update_fields=["tool_type"])
+
+    by_vendor = _get("firmwares:flashing_tools", {"vendor": "qualcomm"})
+    assert by_vendor.context["tool_total"] == 1
+    assert b"Odin" in by_vendor.content
+    assert b"Heimdall" not in by_vendor.content
+
+    by_type = _get("firmwares:flashing_tools", {"tool_type": "oem"})
+    assert by_type.context["tool_total"] == 1
+
+    by_category = _get("firmwares:flashing_tools", {"category": "sam"})
+    assert by_category.context["tool_total"] == 2
+
+
 @pytest.mark.usefixtures("world")
-def test_tools_empty_search_keeps_request_button() -> None:
-    """An empty tool search keeps the request button."""
+def test_tools_empty_search_explains_no_matching_results() -> None:
+    """An empty search offers filter reset instead of an unrelated chipset request."""
     response = _get("firmwares:flashing_tools", {"q": "zzzzqq"}, hx=True)
-    assert b'data-request-cta="chipset"' in response.content
+    assert b"No tools match these filters" in response.content
+    assert b'data-request-cta="chipset"' not in response.content
 
 
 def test_guides_search_hides_drafts(world: dict[str, Any]) -> None:

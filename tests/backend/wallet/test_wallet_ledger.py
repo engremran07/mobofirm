@@ -23,6 +23,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_credit_and_debit_keep_a_running_balance(user: Any) -> None:
+    """Credit and debit keep a running balance."""
     first = services.credit(user, 100, reason=LedgerReason.TOPUP, key="k:1")
     second = services.debit(user, 30, reason=LedgerReason.SPEND, key="k:2")
 
@@ -36,6 +37,7 @@ def test_credit_and_debit_keep_a_running_balance(user: Any) -> None:
 def test_balance_of_a_user_without_wallet_is_zero_and_creates_nothing(
     user: Any,
 ) -> None:
+    """Balance of a user without wallet is zero and creates nothing."""
     assert services.balance(user) == 0
     assert not Wallet.objects.filter(user=user).exists()
 
@@ -43,6 +45,7 @@ def test_balance_of_a_user_without_wallet_is_zero_and_creates_nothing(
 def test_repeating_a_key_returns_the_original_entry_and_changes_nothing(
     user: Any,
 ) -> None:
+    """Repeating a key returns the original entry and changes nothing."""
     first = services.credit(user, 50, reason=LedgerReason.TOPUP, key="dup")
     again = services.credit(user, 50, reason=LedgerReason.TOPUP, key="dup")
 
@@ -54,6 +57,7 @@ def test_repeating_a_key_returns_the_original_entry_and_changes_nothing(
 def test_a_key_reused_for_another_amount_or_direction_is_a_conflict(
     user: Any, other: Any
 ) -> None:
+    """A key reused for another amount or direction is a conflict."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="dup")
 
     with pytest.raises(IdempotencyConflict):
@@ -68,6 +72,7 @@ def test_a_key_reused_for_another_amount_or_direction_is_a_conflict(
 def test_lost_race_on_the_unique_key_is_a_conflict_and_leaves_the_balance(
     user: Any,
 ) -> None:
+    """Lost race on the unique key is a conflict and leaves the balance."""
     services.credit(user, 10, reason=LedgerReason.TOPUP, key="seed")
 
     with (
@@ -83,6 +88,7 @@ def test_lost_race_on_the_unique_key_is_a_conflict_and_leaves_the_balance(
 
 
 def test_debit_beyond_the_balance_raises_and_writes_nothing(user: Any) -> None:
+    """Debit beyond the balance raises and writes nothing."""
     services.credit(user, 20, reason=LedgerReason.TOPUP, key="fund")
 
     with pytest.raises(InsufficientCredits) as caught:
@@ -95,12 +101,14 @@ def test_debit_beyond_the_balance_raises_and_writes_nothing(user: Any) -> None:
 
 @pytest.mark.parametrize("amount", [0, -5, 1.5, True, "10", None])
 def test_only_positive_whole_numbers_are_accepted(user: Any, amount: Any) -> None:
+    """Only positive whole numbers are accepted."""
     with pytest.raises(InvalidAmount):
         services.credit(user, amount, reason=LedgerReason.TOPUP, key="bad")
     assert not LedgerEntry.objects.exists()
 
 
 def test_wallet_rows_are_locked_with_select_for_update_of_self(user: Any) -> None:
+    """Wallet rows are locked with select for update of self."""
     with patch.object(
         QuerySet,
         "select_for_update",
@@ -113,6 +121,7 @@ def test_wallet_rows_are_locked_with_select_for_update_of_self(user: Any) -> Non
 
 
 def test_ledger_entries_are_append_only(user: Any) -> None:
+    """Ledger entries are append only."""
     entry = services.credit(user, 5, reason=LedgerReason.TOPUP, key="immutable")
 
     entry.amount = 500
@@ -130,6 +139,7 @@ def test_ledger_entries_are_append_only(user: Any) -> None:
 def test_a_frozen_wallet_refuses_user_driven_changes_but_not_staff(
     user: Any, staff: Any
 ) -> None:
+    """A frozen wallet refuses user driven changes but not staff."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="fund")
     services.set_frozen(user, True, actor=staff, reason_text="Chargeback review")
 
@@ -148,6 +158,7 @@ def test_a_frozen_wallet_refuses_user_driven_changes_but_not_staff(
 def test_adjustments_need_the_permission_and_a_reason(
     user: Any, other: Any, staff: Any
 ) -> None:
+    """Adjustments need the permission and a reason."""
     from django.core.exceptions import PermissionDenied
 
     with pytest.raises(PermissionDenied):
@@ -167,6 +178,7 @@ def test_adjustments_need_the_permission_and_a_reason(
 
 
 def test_to_credits_rounds_half_up_with_the_configured_rate() -> None:
+    """To credits rounds half up with the configured rate."""
     assert services.credits_per_currency() == 10
     assert services.to_credits(Decimal(9)) == 90
     assert services.to_credits(Decimal("0.05")) == 1

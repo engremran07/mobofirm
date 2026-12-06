@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TypedDict
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -13,9 +12,12 @@ from django.urls import reverse
 from apps.blog.models import Post, PostStatus
 from apps.tags.models import Tag
 from apps.tags.services import automation
+from apps.users.models import CustomUser
 
 
 class HtmxExtra(TypedDict):
+    """HTMX extra used by these tests."""
+
     HTTP_HX_REQUEST: str
 
 
@@ -23,8 +25,10 @@ HTMX = HtmxExtra(HTTP_HX_REQUEST="true")
 
 
 class TagDialogTests(TestCase):
+    """Tag dialog tests."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.staff = user_model.objects.create_user(
             username="td-staff", email="td-staff@example.test", is_staff=True
         )
@@ -36,11 +40,13 @@ class TagDialogTests(TestCase):
         self.client.force_login(self.staff)
 
     def reject_url(self, tag: Tag | None = None) -> str:
+        """Reject URL."""
         return reverse(
             "tags:reject_dialog", kwargs={"tag_id": (tag or self.suggestion).pk}
         )
 
     def test_reject_dialog_confirms_then_retires_the_suggestion(self):
+        """Reject dialog confirms then retires the suggestion."""
         page = self.client.get(self.reject_url(), **HTMX)
         self.assertContains(page, "Reject this suggested tag?")
         self.assertContains(page, "Odd suggestion")
@@ -56,6 +62,7 @@ class TagDialogTests(TestCase):
         self.assertFalse(self.suggestion.is_suggested)
 
     def test_rejected_suggestion_leaves_the_queue_and_is_never_auto_curated(self):
+        """Rejected suggestion leaves the queue and is never auto curated."""
         self.client.post(self.reject_url(), **HTMX)
 
         queue = self.client.get(reverse("tags:manage"))
@@ -67,15 +74,17 @@ class TagDialogTests(TestCase):
         self.assertNotIn(self.suggestion.pk, promoted)
 
     def test_reject_only_applies_to_pending_suggestions(self):
+        """Reject only applies to pending suggestions."""
         curated = Tag.objects.create(name="Curated", is_curated=True)
         self.assertEqual(
             self.client.get(self.reject_url(curated), **HTMX).status_code, 404
         )
 
     def test_permission_csrf_and_anonymous_handling(self):
+        """Permission CSRF and anonymous handling."""
         member = Client()
         member.force_login(
-            get_user_model().objects.create_user(
+            CustomUser.objects.create_user(
                 username="td-member", email="td-member@example.test"
             )
         )
@@ -88,6 +97,7 @@ class TagDialogTests(TestCase):
         self.assertTrue(self.suggestion.is_active or not self.suggestion.is_curated)
 
     def test_merge_dialog_shows_impact_and_merges_atomically(self):
+        """Merge dialog shows impact and merges atomically."""
         source = Tag.objects.create(name="Boot loader", is_curated=True)
         target = Tag.objects.create(name="Bootloader", is_curated=True)
         post = Post.objects.create(
@@ -114,6 +124,7 @@ class TagDialogTests(TestCase):
         self.assertEqual(list(post.tags.all()), [target])
 
     def test_merge_dialog_rejects_self_merges_and_missing_tags(self):
+        """Merge dialog rejects self merges and missing tags."""
         tag = Tag.objects.create(name="Same tag", is_curated=True)
         url = reverse("tags:merge_dialog")
         self_merge = self.client.post(
@@ -130,6 +141,7 @@ class TagDialogTests(TestCase):
         )
 
     def test_manage_page_opens_both_dialogs(self):
+        """Manage page opens both dialogs."""
         page = self.client.get(reverse("tags:manage"))
         self.assertContains(page, f'hx-get="{self.reject_url()}"')
         self.assertContains(page, f'hx-get="{reverse("tags:merge_dialog")}"')

@@ -29,6 +29,7 @@ from .catalog import (
 from .models import (
     Brand,
     Chipset,
+    DeviceDriver,
     FlashingTool,
     Model,
     Variant,
@@ -59,7 +60,25 @@ MODEL_FIELDS = (
     "chipset_ref__name",
     "brand__name",
 )
-TOOL_FIELDS = ("name", "slug", "category__name", "version")
+TOOL_FIELDS = (
+    "name",
+    "slug",
+    "category__name",
+    "version",
+    "supported_brands__name",
+    "chipsets__name",
+    "chipsets__family",
+    "chipsets__vendor__name",
+)
+DRIVER_FIELDS = (
+    "name",
+    "slug",
+    "provider_name",
+    "description",
+    "brand__name",
+    "chipset__name",
+    "chipset__vendor__name",
+)
 GUIDE_FIELDS = (
     "post__title",
     "brand__name",
@@ -286,12 +305,18 @@ class ToolProvider(QuerySetProvider[FlashingTool]):
     watches = (FlashingTool,)
 
     def get_queryset(self, context: SearchContext) -> QuerySet[FlashingTool]:
-        return FlashingTool.objects.filter(
-            is_active=True, category__is_active=True
-        ).select_related("category")
+        return (
+            FlashingTool.objects.filter(is_active=True, category__is_active=True)
+            .exclude(category__slug="oem-usb-drivers")
+            .select_related("category")
+            .prefetch_related("supported_brands", "chipsets__vendor")
+        )
 
     def score_fields(self, obj: FlashingTool) -> tuple[str, ...]:
-        return (obj.name, obj.category.name, obj.version)
+        related_names = tuple(
+            brand.name for brand in obj.supported_brands.all()
+        ) + tuple(chipset.display_name for chipset in obj.chipsets.all())
+        return (obj.name, obj.category.name, obj.version, *related_names)
 
     def build_hit(
         self, obj: FlashingTool, score: float, context: SearchContext
@@ -301,6 +326,57 @@ class ToolProvider(QuerySetProvider[FlashingTool]):
             title=obj.name,
             subtitle=_join(obj.category.name, obj.get_platform_display()),
             url=reverse("firmwares:flashing_tool_detail", args=[obj.slug]),
+            icon=self.icon,
+            score=score,
+            value=str(obj.pk),
+            label=obj.name,
+        )
+
+
+class DriverProvider(QuerySetProvider[DeviceDriver]):
+    """Reviewed OEM and service-tool driver sources."""
+
+    kind = "driver"
+    label = "Driver source"
+    label_plural = "Driver sources"
+    icon = "cpu"
+    priority = 55
+    min_length = 2
+    search_fields = DRIVER_FIELDS
+    ordering = ("provider_name", "name")
+    suggestible = True
+    watches = (DeviceDriver, Brand, Chipset)
+
+    def get_queryset(self, context: SearchContext) -> QuerySet[DeviceDriver]:
+        return DeviceDriver.objects.filter(is_active=True).select_related(
+            "brand", "chipset__vendor"
+        )
+
+    def score_fields(self, obj: DeviceDriver) -> tuple[str, ...]:
+        scope = (
+            obj.chipset.display_name
+            if obj.chipset is not None
+            else obj.brand.name
+            if obj.brand is not None
+            else ""
+        )
+        return (obj.name, obj.provider_name, obj.description, scope)
+
+    def build_hit(
+        self, obj: DeviceDriver, score: float, context: SearchContext
+    ) -> SearchHit:
+        scope = (
+            obj.chipset.display_name
+            if obj.chipset is not None
+            else obj.brand.name
+            if obj.brand is not None
+            else "Driver source"
+        )
+        return SearchHit(
+            kind=self.kind,
+            title=obj.name,
+            subtitle=_join(obj.provider_name, scope),
+            url=obj.get_absolute_url(),
             icon=self.icon,
             score=score,
             value=str(obj.pk),
@@ -459,5 +535,6 @@ register(ModelProvider())
 register(VariantProvider())
 register(ChipsetProvider())
 register(ToolProvider())
+register(DriverProvider())
 register(FirmwareTypeProvider())
 register(FirmwareBuildProvider())

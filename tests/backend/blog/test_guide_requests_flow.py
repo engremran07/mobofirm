@@ -29,8 +29,10 @@ TRIED = "Flashed the stock ROM with SP Flash Tool v5.2316, error 0xC0020036."
 Status = GuideRequest.Status
 
 
-@pytest.fixture
-def make_user(django_user_model):
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model):
+    """Provide a user factory."""
+
     def build(name: str, *, verified: bool = True, **extra):
         return django_user_model.objects.create_user(
             username=name,
@@ -43,13 +45,15 @@ def make_user(django_user_model):
     return build
 
 
-@pytest.fixture
-def asker(make_user):
+@pytest.fixture(name="asker")
+def fixture_asker(make_user):
+    """Provide asker."""
     return make_user("asker")
 
 
-@pytest.fixture
-def reviewer(make_user):
+@pytest.fixture(name="reviewer")
+def fixture_reviewer(make_user):
+    """Provide reviewer."""
     staff = make_user("reviewer", is_staff=True)
     staff.user_permissions.add(
         *Permission.objects.filter(
@@ -59,24 +63,27 @@ def reviewer(make_user):
     return staff
 
 
-@pytest.fixture
-def notifications():
+@pytest.fixture(name="notifications")
+def fixture_notifications():
+    """Provide notifications."""
     with mock.patch(
         "apps.core.services.notifications.notification_service.send"
     ) as send:
         yield send
 
 
-@pytest.fixture
-def phone():
+@pytest.fixture(name="phone")
+def fixture_phone():
+    """Provide phone."""
     brand = Brand.objects.create(name="Infinix", slug="infinix")
     return Model.objects.create(
         brand=brand, name="Hot 40", slug="hot-40", model_code="X6836"
     )
 
 
-@pytest.fixture
-def article(make_user, phone):
+@pytest.fixture(name="article")
+def fixture_article(make_user, phone):
+    """Provide article."""
     return Post.objects.create(
         title="Hot 40 FRP bypass method",
         body=f"<p>{SECRET} and the full steps of the method.</p>",
@@ -90,10 +97,12 @@ def article(make_user, phone):
 
 
 def token_for(user, **query):
+    """Return token for."""
     return search.make_token(user.pk, search.DeviceQuery(**query), 0)
 
 
 def form_post(user, **overrides):
+    """Return form post."""
     data = {
         "ctx": token_for(user, model_code="X6836"),
         "title": "Another way to bypass FRP on Hot 40",
@@ -109,6 +118,7 @@ def form_post(user, **overrides):
 
 
 def test_search_step_needs_a_login(client):
+    """Search step needs a login."""
     for name in ("request_create", "request_search", "request_form"):
         response = client.get(reverse(f"blog:{name}"))
         assert response.status_code == 302
@@ -116,6 +126,7 @@ def test_search_step_needs_a_login(client):
 
 
 def test_search_step_asks_for_a_device_code_first(asker, client):
+    """Search step asks for a device code first."""
     client.force_login(asker)
 
     page = client.get(reverse("blog:request_create"))
@@ -130,6 +141,7 @@ def test_search_step_asks_for_a_device_code_first(asker, client):
 
 
 def test_live_results_list_related_articles_with_access_badges(asker, article, client):
+    """Live results list related articles with access badges."""
     free = Post.objects.create(
         title="Hot 40 free unlock note",
         body="<p>Free body text that everybody can read here.</p>",
@@ -151,6 +163,7 @@ def test_live_results_list_related_articles_with_access_badges(asker, article, c
 
 
 def test_gated_body_text_is_never_in_the_results(asker, article, client):
+    """Gated body text is never in the results."""
     client.force_login(asker)
 
     page = client.get(reverse("blog:request_create"), {"model_code": "X6836"})
@@ -161,7 +174,9 @@ def test_gated_body_text_is_never_in_the_results(asker, article, client):
     assert SECRET not in partial.content.decode()
 
 
-def test_the_continue_link_appears_only_after_a_search(asker, article, client):
+@pytest.mark.usefixtures("article")
+def test_the_continue_link_appears_only_after_a_search(asker, client):
+    """The continue link appears only after a search."""
     client.force_login(asker)
 
     partial = client.get(reverse("blog:request_search"), {"model_code": "X6836"})
@@ -180,6 +195,7 @@ def test_the_continue_link_appears_only_after_a_search(asker, article, client):
 
 
 def test_search_with_no_matches_still_allows_a_request(asker, client):
+    """Search with no matches still allows a request."""
     client.force_login(asker)
 
     partial = client.get(reverse("blog:request_search"), {"model_code": "ZZ9999"})
@@ -189,6 +205,7 @@ def test_search_with_no_matches_still_allows_a_request(asker, client):
 
 
 def test_the_form_cannot_be_reached_without_searching(asker, make_user, client):
+    """The form cannot be reached without searching."""
     other = make_user("other")
     client.force_login(asker)
 
@@ -208,6 +225,7 @@ def test_the_form_cannot_be_reached_without_searching(asker, make_user, client):
 
 
 def test_form_fields_have_examples_and_help(asker, client):
+    """Form fields have examples and help."""
     client.force_login(asker)
 
     html = client.get(
@@ -228,6 +246,7 @@ def test_form_fields_have_examples_and_help(asker, client):
 
 
 def test_what_have_you_tried_is_required(asker, client):
+    """What have you tried is required."""
     client.force_login(asker)
 
     response = client.post(reverse("blog:request_form"), form_post(asker, tried=""))
@@ -240,6 +259,7 @@ def test_what_have_you_tried_is_required(asker, client):
 
 
 def test_a_model_or_variant_code_is_required(asker, client):
+    """A model or variant code is required."""
     client.force_login(asker)
 
     response = client.post(
@@ -259,6 +279,7 @@ def test_a_model_or_variant_code_is_required(asker, client):
 
 
 def test_the_request_stores_everything_the_member_entered(asker, phone, client):
+    """The request stores everything the member entered."""
     client.force_login(asker)
 
     response = client.post(
@@ -288,6 +309,7 @@ def test_the_request_stores_everything_the_member_entered(asker, phone, client):
 
 
 def test_service_rules_for_context_offer_and_device(asker):
+    """Service rules for context offer and device."""
     text = guide_requests.RequestText(
         title="Unlock the pattern on Hot 40", kind="pattern", tried=TRIED
     )
@@ -315,7 +337,9 @@ def test_service_rules_for_context_offer_and_device(asker):
 # --------------------------------------------------------------- article button ---
 
 
-def test_every_article_offers_the_request_button(asker, article, client):
+@pytest.mark.usefixtures("asker")
+def test_every_article_offers_the_request_button(article, client):
+    """Every article offers the request button."""
     page = client.get(article.get_absolute_url())
 
     assert (
@@ -328,6 +352,7 @@ def test_every_article_offers_the_request_button(asker, article, client):
 
 
 def test_the_button_hides_while_requests_are_switched_off(article, client):
+    """The button hides while requests are switched off."""
     config = BlogSettings.get_solo()
     config.allow_guide_requests = False
     config.save()
@@ -337,7 +362,9 @@ def test_the_button_hides_while_requests_are_switched_off(article, client):
     assert "request-new-method" not in page.content.decode()
 
 
-def test_the_button_needs_a_login_and_prefills_the_form(asker, article, phone, client):
+@pytest.mark.usefixtures("phone")
+def test_the_button_needs_a_login_and_prefills_the_form(asker, article, client):
+    """The button needs a login and prefills the form."""
     url = reverse("blog:request_from_post", args=[article.slug])
 
     anonymous = client.get(url)
@@ -360,6 +387,7 @@ def test_the_button_needs_a_login_and_prefills_the_form(asker, article, phone, c
 def test_a_request_from_an_article_keeps_the_article_and_skips_its_title(
     asker, article, client
 ):
+    """A request from an article keeps the article and skips its title."""
     client.force_login(asker)
     token = client.get(reverse("blog:request_from_post", args=[article.slug]))[
         "Location"
@@ -384,6 +412,7 @@ def test_a_request_from_an_article_keeps_the_article_and_skips_its_title(
 
 
 def test_an_unpublished_article_cannot_be_the_related_one(asker, article, client):
+    """An unpublished article cannot be the related one."""
     Post.objects.filter(pk=article.pk).update(status=PostStatus.DRAFT)
     client.force_login(asker)
 
@@ -395,8 +424,9 @@ def test_an_unpublished_article_cannot_be_the_related_one(asker, article, client
 # ------------------------------------------------------------ staff and hunters ---
 
 
-@pytest.fixture
-def from_article(asker, article, client):
+@pytest.fixture(name="from_article")
+def fixture_from_article(asker, article, client):
+    """Provide from article."""
     client.force_login(asker)
     token = (
         client.get(reverse("blog:request_from_post", args=[article.slug]))["Location"]
@@ -421,6 +451,7 @@ def from_article(asker, article, client):
 def test_staff_reviewers_see_the_article_and_what_was_tried(
     from_article, article, reviewer, client
 ):
+    """Staff reviewers see the article and what was tried."""
     client.force_login(reviewer)
 
     detail = client.get(from_article.get_absolute_url()).content.decode()
@@ -437,6 +468,7 @@ def test_staff_reviewers_see_the_article_and_what_was_tried(
 def test_hunters_see_the_context_only_once_the_request_is_approved(
     from_article, reviewer, make_user, client
 ):
+    """Hunters see the context only once the request is approved."""
     hunter = make_user("hunter")
     client.force_login(hunter)
     assert client.get(from_article.get_absolute_url()).status_code == 404
@@ -455,6 +487,7 @@ def test_hunters_see_the_context_only_once_the_request_is_approved(
 
 
 def test_the_owner_sees_the_context_of_a_pending_request(from_article, asker, client):
+    """The owner sees the context of a pending request."""
     client.force_login(asker)
 
     assert TRIED in client.get(from_article.get_absolute_url()).content.decode()
@@ -463,8 +496,9 @@ def test_the_owner_sees_the_context_of_a_pending_request(from_article, asker, cl
 # ------------------------------------------------------------ duplicates/follow ---
 
 
-@pytest.fixture
-def open_request(asker, reviewer, phone):
+@pytest.fixture(name="open_request")
+def fixture_open_request(asker, reviewer, phone):
+    """Provide open request."""
     item = guide_requests.create_request(
         asker,
         guide_requests.RequestText(
@@ -478,6 +512,7 @@ def open_request(asker, reviewer, phone):
 def test_open_requests_for_the_same_device_and_topic_are_offered_to_follow(
     open_request, make_user, client
 ):
+    """Open requests for the same device and topic are offered to follow."""
     other = make_user("second")
     client.force_login(other)
 
@@ -494,9 +529,9 @@ def test_open_requests_for_the_same_device_and_topic_are_offered_to_follow(
     assert GuideRequest.objects.count() == 1
 
 
-def test_confirming_that_the_request_differs_files_it_anyway(
-    open_request, make_user, client
-):
+@pytest.mark.usefixtures("open_request")
+def test_confirming_that_the_request_differs_files_it_anyway(make_user, client):
+    """Confirming that the request differs files it anyway."""
     other = make_user("second")
     client.force_login(other)
 
@@ -514,7 +549,9 @@ def test_confirming_that_the_request_differs_files_it_anyway(
     assert GuideRequest.objects.count() == 2
 
 
-def test_other_devices_are_not_duplicates(open_request, make_user, client):
+@pytest.mark.usefixtures("open_request")
+def test_other_devices_are_not_duplicates(make_user, client):
+    """Other devices are not duplicates."""
     other = make_user("second")
     client.force_login(other)
 
@@ -527,6 +564,7 @@ def test_other_devices_are_not_duplicates(open_request, make_user, client):
 
 
 def test_following_is_idempotent_and_counted(open_request, make_user, client):
+    """Following is idempotent and counted."""
     follower = make_user("second")
     client.force_login(follower)
     url = reverse("blog:request_follow", args=[open_request.pk])
@@ -540,7 +578,9 @@ def test_following_is_idempotent_and_counted(open_request, make_user, client):
     assert "Stop following" in detail
 
 
-def test_following_rules(open_request, asker, make_user, reviewer, client):
+@pytest.mark.usefixtures("reviewer")
+def test_following_rules(open_request, asker, make_user, client):
+    """Following rules."""
     with pytest.raises(guide_requests.GuideRequestError, match="yourself"):
         guide_requests.follow(open_request.pk, asker)
     with pytest.raises(guide_requests.GuideRequestError, match="Verify"):
@@ -568,6 +608,7 @@ def test_following_rules(open_request, asker, make_user, reviewer, client):
 def test_followers_are_notified_on_fulfilment_and_the_requester_on_milestones(
     open_request, make_user, notifications
 ):
+    """Followers are notified on fulfilment and the requester on milestones."""
     follower = make_user("second")
     guide_requests.follow(open_request.pk, follower)
     assert notifications.call_args.args[0] == open_request.requester_id
@@ -588,6 +629,7 @@ def test_followers_are_notified_on_fulfilment_and_the_requester_on_milestones(
 
 
 def test_unfollow_removes_the_follow(open_request, make_user):
+    """Unfollow removes the follow."""
     follower = make_user("second")
     guide_requests.follow(open_request.pk, follower)
 
@@ -598,6 +640,7 @@ def test_unfollow_removes_the_follow(open_request, make_user):
 def test_the_approval_notice_mentions_the_planned_bounty(
     asker, reviewer, notifications
 ):
+    """The approval notice mentions the planned bounty."""
     item = guide_requests.create_request(
         asker,
         guide_requests.RequestText(
@@ -614,6 +657,7 @@ def test_the_approval_notice_mentions_the_planned_bounty(
 
 
 def test_the_request_list_searches_typo_tolerantly(open_request, client):
+    """The request list searches typo tolerantly."""
     page = client.get(reverse("blog:request_list"), {"q": "patern"})
 
     assert open_request.title in page.content.decode()

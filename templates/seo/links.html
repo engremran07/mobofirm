@@ -1,69 +1,119 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% if can_change %}
-    <form method="post" action="{% url 'seo:links_generate' %}">
-      {% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">
-      {% staff_button _("Generate proposals") tone="primary" %}
-    </form>
-  {% endif %}
+    {% if can_change %}
+        <form method="post" action="{% url 'seo:links_generate' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            {% staff_button _("Generate proposals") tone="primary" %}
+        </form>
+    {% endif %}
 {% endblock %}
-{% block page_nav %}{% include "seo/_tabs.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "seo/_tabs.html" %}
+{% endblock %}
 {% block page_body %}
-<p class="text-body-secondary mb-0">{% translate "Every proposal comes from a real relation (brand has model, model uses chipset, tool supports chipset or brand, post covers a model, chipset has a flashing guide). Nothing renders until you accept it; rejected pairs are never proposed again. Each source has a link budget and each target rotates its anchor text." %}</p>
-
-{% staff_grid %}
-  {% staff_stat label=_("Waiting for review") value=counts.proposed %}
-  {% staff_stat label=_("Accepted") value=counts.accepted hint=_("rendered where the source supports related links") %}
-  {% staff_stat label=_("Rejected") value=counts.rejected %}
+    <p class="text-body-secondary mb-0">{% translate "Every proposal comes from a real relation (brand has model, model uses chipset, tool supports chipset or brand, post covers a model, chipset has a flashing guide). Nothing renders until you accept it; rejected pairs are never proposed again. Each source has a link budget and each target rotates its anchor text." %}</p>
+    {% staff_grid %}
+    {% staff_stat label=_("Waiting for review") value=counts.proposed %}
+    {% staff_stat label=_("Accepted") value=counts.accepted hint=_("rendered where the source supports related links") %}
+    {% staff_stat label=_("Rejected") value=counts.rejected %}
 {% endstaff_grid %}
-
-<form method="get" role="search" aria-label="{% translate 'Filter proposals' %}" class="c-fbar c-fbar--form">
-  {% staff_input ident="link-q" name="q" label=_("Search") value=q maxlength=100 placeholder=_("Source or target") %}
-  {% staff_select ident="link-status" name="status" label=_("Status") %}{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
-  {% staff_select ident="link-relation" name="relation" label=_("Relation") %}<option value="">{% translate "All" %}</option>{% for value, label in relations %}<option value="{{ value }}"{% if value == relation %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
-  {% staff_button _("Filter") %}
+<form method="get"
+      role="search"
+      aria-label="{% translate 'Filter proposals' %}"
+      class="c-fbar c-fbar--form">
+    {% staff_input ident="link-q" name="q" label=_("Search") value=q maxlength=100 placeholder=_("Source or target") %}
+    {% staff_select ident="link-status" name="status" label=_("Status") %}{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
+{% staff_select ident="link-relation" name="relation" label=_("Relation") %}<option value="">{% translate "All" %}</option>{% for value, label in relations %}<option value="{{ value }}"{% if value == relation %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
+{% staff_button _("Filter") %}
 </form>
-
 {% if page.object_list %}
-  {% if can_change %}
-    <form method="post" action="{% url 'seo:links_bulk' %}" id="links-bulk-form" aria-label="{% translate 'Bulk decision' %}" class="c-fbar c-fbar--form">
-      {% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">
-      {% staff_select ident="bulk-decision" name="decision" label=_("For the selected proposals") %}<option value="accept">{% translate "Accept" %}</option><option value="reject">{% translate "Reject" %}</option><option value="reset">{% translate "Reopen" %}</option>{% endstaff_select %}
-      {% staff_button _("Apply to selected") tone="primary" %}
+    {% if can_change %}
+        <form method="post"
+              action="{% url 'seo:links_bulk' %}"
+              id="links-bulk-form"
+              aria-label="{% translate 'Bulk decision' %}"
+              class="c-fbar c-fbar--form">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            {% staff_select ident="bulk-decision" name="decision" label=_("For the selected proposals") %}
+            <option value="accept">{% translate "Accept" %}</option>
+            <option value="reject">{% translate "Reject" %}</option>
+            <option value="reset">{% translate "Reopen" %}</option>
+    {% endstaff_select %}
+    {% staff_button _("Apply to selected") tone="primary" %}
     </form>
-  {% endif %}
-  {% staff_table label=_("Link proposals") %}
-    <thead><tr>{% if can_change %}<th scope="col"><span class="visually-hidden">{% translate "Select" %}</span></th>{% endif %}<th scope="col">{% translate "From" %}</th><th scope="col">{% translate "To" %}</th><th scope="col">{% translate "Anchor" %}</th><th scope="col">{% translate "Why" %}</th><th scope="col" class="text-end">{% translate "Score" %}</th><th scope="col">{% translate "Status" %}</th>{% if can_change %}<th scope="col">{% translate "Decide" %}</th>{% endif %}</tr></thead>
-    <tbody>
-      {% for item in page.object_list %}
+{% endif %}
+{% staff_table label=_("Link proposals") %}
+<thead>
+    <tr>
+        {% if can_change %}
+            <th scope="col"><span class="visually-hidden">{% translate "Select" %}</span></th>
+        {% endif %}
+        <th scope="col">{% translate "From" %}</th>
+        <th scope="col">{% translate "To" %}</th>
+        <th scope="col">{% translate "Anchor" %}</th>
+        <th scope="col">{% translate "Why" %}</th>
+        <th scope="col" class="text-end">{% translate "Score" %}</th>
+        <th scope="col">{% translate "Status" %}</th>
+        {% if can_change %}
+            <th scope="col">{% translate "Decide" %}</th>
+        {% endif %}
+    </tr>
+</thead>
+<tbody>
+    {% for item in page.object_list %}
         {% with item_key=item.pk|stringformat:"s" %}
-        <tr>
-          {% if can_change %}<td>{% blocktranslate with source=item.source.title target=item.target.title asvar select_label %}Select {{ source }} to {{ target }}{% endblocktranslate %}{% staff_check ident="link-select-"|add:item_key name="ids" value=item_key label=select_label hide_label=True form="links-bulk-form" %}</td>{% endif %}
-          <td><a href="{{ item.source.url }}">{{ item.source.title }}</a><br><small class="text-body-secondary">{{ item.source.entity_type }}</small></td>
-          <td><a href="{{ item.target.url }}">{{ item.target.title }}</a><br><small class="text-body-secondary">{{ item.target.entity_type }}</small></td>
-          <td>{{ item.anchor }}</td>
-          <td>{{ item.reason }}<br><small class="text-body-secondary">{% for key, label in relations %}{% if key == item.relation %}{{ label }}{% endif %}{% endfor %}</small></td>
-          <td class="text-end">{{ item.score|floatformat:2 }}</td>
-          <td>{% if item.status == "accepted" %}{% staff_badge item.get_status_display "success" %}{% elif item.status == "rejected" %}{% staff_badge item.get_status_display "danger" %}{% else %}{% staff_badge item.get_status_display "warning" %}{% endif %}</td>
-          {% if can_change %}
-            <td>
-              {% staff_row %}
-                {% if item.status != "accepted" %}<form method="post" action="{% url 'seo:link_decide' pk=item.pk decision='accept' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% blocktranslate with anchor=item.anchor asvar accept_label %}Accept {{ anchor }}{% endblocktranslate %}{% staff_button _("Accept") tone="primary" size="sm" aria_label=accept_label %}</form>{% endif %}
-                {% if item.status != "rejected" %}<form method="post" action="{% url 'seo:link_decide' pk=item.pk decision='reject' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% blocktranslate with anchor=item.anchor asvar reject_label %}Reject {{ anchor }}{% endblocktranslate %}{% staff_button _("Reject") size="sm" aria_label=reject_label %}</form>{% endif %}
-                {% if item.status != "proposed" %}<form method="post" action="{% url 'seo:link_decide' pk=item.pk decision='reset' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% blocktranslate with anchor=item.anchor asvar reopen_label %}Reopen {{ anchor }}{% endblocktranslate %}{% staff_button _("Reopen") size="sm" aria_label=reopen_label %}</form>{% endif %}
-              {% endstaff_row %}
+            <tr>
+                {% if can_change %}<td>{% blocktranslate with source=item.source.title target=item.target.title asvar select_label %}Select {{ source }} to {{ target }}{% endblocktranslate %}{% staff_check ident="link-select-"|add:item_key name="ids" value=item_key label=select_label hide_label=True form="links-bulk-form" %}</td>{% endif %}
+                <td>
+                    <a href="{{ item.source.url }}">{{ item.source.title }}</a>
+                    <br>
+                    <small class="text-body-secondary">{{ item.source.entity_type }}</small>
+                </td>
+                <td>
+                    <a href="{{ item.target.url }}">{{ item.target.title }}</a>
+                    <br>
+                    <small class="text-body-secondary">{{ item.target.entity_type }}</small>
+                </td>
+                <td>{{ item.anchor }}</td>
+                <td>{{ item.reason }}<br><small class="text-body-secondary">{% for key, label in relations %}{% if key == item.relation %}{{ label }}{% endif %}{% endfor %}</small></td>
+                <td class="text-end">{{ item.score|floatformat:2 }}</td>
+                <td>
+                    {% if item.status == "accepted" %}
+                        {% staff_badge item.get_status_display "success" %}
+                    {% elif item.status == "rejected" %}
+                        {% staff_badge item.get_status_display "danger" %}
+                    {% else %}
+                        {% staff_badge item.get_status_display "warning" %}
+                    {% endif %}
+                </td>
+                {% if can_change %}
+                    <td>
+                        {% staff_row %}
+                        {% if item.status != "accepted" %}<form method="post"
+                                                                action="{% url 'seo:link_decide' pk=item.pk decision='accept' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% blocktranslate with anchor=item.anchor asvar accept_label %}Accept {{ anchor }}{% endblocktranslate %}{% staff_button _("Accept") tone="primary" size="sm" aria_label=accept_label %}</form>{% endif %}
+                        {% if item.status != "rejected" %}<form method="post"
+                                                                action="{% url 'seo:link_decide' pk=item.pk decision='reject' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% blocktranslate with anchor=item.anchor asvar reject_label %}Reject {{ anchor }}{% endblocktranslate %}{% staff_button _("Reject") size="sm" aria_label=reject_label %}</form>{% endif %}
+                        {% if item.status != "proposed" %}<form method="post"
+                                                                action="{% url 'seo:link_decide' pk=item.pk decision='reset' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% blocktranslate with anchor=item.anchor asvar reopen_label %}Reopen {{ anchor }}{% endblocktranslate %}{% staff_button _("Reopen") size="sm" aria_label=reopen_label %}</form>{% endif %}
+                {% endstaff_row %}
             </td>
-          {% endif %}
+        {% endif %}
         </tr>
-        {% endwith %}
-      {% endfor %}
-    </tbody>
-  {% endstaff_table %}
-  {% staff_pager page label=_("Proposal pages") %}
+    {% endwith %}
+    {% endfor %}
+</tbody>
+{% endstaff_table %}
+{% staff_pager page label=_("Proposal pages") %}
 {% else %}
-  {% blocktranslate with state=status asvar empty_title %}No {{ state }} proposals match{% endblocktranslate %}
-  {% if can_change %}{% translate "Use “Generate proposals” to build them from the catalogue relations." as empty_text %}{% else %}{% translate "Nothing to review right now." as empty_text %}{% endif %}
-  {% staff_empty title=empty_title %}{{ empty_text }}{% endstaff_empty %}
+{% blocktranslate with state=status asvar empty_title %}No {{ state }} proposals match{% endblocktranslate %}
+{% if can_change %}
+    {% translate "Use “Generate proposals” to build them from the catalogue relations." as empty_text %}
+{% else %}
+    {% translate "Nothing to review right now." as empty_text %}
+{% endif %}
+{% staff_empty title=empty_title %}{{ empty_text }}{% endstaff_empty %}
 {% endif %}
 {% endblock %}

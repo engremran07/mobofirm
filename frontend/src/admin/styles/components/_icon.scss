@@ -15,10 +15,26 @@
     stroke-linejoin: round;
   }
 
-  .c-icon--xs { inline-size: 0.875rem; block-size: 0.875rem; }
-  .c-icon--sm { inline-size: 1rem; block-size: 1rem; }
-  .c-icon--lg { inline-size: 1.5rem; block-size: 1.5rem; }
-  .c-icon--xl { inline-size: 2rem; block-size: 2rem; stroke-width: 1.5; }
+  .c-icon--xs {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
+
+  .c-icon--sm {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .c-icon--lg {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+  }
+
+  .c-icon--xl {
+    inline-size: 2rem;
+    block-size: 2rem;
+    stroke-width: 1.5;
+  }
 
   // Directional icons flip in RTL
   [dir="rtl"] .c-icon--flip { transform: scaleX(-1); }

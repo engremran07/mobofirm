@@ -34,6 +34,8 @@ class UrlEntry:
 
 @dataclass(frozen=True, slots=True)
 class NavGroup:
+    """A titled sidebar group containing model links or permission-gated tools."""
+
     title: str
     entries: tuple[ModelEntry | UrlEntry, ...]
     icon: str = "folder"
@@ -41,10 +43,12 @@ class NavGroup:
 
 
 def m(label: str, icon: str, title: str = "", badge: str = "") -> ModelEntry:
+    """Build a model navigation entry."""
     return ModelEntry(label, icon, title, badge)
 
 
 def u(title: str, icon: str, url_name: str, permission: str = "") -> UrlEntry:
+    """Build a permission-gated URL navigation entry."""
     return UrlEntry(title, icon, url_name, permission)
 
 
@@ -137,6 +141,7 @@ NAV_GROUPS: tuple[NavGroup, ...] = (
     NavGroup(
         "Tools & guides",
         (
+            m("firmwares.devicedriver", "plug", "Device drivers"),
             m("firmwares.flashingtool", "wrench", "Flashing tools"),
             m("firmwares.flashingtoolcategory", "shapes", "Tool categories"),
             m("firmwares.flashingguidetemplate", "notebook-text", "Guide templates"),

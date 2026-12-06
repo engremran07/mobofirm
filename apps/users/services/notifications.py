@@ -1,3 +1,5 @@
+"""Create user notifications and dispatch them to supported channels."""
+
 from __future__ import annotations
 
 import json

@@ -14,7 +14,42 @@ class SEOSettingsForm(forms.ModelForm):
 
     class Meta:
         model = SEOSettings
-        fields = "__all__"
+        fields = (
+            "seo_enabled",
+            "sitemap_enabled",
+            "auto_meta_enabled",
+            "auto_schema_enabled",
+            "auto_linking_enabled",
+            "site_name",
+            "title_separator",
+            "default_description",
+            "default_social_image",
+            "organization_logo",
+            "twitter_site",
+            "min_firmware_for_model_index",
+            "min_models_for_brand_index",
+            "min_models_for_chipset_index",
+            "min_posts_for_tag_index",
+            "allow_ai_search_bots",
+            "allow_ai_user_agents",
+            "allow_ai_training_bots",
+            "autonomy_mode",
+            "crawl_max_pages",
+            "crawl_delay_ms",
+            "indexnow_enabled",
+            "indexnow_key",
+            "search_console_enabled",
+            "pagespeed_enabled",
+            "sitemap_page_size",
+            "sitemap_images_enabled",
+            "sitemap_news_enabled",
+            "robots_crawl_delay",
+            "security_contact",
+            "security_policy_url",
+            "security_expires",
+            "humans_txt_enabled",
+            "humans_txt",
+        )
 
     def clean(self):
         cleaned = super().clean()

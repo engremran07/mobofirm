@@ -1,7 +1,8 @@
-"""Template helpers for the staff console (``templates/admin`` and ``templates/console``).
+"""Template helpers for the staff console.
 
-Asset part (toolchain stream): ``{% console_assets %}`` renders the content-hashed CSS and
-JS tags of the Vite admin build, resolved from ``static/build/admin/.vite/manifest.json``.
+Templates live in ``templates/admin`` and ``templates/console``. The
+``{% console_assets %}`` tag renders the hashed CSS/JS entries from the Vite admin
+manifest at ``static/build/admin/.vite/manifest.json``.
 """
 
 from __future__ import annotations
@@ -81,7 +82,7 @@ def _chunk_css(
 
 
 def console_asset_urls() -> tuple[list[str], list[str]]:
-    """Return ``(stylesheet_urls, script_urls)`` for every entry of the console build."""
+    """Return stylesheet and script URLs for all console build entries."""
     manifest = load_console_manifest()
     styles: list[str] = []
     scripts: list[str] = []

@@ -1,48 +1,79 @@
 {# Tools hub body. Swapped into #tool-results by HTMX. Context: categories, featured_tools, latest_guides, tool_total, search_* (list_search_context). #}
 {% include "components/search_feedback.html" with noun="tool" %}
 {% if not search_query %}
-  {% if browse_groups %}
-    <section class="cat-section" aria-labelledby="browse-categories-title" data-browse-categories>
-      <div class="cat-section__head"><h2 id="browse-categories-title" class="cat-section__title">Browse by chipset, brand and system</h2></div>
-      {% for label, rows in browse_groups %}
-        <h3 class="visually-hidden">{{ label }}</h3>
-        <ul class="list-unstyled d-flex flex-wrap gap-2 mb-3" aria-label="{{ label }}">
-          {% for category, children in rows %}
-            <li><a class="chip-ui" href="{{ category.get_absolute_url }}">{{ category.name }}</a>{% if children %}<ul class="list-unstyled d-flex flex-wrap gap-1 mt-1 ms-2" aria-label="{{ category.name }} families">{% for child in children %}<li><a class="chip-ui" href="{{ child.get_absolute_url }}">{{ child.name }}</a></li>{% endfor %}</ul>{% endif %}</li>
-          {% endfor %}
-        </ul>
-      {% endfor %}
-    </section>
-  {% endif %}
-  {% if latest_guides %}
-    <section class="cat-section" aria-labelledby="latest-guides-title">
-      <div class="cat-section__head"><h2 id="latest-guides-title" class="cat-section__title">Latest flashing guides</h2><a href="{% url 'firmwares:flashing_guides' %}">All guides</a></div>
-      <div class="card-grid">{% for guide in latest_guides %}{% include "firmwares/includes/guide_card.html" with guide=guide %}{% endfor %}</div>
-    </section>
-  {% endif %}
-  {% if featured_tools %}
-    <section class="cat-section" aria-labelledby="featured-tools-title">
-      <div class="cat-section__head"><h2 id="featured-tools-title" class="cat-section__title">Featured tools</h2></div>
-      <div class="card-grid">{% for tool in featured_tools %}{% include "firmwares/includes/tool_card.html" with tool=tool %}{% endfor %}</div>
-    </section>
-  {% endif %}
+    {% if browse_groups %}
+        <section class="cat-section tool-browse"
+                 aria-labelledby="browse-categories-title"
+                 data-browse-categories>
+            <div class="cat-section__head">
+                <h2 id="browse-categories-title" class="cat-section__title">Browse by chipset and system</h2>
+            </div>
+            {% for label, rows in browse_groups %}
+                <section class="tool-browse__group"
+                         aria-labelledby="browse-group-{{ label|slugify }}"
+                         data-browse-group="{{ label|slugify }}">
+                    <h3 id="browse-group-{{ label|slugify }}" class="tool-browse__title">{{ label }}</h3>
+                    <ul class="list-unstyled tool-browse__grid" aria-label="{{ label }}">
+                        {% for category, children in rows %}
+                            <li class="tool-browse__item">
+                                <a class="tool-browse__link" href="{{ category.get_absolute_url }}"><span>{{ category.name }}</span><span class="tool-browse__count">{{ category.tool_total }} tools · {{ category.guide_total }} guides</span></a>
+                                {% if children %}<ul class="list-unstyled tool-browse__children"
+                                                     aria-label="{{ category.name }} families">{% for child in children %}<li><a class="chip-ui" href="{{ child.get_absolute_url }}">{{ child.name }} <span class="muted small">({{ child.tool_total }} tools)</span></a></li>{% endfor %}</ul>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endfor %}
+        </section>
+    {% endif %}
+    {% if latest_guides %}
+        <section class="cat-section" aria-labelledby="latest-guides-title">
+            <div class="cat-section__head"><h2 id="latest-guides-title" class="cat-section__title">Latest flashing guides</h2>
+            <a href="{% url 'firmwares:flashing_guides' %}">All guides</a></div>
+            <div class="card-grid">
+                {% for guide in latest_guides %}
+                    {% include "firmwares/includes/guide_card.html" with guide=guide %}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+    {% if featured_tools %}
+        <section class="cat-section" aria-labelledby="featured-tools-title">
+            <div class="cat-section__head">
+                <h2 id="featured-tools-title" class="cat-section__title">Featured tools</h2>
+            </div>
+            <div class="card-grid">
+                {% for tool in featured_tools %}
+                    {% include "firmwares/includes/tool_card.html" with tool=tool %}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
 {% endif %}
-{% for category in categories %}{% if category.active_tools %}
-  <section class="cat-section" aria-labelledby="tool-category-{{ forloop.counter }}">
-    <div class="cat-section__head"><h2 id="tool-category-{{ forloop.counter }}" class="cat-section__title">{{ category.name }}</h2></div>
-    <div class="card-grid">{% for tool in category.active_tools %}{% include "firmwares/includes/tool_card.html" with tool=tool %}{% endfor %}</div>
-  </section>
-{% endif %}{% empty %}
-  <div class="empty-ui empty-state" role="status">
-    <span class="empty-ui__icon"><i data-lucide="wrench" aria-hidden="true"></i></span>
-    <p class="empty-ui__title">No tool categories are configured.</p>
-  </div>
-  {% include "components/request_cta.html" with kind="chipset" heading="Tools missing for your chipset?" %}
+{% for category in categories %}
+    {% if category.active_tools %}
+        <section class="cat-section"
+                 aria-labelledby="tool-category-{{ forloop.counter }}">
+            <div class="cat-section__head"><h2 id="tool-category-{{ forloop.counter }}" class="cat-section__title">{{ category.name }}</h2>
+            {% if category.slug == "oem-usb-drivers" %}<span class="badge text-bg-info">Official driver source pages</span>{% endif %}</div>
+            <div class="card-grid">
+                {% for tool in category.active_tools %}
+                    {% include "firmwares/includes/tool_card.html" with tool=tool %}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+{% empty %}
+    <div class="empty-ui empty-state" role="status">
+        <span class="empty-ui__icon"><i data-lucide="wrench" aria-hidden="true"></i></span>
+        <p class="empty-ui__title">No catalogued tools are available yet.</p>
+    </div>
 {% endfor %}
-{% if search_query and not tool_total %}
-  <div class="empty-ui empty-state" role="status">
-    <span class="empty-ui__icon"><i data-lucide="search" aria-hidden="true"></i></span>
-    <p class="empty-ui__title">No tools match this search.</p>
-  </div>
-  {% include "components/request_cta.html" with kind="chipset" query=search_query heading="Tools missing for your chipset?" %}
+{% if has_tool_filters and not tool_total %}
+    <div class="empty-ui empty-state" role="status">
+        <span class="empty-ui__icon"><i data-lucide="search" aria-hidden="true"></i></span>
+        <p class="empty-ui__title">No tools match these filters.</p>
+        <p class="empty-ui__text">The catalogue only lists sourced tools and explicit or exact-chipset associations. Try another manufacturer, chipset vendor or category.</p>
+        <a class="btn btn-outline-primary" href="{{ tools_url }}">Clear filters</a>
+    </div>
 {% endif %}

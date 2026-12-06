@@ -3,77 +3,109 @@
 {% block title %}{{ chipset.display_name }} firmware, devices and tools | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block meta_description %}Devices, flashing tools and approved firmware for the {{ chipset.display_name }} chipset.{% endblock %}
 {% block content %}
-<div class="site-container cat-page">
-  {% url 'firmwares:chipset_list' as chipsets_url %}
-  {% include "components/breadcrumbs.html" with current=chipset.display_name parent_label="Chipsets" parent_url=chipsets_url %}
-  <header class="hero-panel cat-head">
-    <div class="cat-head__lead">
-      <span class="logo-tile logo-tile--lg" aria-hidden="true"><i data-lucide="cpu"></i></span>
-      <div class="cat-head__main">
-        <p class="section-eyebrow">{{ chipset.vendor }}{% if chipset.family %} · {{ chipset.family }}{% endif %}</p>
-        <h1 class="cat-head__title">{{ chipset.display_name }}</h1>
-        {% if chipset.description %}<p class="cat-head__text">{{ chipset.description }}</p>{% endif %}
-        <p class="cat-head__sub">{{ model_total }} device model{{ model_total|pluralize }} · {{ total_firmwares }} public firmware record{{ total_firmwares|pluralize }}</p>
-      </div>
+    <div class="site-container cat-page">
+        {% url 'firmwares:chipset_list' as chipsets_url %}
+        {% include "components/breadcrumbs.html" with current=chipset.display_name parent_label="Chipsets" parent_url=chipsets_url %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__lead">
+                <span class="logo-tile logo-tile--lg" aria-hidden="true"><i data-lucide="cpu"></i></span>
+                <div class="cat-head__main">
+                    <p class="section-eyebrow"><a href="{{ chipset.vendor.get_absolute_url }}">{{ chipset.vendor }}</a>{% if chipset.family %} · {{ chipset.family }}{% endif %}</p>
+                    <h1 class="cat-head__title">{{ chipset.display_name }}</h1>
+                    {% if chipset.description %}<p class="cat-head__text">{{ chipset.description }}</p>{% endif %}
+                    <p class="cat-head__sub">{{ model_total }} device model{{ model_total|pluralize }} · {{ total_firmwares }} public firmware record{{ total_firmwares|pluralize }}</p>
+                </div>
+            </div>
+            <div class="cat-head__actions">
+                <a class="btn btn-primary"
+                   href="{% url 'firmwares:browse' %}?chipset={{ chipset.slug|urlencode }}"><i data-lucide="download" aria-hidden="true"></i><span class="ms-1">Browse {{ chipset.name }} firmware</span></a>
+                <a class="btn btn-ghost"
+                   href="{% url 'firmwares:propose_catalog_update' target_kind='chipset' target_id=chipset.pk %}">Suggest a correction</a>
+                {% if chipset_post %}<a class="btn btn-soft"
+                                        href="{{ chipset_post.get_absolute_url }}">Chipset article</a>{% endif %}
+            </div>
+        </header>
+        {% if chipset.vendor|lower == "unisoc" %}
+            <aside class="alert alert-info mt-3"
+                   role="note"
+                   aria-labelledby="chipset-alias-title">
+                <h2 class="h6 mb-1" id="chipset-alias-title">About UNISOC naming</h2>
+                <p class="mb-1">RDA Microelectronics merged with Spreadtrum Communications; the combined company rebranded as UNISOC in 2018. These historical names are also recognized in chipset search.</p>
+                {% if chipset.aliases %}<p class="small mb-0"><strong>Known source names:</strong> {% for alias in chipset.aliases|slice:":5" %}<span class="badge text-bg-light me-1">{{ alias }}</span>{% endfor %}</p>{% endif %}
+            </aside>
+        {% endif %}
+        {% if categories %}
+            <section class="cat-section" aria-labelledby="chipset-categories-title">
+                <div class="cat-section__head">
+                    <h2 id="chipset-categories-title" class="cat-section__title">Firmware by category</h2>
+                </div>
+                {% include "firmwares/includes/category_tiles.html" with categories=categories filter_param="chipset" filter_value=chipset.slug %}
+            </section>
+        {% endif %}
+        <section class="cat-section" aria-labelledby="chipset-models-title">
+            <div class="cat-section__head">
+                <h2 id="chipset-models-title" class="cat-section__title">Devices using this chipset</h2>
+            </div>
+            {% url 'firmwares:chipset_detail' slug=chipset.slug as models_url %}
+            <div class="filter-bar cat-filters">
+                <div class="w-100">
+                    {% include "components/search_box.html" with action=models_url input_id="model-query" label="Search devices using this chipset" value=search_query placeholder="Model name, brand or model code" hx_target="#model-results" %}
+                </div>
+            </div>
+            <div id="model-results" class="skeleton-host" aria-live="polite">
+                {% include "firmwares/fragments/model_cards.html" %}
+            </div>
+        </section>
+        <section class="cat-section" id="driver-sources" aria-labelledby="chipset-drivers-title">
+            <div class="cat-section__head">
+                <h2 id="chipset-drivers-title" class="cat-section__title">Driver sources for {{ chipset.display_name }}</h2>
+                <a href="{% url 'firmwares:driver_directory' %}?chipset={{ chipset.slug|urlencode }}">All driver sources</a>
+            </div>
+            {% if drivers %}
+                <p class="small muted">Matches come from the selected chipset and brands whose cataloged devices use it. Confirm support for the exact model and host operating system.</p>
+                <div class="card-grid card-grid--tiles">
+                    {% for driver in drivers %}{% include "firmwares/includes/driver_card.html" with driver=driver %}{% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-ui empty-state" role="status">
+                    <p class="empty-ui__title">No reviewed driver sources are linked to this chipset yet.</p>
+                </div>
+            {% endif %}
+        </section>
+        {% popular_blocks chipset=chipset.slug heading="Popular on "|add:chipset.name %}
+        {% if tools %}
+            <section class="cat-section" aria-labelledby="chipset-tools-title">
+                <div class="cat-section__head"><h2 id="chipset-tools-title" class="cat-section__title">Flashing tools for {{ chipset.name }}</h2>
+                <a href="{% url 'firmwares:flashing_tools' %}">Tools and guides hub</a></div>
+                {% include "firmwares/includes/tool_cards.html" with tools=tools %}
+            </section>
+        {% endif %}
+        {% if guides %}
+            <section class="cat-section" aria-labelledby="chipset-guides-title">
+                <div class="cat-section__head">
+                    <h2 id="chipset-guides-title" class="cat-section__title">Flashing guides</h2>
+                </div>
+                <div class="cat-panel">{% include "firmwares/includes/guide_list.html" with guides=guides %}</div>
+            </section>
+        {% endif %}
+        {% if brands %}
+            <section class="cat-section" aria-labelledby="chipset-brands-title">
+                <div class="cat-section__head">
+                    <h2 id="chipset-brands-title" class="cat-section__title">Brands using this chipset</h2>
+                </div>
+                <div class="chip-row">{% for brand in brands %}<a class="chip-ui"
+                                                                  href="{% url 'firmwares:brand_detail' slug=brand.slug %}">{{ brand.name }}</a>{% endfor %}</div>
+            </section>
+        {% endif %}
+        {% if related_chipsets %}
+            <section class="cat-section" aria-labelledby="related-chipsets-title">
+                <div class="cat-section__head">
+                    <h2 id="related-chipsets-title" class="cat-section__title">More {{ chipset.vendor }} chipsets</h2>
+                </div>
+                <div class="chip-row">{% for other in related_chipsets %}<a class="chip-ui"
+                                                                            href="{% url 'firmwares:chipset_detail' slug=other.slug %}">{{ other.name }}</a>{% endfor %}</div>
+            </section>
+        {% endif %}
+        {% related_links chipset %}
     </div>
-    <div class="cat-head__actions">
-      <a class="btn btn-primary" href="{% url 'firmwares:browse' %}?chipset={{ chipset.slug|urlencode }}"><i data-lucide="download" aria-hidden="true"></i><span class="ms-1">Browse {{ chipset.name }} firmware</span></a>
-      <a class="btn btn-ghost" href="{% url 'firmwares:propose_catalog_update' target_kind='chipset' target_id=chipset.pk %}">Suggest a correction</a>
-      {% if chipset_post %}<a class="btn btn-soft" href="{{ chipset_post.get_absolute_url }}">Chipset article</a>{% endif %}
-    </div>
-  </header>
-
-  {% if chipset.vendor|lower == "unisoc" %}
-  <aside class="alert alert-info mt-3" role="note" aria-labelledby="chipset-alias-title">
-    <h2 class="h6 mb-1" id="chipset-alias-title">About UNISOC naming</h2>
-    <p class="mb-1">RDA Microelectronics merged with Spreadtrum Communications; the combined company rebranded as UNISOC in 2018. These historical names are also recognized in chipset search.</p>
-    {% if chipset.aliases %}<p class="small mb-0"><strong>Known source names:</strong> {% for alias in chipset.aliases|slice:":5" %}<span class="badge text-bg-light me-1">{{ alias }}</span>{% endfor %}</p>{% endif %}
-  </aside>
-  {% endif %}
-
-  {% if categories %}
-  <section class="cat-section" aria-labelledby="chipset-categories-title">
-    <div class="cat-section__head"><h2 id="chipset-categories-title" class="cat-section__title">Firmware by category</h2></div>
-    {% include "firmwares/includes/category_tiles.html" with categories=categories filter_param="chipset" filter_value=chipset.slug %}
-  </section>
-  {% endif %}
-
-  <section class="cat-section" aria-labelledby="chipset-models-title">
-    <div class="cat-section__head"><h2 id="chipset-models-title" class="cat-section__title">Devices using this chipset</h2></div>
-    {% url 'firmwares:chipset_detail' slug=chipset.slug as models_url %}
-    <div class="filter-bar cat-filters"><div class="w-100">{% include "components/search_box.html" with action=models_url input_id="model-query" label="Search devices using this chipset" value=search_query placeholder="Model name, brand or model code" hx_target="#model-results" %}</div></div>
-    <div id="model-results" class="skeleton-host" aria-live="polite">{% include "firmwares/fragments/model_cards.html" %}</div>
-  </section>
-
-  {% popular_blocks chipset=chipset.slug heading="Popular on "|add:chipset.name %}
-
-  {% if tools %}
-  <section class="cat-section" aria-labelledby="chipset-tools-title">
-    <div class="cat-section__head"><h2 id="chipset-tools-title" class="cat-section__title">Flashing tools for {{ chipset.name }}</h2><a href="{% url 'firmwares:flashing_tools' %}">Tools and guides hub</a></div>
-    {% include "firmwares/includes/tool_cards.html" with tools=tools %}
-  </section>
-  {% endif %}
-
-  {% if guides %}
-  <section class="cat-section" aria-labelledby="chipset-guides-title">
-    <div class="cat-section__head"><h2 id="chipset-guides-title" class="cat-section__title">Flashing guides</h2></div>
-    <div class="cat-panel">{% include "firmwares/includes/guide_list.html" with guides=guides %}</div>
-  </section>
-  {% endif %}
-
-  {% if brands %}
-  <section class="cat-section" aria-labelledby="chipset-brands-title">
-    <div class="cat-section__head"><h2 id="chipset-brands-title" class="cat-section__title">Brands using this chipset</h2></div>
-    <div class="chip-row">{% for brand in brands %}<a class="chip-ui" href="{% url 'firmwares:brand_detail' slug=brand.slug %}">{{ brand.name }}</a>{% endfor %}</div>
-  </section>
-  {% endif %}
-
-  {% if related_chipsets %}
-  <section class="cat-section" aria-labelledby="related-chipsets-title">
-    <div class="cat-section__head"><h2 id="related-chipsets-title" class="cat-section__title">More {{ chipset.vendor }} chipsets</h2></div>
-    <div class="chip-row">{% for other in related_chipsets %}<a class="chip-ui" href="{% url 'firmwares:chipset_detail' slug=other.slug %}">{{ other.name }}</a>{% endfor %}</div>
-  </section>
-  {% endif %}
-  {% related_links chipset %}
-</div>
 {% endblock %}

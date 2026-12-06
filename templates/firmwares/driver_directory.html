@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Device driver sources | {{ site_name|default:"Mobofirm" }}{% endblock %}
+{% block meta_description %}Browse reviewed OEM and service-tool driver source references by manufacturer and chipset.{% endblock %}
+{% block content %}
+    {% url 'firmwares:driver_directory' as drivers_url %}
+    {% url 'firmwares:flashing_tools' as tools_url %}
+    <div class="site-container cat-page">
+        {% include "components/breadcrumbs.html" with current="Driver sources" parent_label="Tools and guides" parent_url=tools_url %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__main">
+                <p class="section-eyebrow">Device support</p>
+                <h1 class="cat-head__title">Driver <span class="text-gradient">sources</span></h1>
+                <p class="cat-head__text">Reviewed source references are linked to canonical brands and chipsets. No driver binaries are hosted here; confirm the exact device, variant, operating system and publisher instructions before installing anything.</p>
+            </div>
+            <div class="cat-head__actions">
+                <a class="btn btn-ghost" href="{% url 'firmwares:flashing_tools' %}">Tools and guides</a>
+            </div>
+        </header>
+        <form class="filter-bar cat-filters"
+              role="search"
+              method="get"
+              action="{{ drivers_url }}">
+            <div class="cat-filters__field cat-filters__field--search">
+                <label class="form-label" for="driver-query">Search driver sources</label>
+                <input class="form-control"
+                       id="driver-query"
+                       type="search"
+                       name="q"
+                       value="{{ search_query }}"
+                       maxlength="100"
+                       placeholder="Manufacturer, chipset or source">
+            </div>
+            <div class="cat-filters__field">
+                <label class="form-label" for="driver-brand">Brand</label>
+                <select class="form-select" id="driver-brand" name="brand">
+                    <option value="">All brands</option>
+                    {% for brand in brands %}<option value="{{ brand.slug }}"{% if selected_brand_slug == brand.slug %} selected{% endif %}>{{ brand.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="cat-filters__field">
+                <label class="form-label" for="driver-chipset">Chipset</label>
+                <select class="form-select" id="driver-chipset" name="chipset">
+                    <option value="">All chipsets</option>
+                    {% for chipset in chipsets %}<option value="{{ chipset.slug }}"{% if selected_chipset_slug == chipset.slug %} selected{% endif %}>{{ chipset.display_name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="cat-filters__field">
+                <label class="form-label" for="driver-source-type">Source type</label>
+                <select class="form-select" id="driver-source-type" name="source_type">
+                    <option value="">All source types</option>
+                    {% for value, label in source_types %}<option value="{{ value }}"{% if selected_source_type == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="cat-filters__field">
+                <label class="form-label" for="driver-platform">Host platform</label>
+                <select class="form-select" id="driver-platform" name="platform">
+                    <option value="">All platforms</option>
+                    {% for value, label in platform_choices %}<option value="{{ value }}"{% if selected_platform == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="cat-filters__actions">
+                <button class="btn btn-primary" type="submit">Filter sources</button>
+                {% if search_query or selected_brand_slug or selected_chipset_slug or selected_source_type or selected_platform %}<a class="btn btn-outline-secondary" href="{{ drivers_url }}">Clear filters</a>{% endif %}
+            </div>
+        </form>
+        <section class="cat-section" aria-labelledby="driver-results-title">
+            <div class="cat-section__head">
+                <h2 class="cat-section__title" id="driver-results-title">Available sources</h2>
+                <span class="small muted">{{ driver_total }} source{{ driver_total|pluralize }}</span>
+            </div>
+            {% if drivers %}
+                <div class="card-grid card-grid--tiles">
+                    {% for driver in drivers %}
+                        {% include "firmwares/includes/driver_card.html" with driver=driver %}
+                    {% endfor %}
+                </div>
+                {% include "firmwares/includes/pagination.html" with page=drivers query=pagination_query label="Driver source pages" %}
+            {% else %}
+                <div class="empty-ui empty-state" role="status">
+                    <span class="empty-ui__icon"><i data-lucide="cpu" aria-hidden="true"></i></span>
+                    <p class="empty-ui__title">No reviewed driver sources match these filters.</p>
+                    <p class="mb-0">Try another brand, chipset or source type.</p>
+                </div>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}

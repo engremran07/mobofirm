@@ -1,3 +1,5 @@
+"""URL routes for public advertising and rewarded-ad flows."""
+
 from django.urls import path
 
 from . import dialogs, manager_views, rewarded_views, views

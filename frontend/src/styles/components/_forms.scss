@@ -5,13 +5,11 @@
 .form-control,
 .form-select {
   --bs-border-radius: var(--mf-radius-md);
+
   min-height: 2.75rem;
   box-shadow: var(--mf-elev-1);
-  @include shared.control-base;
 
-  &:hover:not(:disabled):not(:focus) {
-    border-color: color-mix(in srgb, var(--mf-text-muted) 45%, var(--mf-border));
-  }
+  @include shared.control-base;
 
   &:focus {
     box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--mf-accent) 24%, transparent);
@@ -21,6 +19,7 @@
   &[readonly] {
     opacity: 0.8;
   }
+
 }
 
 textarea.form-control {
@@ -54,18 +53,23 @@ textarea.form-control {
     font-weight: 500;
   }
 
-  > .form-control:focus ~ label,
+  > .form-select ~ label,
   > .form-control:not(:placeholder-shown) ~ label,
-  > .form-select ~ label {
+  > .form-control:focus ~ label {
     color: var(--mf-accent);
     transform: scale(0.8) translateY(-0.6rem) translateX(0.15rem);
   }
 
-  > .form-control:focus ~ label::after,
+  > .form-select ~ label::after,
   > .form-control:not(:placeholder-shown) ~ label::after,
-  > .form-select ~ label::after {
+  > .form-control:focus ~ label::after {
     background: transparent;
   }
+}
+
+.form-control:hover:not(:disabled, :focus),
+.form-select:hover:not(:disabled, :focus) {
+  border-color: color-mix(in srgb, var(--mf-text-muted) 45%, var(--mf-border));
 }
 
 // Validation: inline, never colour-only (icon + message + aria wiring in form_field.html).
@@ -160,11 +164,15 @@ textarea.form-control {
   padding: var(--mf-space-3) 0;
   border-top: 1px solid var(--mf-border);
   background: var(--mf-glass-bg-strong);
-  -webkit-backdrop-filter: blur(var(--mf-glass-blur));
   backdrop-filter: blur(var(--mf-glass-blur));
 }
 
 // Toggles (checkbox / switch).
+.form-check-input {
+  border-color: color-mix(in srgb, var(--mf-text-muted) 60%, var(--mf-border));
+  background-color: var(--mf-surface);
+}
+
 .form-switch .form-check-input {
   width: 2.6em;
   height: 1.4em;
@@ -177,11 +185,6 @@ textarea.form-control {
       background-position var(--mf-duration-base) var(--mf-ease-spring),
       background-color var(--mf-duration-fast) linear;
   }
-}
-
-.form-check-input {
-  border-color: color-mix(in srgb, var(--mf-text-muted) 60%, var(--mf-border));
-  background-color: var(--mf-surface);
 }
 
 .form-check-input:checked {

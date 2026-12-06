@@ -1,3 +1,5 @@
+"""Issue and consume time-limited account email-verification codes."""
+
 from __future__ import annotations
 
 import secrets

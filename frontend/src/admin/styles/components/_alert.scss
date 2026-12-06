@@ -32,8 +32,19 @@
 
   @include shared.each(".c-alert", --alert-tone, --alert-soft);
 
-  .c-alert__icon { margin-block-start: 0.1rem; color: var(--alert-tone); }
-  .c-alert__body { flex: 1; min-inline-size: 0; }
-  .c-alert__title { display: block; font-weight: 700; }
+  .c-alert__icon {
+    margin-block-start: 0.1rem;
+    color: var(--alert-tone);
+  }
+
+  .c-alert__body {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .c-alert__title {
+    display: block;
+    font-weight: 700;
+  }
   .c-alert__close { margin: -0.375rem -0.5rem -0.375rem 0; }
 }

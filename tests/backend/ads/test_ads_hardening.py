@@ -1,10 +1,11 @@
+"""Tests for ads hardening."""
+
 from __future__ import annotations
 
 from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -22,11 +23,15 @@ from apps.ads.models import (
 )
 from apps.ads.services.analytics.tracker import record_event
 from apps.ads.templatetags.ad_tags import _safe_click_url, _validate_ad_creative_code
+from apps.users.models import CustomUser
 from apps.users.services.consent import hash_ip, hash_ua
 
 
 class AdCreativeValidatorTests(SimpleTestCase):
+    """Ad creative validator tests."""
+
     def test_allowlisted_https_script_is_accepted_with_any_attribute_spacing(self):
+        """Allowlisted HTTPS script is accepted with any attribute spacing."""
         self.assertTrue(
             _validate_ad_creative_code(
                 '<script async src = "https://pagead2.googlesyndication.com/a.js">'
@@ -35,6 +40,7 @@ class AdCreativeValidatorTests(SimpleTestCase):
         )
 
     def test_bypass_attempts_are_rejected(self):
+        """Bypass attempts are rejected."""
         attempts = {
             "spaced src to a foreign host": '<script src = "https://evil.example/x.js"></script>',
             "protocol relative": '<script src="//pagead2.googlesyndication.com/a.js"></script>',
@@ -53,6 +59,7 @@ class AdCreativeValidatorTests(SimpleTestCase):
                 self.assertFalse(_validate_ad_creative_code(markup))
 
     def test_plain_banner_markup_is_accepted(self):
+        """Plain banner markup is accepted."""
         self.assertTrue(
             _validate_ad_creative_code(
                 '<a href="https://shop.example/offer"><img src="https://cdn.example/b.png" alt="Offer"></a>'
@@ -60,6 +67,7 @@ class AdCreativeValidatorTests(SimpleTestCase):
         )
 
     def test_click_urls_must_be_absolute_http_or_https(self):
+        """Click URLs must be absolute HTTP or HTTPS."""
         self.assertEqual(
             _safe_click_url("https://shop.example/x"), "https://shop.example/x"
         )
@@ -69,13 +77,17 @@ class AdCreativeValidatorTests(SimpleTestCase):
 
 
 class CspAdHostTests(SimpleTestCase):
+    """CSP ad host tests."""
+
     def test_no_third_party_script_hosts_by_default(self):
+        """No third party script hosts by default."""
         from app.settings.security import BASE_CSP
 
         self.assertEqual(BASE_CSP["script-src"], ["'self'"])
         self.assertEqual(BASE_CSP["frame-src"], ["'none'"])
 
     def test_operator_configured_hosts_are_validated_and_added(self):
+        """Operator configured hosts are validated and added."""
         import os
         import subprocess
         import sys
@@ -100,8 +112,10 @@ class CspAdHostTests(SimpleTestCase):
 
 
 class ToggleSettingsTests(TestCase):
+    """Toggle settings tests."""
+
     def setUp(self):
-        self.staff = get_user_model().objects.create_user(
+        self.staff = CustomUser.objects.create_user(
             email="ads-staff@example.com",
             username="adsstaff",
             password="x-Valid-pass-1!",
@@ -113,12 +127,14 @@ class ToggleSettingsTests(TestCase):
         settings_obj.save()
 
     def test_unknown_actions_do_not_switch_ads_off(self):
+        """Unknown actions do not switch ads off."""
         response = self.client.post(reverse("ads:toggle_settings"), {"action": "bogus"})
 
         self.assertEqual(response.status_code, 400)
         self.assertTrue(AdsSettings.get_solo().ads_enabled)
 
     def test_placement_action_without_a_target_does_not_switch_ads_off(self):
+        """Placement action without a target does not switch ads off."""
         response = self.client.post(
             reverse("ads:toggle_settings"), {"action": "disable_placement"}
         )
@@ -127,6 +143,7 @@ class ToggleSettingsTests(TestCase):
         self.assertTrue(AdsSettings.get_solo().ads_enabled)
 
     def test_the_global_settings_form_still_works(self):
+        """The global settings form still works."""
         self.staff.user_permissions.add(
             Permission.objects.get(codename="change_adssettings")
         )
@@ -138,6 +155,7 @@ class ToggleSettingsTests(TestCase):
         self.assertFalse(AdsSettings.get_solo().ads_enabled)
 
     def test_ads_settings_form_keeps_fields_explicit_and_secret_write_only(self):
+        """Ads settings form keeps fields explicit and secret write only."""
         form = AdsSettingsForm()
 
         self.assertIn("ads_enabled", form.fields)
@@ -146,6 +164,7 @@ class ToggleSettingsTests(TestCase):
         self.assertNotIn("amazon_paapi_secret_key", form.fields)
 
     def test_staff_without_settings_permission_cannot_change_global_settings(self):
+        """Staff without settings permission cannot change global settings."""
         response = self.client.post(
             reverse("ads:toggle_settings"), {"ads_enabled": "0"}
         )
@@ -154,6 +173,7 @@ class ToggleSettingsTests(TestCase):
         self.assertTrue(AdsSettings.get_solo().ads_enabled)
 
     def test_settings_permission_cannot_toggle_a_placement(self):
+        """Settings permission cannot toggle a placement."""
         self.staff.user_permissions.add(
             Permission.objects.get(codename="change_adssettings")
         )
@@ -173,6 +193,7 @@ class ToggleSettingsTests(TestCase):
         self.assertTrue(placement.is_enabled)
 
     def test_placement_permission_can_toggle_a_placement(self):
+        """Placement permission can toggle a placement."""
         self.staff.user_permissions.add(
             Permission.objects.get(codename="change_adplacement")
         )
@@ -192,6 +213,7 @@ class ToggleSettingsTests(TestCase):
         self.assertFalse(placement.is_enabled)
 
     def test_placement_permission_cannot_change_global_settings(self):
+        """Placement permission cannot change global settings."""
         self.staff.user_permissions.add(
             Permission.objects.get(codename="change_adplacement")
         )
@@ -204,6 +226,7 @@ class ToggleSettingsTests(TestCase):
         self.assertTrue(AdsSettings.get_solo().ads_enabled)
 
     def test_settings_permission_cannot_toggle_a_campaign(self):
+        """Settings permission cannot toggle a campaign."""
         self.staff.user_permissions.add(
             Permission.objects.get(codename="change_adssettings")
         )
@@ -219,6 +242,7 @@ class ToggleSettingsTests(TestCase):
         self.assertTrue(campaign.is_active)
 
     def test_campaign_permission_can_toggle_a_campaign(self):
+        """Campaign permission can toggle a campaign."""
         self.staff.user_permissions.add(
             Permission.objects.get(
                 codename="change_campaign",
@@ -239,7 +263,10 @@ class ToggleSettingsTests(TestCase):
 
 
 class AdsSettingsSecretTests(SimpleTestCase):
+    """Ads settings secret tests."""
+
     def test_amazon_paapi_secret_is_encrypted_and_not_rendered_back(self):
+        """Amazon paapi secret is encrypted and not rendered back."""
         secret = "test-paapi-secret"
         settings_obj = AdsSettings()
         settings_obj.set_amazon_paapi_secret_key(secret)
@@ -253,13 +280,17 @@ class AdsSettingsSecretTests(SimpleTestCase):
         self.assertNotIn(settings_obj.amazon_paapi_secret_key, rendered)
 
     def test_paapi_secret_decryption_failure_does_not_return_stored_value(self):
+        """Paapi secret decryption failure does not return stored value."""
         settings_obj = AdsSettings(amazon_paapi_secret_key="not-encrypted")
 
         self.assertEqual(settings_obj.get_amazon_paapi_secret_key(), "")
 
 
 class AdsCredentialMigrationTests(TestCase):
+    """Ads credential migration tests."""
+
     def test_legacy_plaintext_credentials_are_encrypted_without_double_encryption(self):
+        """Legacy plaintext credentials are encrypted without double encryption."""
         secret = "legacy-provider-secret"
         encrypted_provider = AffiliateProvider(
             name="Encrypted legacy provider", provider_type="custom"
@@ -283,8 +314,11 @@ class AdsCredentialMigrationTests(TestCase):
         migration = import_module("apps.ads.migrations.0012_encrypt_ads_credentials")
 
         class HistoricalApps:
+            """Historical apps used by these tests."""
+
             @staticmethod
             def get_model(app_label: str, model_name: str):
+                """Get model."""
                 assert app_label == "ads"
                 return {
                     "AdsSettings": AdsSettings,
@@ -312,13 +346,17 @@ class AdsCredentialMigrationTests(TestCase):
 
 
 class AdsAnalyticsPrivacyTests(TestCase):
+    """Ads analytics privacy tests."""
+
     def test_analytics_models_do_not_have_raw_visitor_identifiers(self):
+        """Analytics models do not have raw visitor identifiers."""
         for model in (AffiliateClick, RewardedAdView, AdEvent):
             with self.subTest(model=model.__name__):
                 fields = {field.name for field in model._meta.fields}
                 self.assertFalse(fields & {"ip_address", "user_agent", "session_id"})
 
     def test_event_tracker_hashes_identifiers_and_discards_unrecognized_metadata(self):
+        """Event tracker hashes identifiers and discards unrecognized metadata."""
         secret_ip = "203.0.113.17"
         secret_agent = "private-user-agent-value"
         with patch(

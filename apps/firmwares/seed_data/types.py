@@ -76,6 +76,66 @@ class FirmwarePlan:
     package_format: str
     file_name: str
     url: str
+    file_size_bytes: int | None = None
+
+
+@dataclass(frozen=True)
+class ToolCategorySeed:
+    """Display metadata for a manually seeded tool category."""
+
+    slug: str
+    name: str
+    description: str
+    icon: str
+    sort_order: int
+
+
+@dataclass(frozen=True)
+class ToolSeed:
+    """Publisher and compatibility metadata for one catalogued tool."""
+
+    slug: str
+    name: str
+    category: str
+    description: str
+    tool_type: str
+    platform: str
+    risk_level: str
+    official_url: str = ""
+    download_url: str = ""
+    features: tuple[str, ...] = ()
+    requirements: tuple[str, ...] = ()
+    instructions: str = ""
+    brands: tuple[str, ...] = ()
+    chipsets: tuple[str, ...] = ()
+    featured: bool = False
+
+
+@dataclass(frozen=True)
+class DriverSeed:
+    """Publisher source metadata for one OEM driver reference."""
+
+    slug: str
+    name: str
+    source_url: str
+    brands: tuple[str, ...]
+    description: str
+    platform: str = "windows"
+    source_type: str = "oem"
+
+
+@dataclass(frozen=True)
+class GuideSeed:
+    """One flashing guide generated for a brand or model."""
+
+    guide_type: str
+    brand: str
+    title: str
+    intro: str
+    tools: tuple[str, ...]
+    model_name: str = ""
+    chipset_filter: str = ""
+    body: str = ""
 
 
 def model(

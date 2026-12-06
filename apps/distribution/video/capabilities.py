@@ -130,10 +130,12 @@ def chromium_ready() -> tuple[bool, str]:
     try:
         from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import sync_playwright
-
+    except ImportError as error:
+        return False, f"Playwright could not start: {error}"[:200]
+    try:
         with sync_playwright() as playwright:
             path = playwright.chromium.executable_path
-    except (ImportError, OSError, RuntimeError, ValueError, PlaywrightError) as error:
+    except (OSError, RuntimeError, ValueError, PlaywrightError) as error:
         return False, f"Playwright could not start: {error}"[:200]
     if path and Path(path).exists():
         return True, path

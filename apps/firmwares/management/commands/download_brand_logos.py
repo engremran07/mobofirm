@@ -7,6 +7,7 @@ Falls back to generated placeholder SVGs for brands not in Simple Icons.
 Usage:
     python manage.py download_brand_logos --settings=app.settings_dev
     python manage.py download_brand_logos --overwrite --settings=app.settings_dev
+    python manage.py download_brand_logos --dry-run --settings=app.settings_dev
 """
 
 from __future__ import annotations
@@ -735,6 +736,11 @@ class Command(BaseCommand):
             action="store_true",
             help="Only download/generate logos, skip DB creation",
         )
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Preview changes without network, database, or filesystem writes",
+        )
 
     def handle(self, *args: object, **options: object) -> None:
         from django.utils.text import slugify
@@ -742,17 +748,72 @@ class Command(BaseCommand):
         from apps.firmwares.models import Brand
 
         out_dir = conf.base_dir() / "static" / "img" / "brands"
-        out_dir.mkdir(parents=True, exist_ok=True)
 
         overwrite = bool(options.get("overwrite"))
         placeholder_only = bool(options.get("placeholder_only"))
         logos_only = bool(options.get("logos_only"))
+        dry_run = bool(options.get("dry_run"))
 
         created_db = 0
         updated_db = 0
         downloaded = 0
         placeholders = 0
         skipped = 0
+
+        if dry_run:
+            file_slugs = [slugify(name) for name, *_ in BRANDS]
+            existing_brands = (
+                {
+                    brand.slug: brand
+                    for brand in Brand.objects.filter(slug__in=file_slugs).only(
+                        "slug", "description", "website_url"
+                    )
+                }
+                if not logos_only
+                else {}
+            )
+            planned_files = 0
+            cdn_requests = 0
+
+            for name, icon_slug, _website, _featured, description in BRANDS:
+                file_slug = slugify(name)
+                if not logos_only:
+                    brand = existing_brands.get(file_slug)
+                    if brand is None:
+                        created_db += 1
+                    elif (not brand.description and description) or (
+                        not brand.website_url and _website
+                    ):
+                        updated_db += 1
+
+                svg_path = out_dir / f"{file_slug}.svg"
+                if svg_path.exists() and not overwrite:
+                    skipped += 1
+                    continue
+
+                planned_files += 1
+                if icon_slug and not placeholder_only:
+                    cdn_requests += 1
+                else:
+                    placeholders += 1
+
+            self.stdout.write(
+                "\n".join(
+                    (
+                        "Dry-run: no network, database, or filesystem writes.",
+                        f"Would create: {created_db} brand record(s)",
+                        f"Would update: {updated_db} brand record(s)",
+                        f"Would write: {planned_files} logo file(s)",
+                        f"Would attempt: {cdn_requests} CDN request(s)",
+                        f"Would generate: {placeholders} placeholder(s)",
+                        f"Would skip: {skipped} existing logo file(s)",
+                    )
+                )
+            )
+            self.stdout.write(f"Output directory (not created): {out_dir}")
+            return
+
+        out_dir.mkdir(parents=True, exist_ok=True)
 
         self.stdout.write(f"Processing {len(BRANDS)} brands...\n")
 

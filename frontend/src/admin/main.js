@@ -75,6 +75,7 @@ function boot() {
   renderIcons();
   registerAlpine();
   Alpine.start();
+  document.body.classList.add("app-loaded");
   document.documentElement.setAttribute("data-console-ready", "");
 }
 

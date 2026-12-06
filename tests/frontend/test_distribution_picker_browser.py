@@ -4,11 +4,11 @@ search narrows the menu, and the setup guide works from the keyboard."""
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie
 from tests.frontend.console_browser_support import (
     ConsoleServer,
@@ -21,7 +21,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 def _server(live_server) -> ConsoleServer:
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="picker-admin",
         email="picker-admin@example.test",
         email_verified_at=timezone.now(),

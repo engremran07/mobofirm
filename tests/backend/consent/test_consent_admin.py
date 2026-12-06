@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 
 from apps.consent import services
 from apps.consent.constants import ADVERTISING, ANALYTICS, NECESSARY
 from apps.consent.models import ConsentCategory, ConsentDecision, ConsentPolicy
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def admin_client() -> Client:
-    user = get_user_model().objects.create_superuser(
+@pytest.fixture(name="admin_client")
+def fixture_admin_client() -> Client:
+    """Provide admin client."""
+    user = CustomUser.objects.create_superuser(
         username="consent-admin",
         email="consent-admin@example.test",
         password="Pass-12345!",
@@ -26,9 +27,10 @@ def admin_client() -> Client:
     return client
 
 
-@pytest.fixture
-def staff_client() -> Client:
-    user = get_user_model().objects.create_user(
+@pytest.fixture(name="staff_client")
+def fixture_staff_client() -> Client:
+    """Provide staff client."""
+    user = CustomUser.objects.create_user(
         username="plain-staff",
         email="plain-staff@example.test",
         password="Pass-12345!",
@@ -40,6 +42,7 @@ def staff_client() -> Client:
 
 
 def test_stats_page_renders_with_data(admin_client):
+    """Stats page renders with data."""
     services.ensure_defaults()
     admin_client.post(reverse("consent:save"), {"action": "accept_all"})
     response = admin_client.get(reverse("admin:consent_consentdecision_stats"))
@@ -50,11 +53,13 @@ def test_stats_page_renders_with_data(admin_client):
 
 
 def test_stats_page_requires_permission(staff_client):
+    """Stats page requires permission."""
     response = staff_client.get(reverse("admin:consent_consentdecision_stats"))
     assert response.status_code in (302, 403)
 
 
 def test_records_are_read_only(admin_client):
+    """Records are read only."""
     policy = services.ensure_defaults()
     record = ConsentDecision.objects.create(
         subject="00000000-0000-0000-0000-000000000001",
@@ -75,6 +80,7 @@ def test_records_are_read_only(admin_client):
 
 
 def test_builtin_categories_cannot_be_deleted(admin_client):
+    """Builtin categories cannot be deleted."""
     services.ensure_defaults()
     category = ConsentCategory.objects.get(slug=ANALYTICS)
     response = admin_client.post(
@@ -100,6 +106,7 @@ def test_builtin_categories_cannot_be_deleted(admin_client):
 def test_new_policy_version_is_numbered_automatically_and_published_by_action(
     admin_client,
 ):
+    """New policy version is numbered automatically and published by action."""
     services.ensure_defaults()
     response = admin_client.post(
         reverse("admin:consent_consentpolicy_add"),
@@ -129,6 +136,7 @@ def test_new_policy_version_is_numbered_automatically_and_published_by_action(
 
 
 def test_published_policy_cannot_be_deleted(admin_client):
+    """Published policy cannot be deleted."""
     policy = services.ensure_defaults()
     response = admin_client.post(
         reverse("admin:consent_consentpolicy_delete", args=[policy.pk]), {"post": "yes"}

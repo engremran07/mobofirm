@@ -24,6 +24,7 @@ EVENT = "contract.sample"
 
 @pytest.fixture(autouse=True, name="clean_bus")
 def isolated_bus() -> Iterator[EventBus]:
+    """Provide clean bus."""
     event_bus.clear_handlers(EVENT)
     event_bus.reset_stats()
     yield event_bus
@@ -32,10 +33,12 @@ def isolated_bus() -> Iterator[EventBus]:
 
 
 def test_the_bus_is_a_process_wide_singleton():
+    """The bus is a process wide singleton."""
     assert EventBus() is event_bus
 
 
 def test_subscribing_the_same_handler_twice_delivers_once(clean_bus):
+    """Subscribing the same handler twice delivers once."""
     seen: list[Any] = []
 
     def handler(data):
@@ -51,6 +54,7 @@ def test_subscribing_the_same_handler_twice_delivers_once(clean_bus):
 
 
 def test_bound_methods_and_partials_are_subscribable_and_named(clean_bus):
+    """Bound methods and partials are subscribable and named."""
     seen: list[Any] = []
 
     def record(prefix, data):
@@ -67,6 +71,7 @@ def test_bound_methods_and_partials_are_subscribable_and_named(clean_bus):
 
 
 def test_a_failing_handler_never_blocks_the_others_and_is_recorded(clean_bus):
+    """A failing handler never blocks the others and is recorded."""
     seen: list[str] = []
 
     def broken(_data):
@@ -95,6 +100,8 @@ def test_a_failing_handler_never_blocks_the_others_and_is_recorded(clean_bus):
 
 
 def test_the_failure_record_carries_the_request_correlation_id(clean_bus):
+    """The failure record carries the request correlation ID."""
+
     def broken(_data):
         raise ValueError("bad")
 
@@ -109,8 +116,10 @@ def test_the_failure_record_carries_the_request_correlation_id(clean_bus):
 
 
 def test_unexpected_errors_still_surface_to_the_publisher(clean_bus):
+    """Unexpected errors still surface to the publisher."""
+
     class Unexpected(Exception):
-        pass
+        """Unexpected used by these tests."""
 
     def broken(_data):
         raise Unexpected("a programming error")
@@ -149,6 +158,7 @@ def test_each_handler_runs_in_its_own_savepoint(clean_bus):
 
 
 def test_retries_are_bounded_and_only_for_transient_database_errors(clean_bus):
+    """Retries are bounded and only for transient database errors."""
     calls = {"flaky": 0, "always": 0, "plain": 0, "undeclared": 0}
 
     def flaky(_data):
@@ -187,6 +197,7 @@ def test_retries_are_bounded_and_only_for_transient_database_errors(clean_bus):
 
 
 def test_the_retry_budget_is_capped():
+    """The retry budget is capped."""
     assert MAX_HANDLER_RETRIES == 3
     with pytest.raises(ValueError, match="retries"):
         event_bus.subscribe(EVENT, lambda _data: None, retries=MAX_HANDLER_RETRIES + 1)
@@ -195,6 +206,7 @@ def test_the_retry_budget_is_capped():
 
 
 def test_unsubscribe_forgets_the_retry_policy(clean_bus):
+    """Unsubscribe forgets the retry policy."""
     calls: list[int] = []
 
     def flaky(_data):
@@ -211,6 +223,8 @@ def test_unsubscribe_forgets_the_retry_policy(clean_bus):
 
 
 def test_recent_failures_are_a_bounded_ring(clean_bus):
+    """Recent failures are a bounded ring."""
+
     def broken(_data):
         raise DatabaseError("x")
 
@@ -226,6 +240,7 @@ def test_recent_failures_are_a_bounded_ring(clean_bus):
 def test_publish_on_commit_waits_for_the_commit(
     clean_bus, django_capture_on_commit_callbacks
 ):
+    """Publish on commit waits for the commit."""
     seen: list[Any] = []
     clean_bus.subscribe(EVENT, seen.append)
 
@@ -244,6 +259,7 @@ def test_publish_on_commit_waits_for_the_commit(
 
 @pytest.mark.django_db(transaction=True)
 def test_publish_on_commit_is_dropped_when_the_transaction_rolls_back(clean_bus):
+    """Publish on commit is dropped when the transaction rolls back."""
     seen: list[Any] = []
     clean_bus.subscribe(EVENT, seen.append)
 
@@ -261,6 +277,7 @@ def test_publish_on_commit_is_dropped_when_the_transaction_rolls_back(clean_bus)
 
 @pytest.mark.django_db(transaction=True)
 def test_publish_on_commit_delivers_immediately_outside_a_transaction(clean_bus):
+    """Publish on commit delivers immediately outside a transaction."""
     seen: list[Any] = []
     clean_bus.subscribe(EVENT, seen.append)
 

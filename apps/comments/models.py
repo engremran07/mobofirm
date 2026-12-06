@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -11,6 +11,9 @@ from django.utils import timezone
 from solo.models import SingletonModel
 
 from apps.core.models import SoftDeleteModel, TimestampedModel
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 COMMENT_MIN_LENGTH = 3
 COMMENT_MAX_LENGTH = 5000
@@ -24,6 +27,9 @@ class Comment(TimestampedModel, SoftDeleteModel):
     ``moderation_flags`` keeps the automatic assessment and, under ``decision``,
     the latest staff decision (who, when, why).
     """
+
+    if TYPE_CHECKING:
+        children: RelatedManager[Comment]
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -43,11 +49,13 @@ class Comment(TimestampedModel, SoftDeleteModel):
         null=True,
         blank=True,
     )
+    post_id: int | None
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="comments",
     )
+    user_id: int
     body = models.TextField(
         validators=[
             MinLengthValidator(COMMENT_MIN_LENGTH),
@@ -62,9 +70,14 @@ class Comment(TimestampedModel, SoftDeleteModel):
         blank=True,
         related_name="children",
     )
+    parent_id: int | None
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     is_approved = models.BooleanField(
         default=False,
         help_text="Kept in step with status=approved.",
@@ -76,7 +89,7 @@ class Comment(TimestampedModel, SoftDeleteModel):
     edited_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         verbose_name = "Comment"
         verbose_name_plural = "Comments"
@@ -105,9 +118,11 @@ class CommentVote(models.Model):
     """One upvote per user and comment."""
 
     comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name="votes")
+    comment_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="comment_votes"
     )
+    user_id: int
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -133,11 +148,13 @@ class CommentReport(models.Model):
     comment = models.ForeignKey(
         Comment, on_delete=models.CASCADE, related_name="reports"
     )
+    comment_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="comment_reports",
     )
+    user_id: int
     reason = models.CharField(
         max_length=20, choices=Reason.choices, default=Reason.OTHER
     )
@@ -171,7 +188,7 @@ class CommentSettings(SingletonModel):
         help_text="Distinct reader reports that send an approved comment back to review.",
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Comment Settings"
 
     def __str__(self) -> str:

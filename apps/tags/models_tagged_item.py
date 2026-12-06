@@ -28,6 +28,8 @@ class TaggedItem(models.Model):
         tags = service.get_tags_for_object(my_post)
     """
 
+    id: int
+
     tag = models.ForeignKey(
         "Tag",
         on_delete=models.CASCADE,
@@ -39,8 +41,10 @@ class TaggedItem(models.Model):
     content_type = models.ForeignKey(
         ContentType, on_delete=models.CASCADE, help_text="The model class being tagged"
     )
-    object_id = models.PositiveIntegerField(
-        db_index=True, help_text="The ID of the specific object being tagged"
+    object_id = models.CharField(
+        max_length=255,
+        db_index=True,
+        help_text="The primary key of the specific object being tagged",
     )
     content_object = GenericForeignKey("content_type", "object_id")
 

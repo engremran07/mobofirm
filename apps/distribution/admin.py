@@ -101,6 +101,7 @@ class ChannelAdmin(ModelAdmin):
     )
     list_filter = (("kind", ChoicesDropdownFilter), "enabled", "approval_mode")
     search_fields = ("name",)
+    autocomplete_fields = ("referral_user",)
     inlines = (RecentJobInline,)
     actions_row = ("test_message", "check_credentials", "open_preview")
     actions_detail = ("test_message", "check_credentials", "open_preview")

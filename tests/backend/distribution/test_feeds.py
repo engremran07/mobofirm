@@ -31,7 +31,8 @@ HUB = "https://hub.example.com/"
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
-def url(key, fmt):
+def feed_url(key, fmt):
+    """Return feed URL."""
     return reverse("feeds:feed", kwargs={"key": key, "fmt": fmt})
 
 
@@ -39,8 +40,9 @@ def url(key, fmt):
 
 
 def test_rss_is_valid_and_complete(client, make_post):
+    """RSS is valid and complete."""
     post = make_post()
-    response = client.get(url("latest", "rss"))
+    response = client.get(feed_url("latest", "rss"))
     assert response.status_code == 200
     assert response["Content-Type"].startswith("application/rss+xml")
     body = response.content
@@ -62,30 +64,33 @@ def test_rss_is_valid_and_complete(client, make_post):
 
 
 def test_atom_and_json_are_valid(client, make_post):
+    """Atom and JSON are valid."""
     make_post()
-    atom = client.get(url("latest", "atom"))
+    atom = client.get(feed_url("latest", "atom"))
     assert feeds.validate(atom.content, "atom") == []
     assert ET.fromstring(atom.content).find(f"{ATOM}entry") is not None
-    data = client.get(url("latest", "json")).json()
+    data = client.get(feed_url("latest", "json")).json()
     assert data["version"] == "https://jsonfeed.org/version/1.1"
     assert feeds.validate(json.dumps(data).encode(), "json") == []
     assert data["items"][0]["content_html"]
 
 
 def test_hub_link_only_when_configured(client, make_post):
+    """Hub link only when configured."""
     make_post()
-    assert 'rel="hub"' not in client.get(url("latest", "rss")).content.decode()
+    assert 'rel="hub"' not in client.get(feed_url("latest", "rss")).content.decode()
     cfg = DistributionSettings.get_solo()
     cfg.websub_hub_url = HUB
     cfg.save()
-    rss = client.get(url("latest", "rss")).content.decode()
+    rss = client.get(feed_url("latest", "rss")).content.decode()
     assert f'href="{HUB}"' in rss and 'rel="hub"' in rss
-    assert client.get(url("latest", "json")).json()["hubs"] == [
+    assert client.get(feed_url("latest", "json")).json()["hubs"] == [
         {"type": "WebSub", "url": HUB}
     ]
 
 
 def test_validator_flags_broken_feeds():
+    """Validator flags broken feeds."""
     assert feeds.validate(b"<rss", "rss")
     assert feeds.validate(b"<rss version='2.0'><channel></channel></rss>", "rss")
     assert feeds.validate(b"{}", "json")
@@ -95,6 +100,7 @@ def test_validator_flags_broken_feeds():
 
 
 def test_only_public_content_is_listed(client, make_post, make_firmware):
+    """Only public content is listed."""
     from apps.blog.models import PostStatus
 
     make_post("Visible post title that is long enough")
@@ -107,7 +113,7 @@ def test_only_public_content_is_listed(client, make_post, make_firmware):
     )
     make_firmware("ok.zip")
     make_firmware("pending.zip", verified=False, model="Hidden Pending")
-    body = client.get(url("latest", "rss")).content.decode()
+    body = client.get(feed_url("latest", "rss")).content.decode()
     assert "Visible post title" in body and "Atlas One firmware" in body
     assert "Draft post" not in body and "Scheduled post" not in body
     assert "Hidden Pending" not in body
@@ -115,6 +121,7 @@ def test_only_public_content_is_listed(client, make_post, make_firmware):
 
 
 def test_gated_posts_share_only_a_teaser(client, make_post):
+    """Gated posts share only a teaser."""
     from apps.blog.models import PostAccess
 
     make_post(
@@ -122,39 +129,42 @@ def test_gated_posts_share_only_a_teaser(client, make_post):
         access=PostAccess.FEATURED,
         body="<p>SECRET-PAID-BODY</p>",
     )
-    body = client.get(url("latest", "rss")).content.decode()
+    body = client.get(feed_url("latest", "rss")).content.decode()
     assert "SECRET-PAID-BODY" not in body and "Read the full article" in body
 
 
 def test_section_brand_and_tag_feeds(client, make_post, make_firmware):
+    """Section brand and tag feeds."""
     make_post()
     make_firmware()
-    blog = client.get(url("section/blog", "rss")).content.decode()
-    fw = client.get(url("section/firmware", "rss")).content.decode()
+    blog = client.get(feed_url("section/blog", "rss")).content.decode()
+    fw = client.get(feed_url("section/firmware", "rss")).content.decode()
     assert "A public journal post" in blog and "Atlas One" not in blog
     assert "Atlas One" in fw and "A public journal post" not in fw
-    assert client.get(url("brand/northstar", "atom")).status_code == 200
-    assert client.get(url("brand/unknown", "atom")).status_code == 404
-    assert client.get(url("tag/nothing-here", "json")).status_code == 404
+    assert client.get(feed_url("brand/northstar", "atom")).status_code == 200
+    assert client.get(feed_url("brand/unknown", "atom")).status_code == 404
+    assert client.get(feed_url("tag/nothing-here", "json")).status_code == 404
 
 
 def test_unknown_or_invalid_feeds_are_404(client):
+    """Unknown or invalid feeds are 404."""
     assert client.get("/feeds/..%2Fx.rss").status_code == 404
     assert client.get("/feeds/section/other.rss").status_code == 404
     assert client.get("/feeds/latest.txt").status_code == 404
 
 
 def test_feeds_can_be_switched_off(client, make_post):
+    """Feeds can be switched off."""
     make_post()
     config, _ = FeedConfig.objects.get_or_create(key="latest")
     config.enabled = False
     config.save()
-    assert client.get(url("latest", "rss")).status_code == 404
-    assert client.get(url("section/blog", "rss")).status_code == 200
+    assert client.get(feed_url("latest", "rss")).status_code == 404
+    assert client.get(feed_url("section/blog", "rss")).status_code == 200
     cfg = DistributionSettings.get_solo()
     cfg.feeds_enabled = False
     cfg.save()
-    assert client.get(url("section/blog", "rss")).status_code == 404
+    assert client.get(feed_url("section/blog", "rss")).status_code == 404
     assert client.get(reverse("feeds:index")).status_code == 404
 
 
@@ -162,35 +172,46 @@ def test_feeds_can_be_switched_off(client, make_post):
 
 
 def test_etag_last_modified_and_304(client, make_post):
+    """Etag last modified and 304."""
     make_post()
-    first = client.get(url("latest", "rss"))
+    first = client.get(feed_url("latest", "rss"))
     etag, modified = first["ETag"], first["Last-Modified"]
     assert first["Cache-Control"].startswith("public")
-    assert client.get(url("latest", "rss"), HTTP_IF_NONE_MATCH=etag).status_code == 304
     assert (
-        client.get(url("latest", "rss"), HTTP_IF_MODIFIED_SINCE=modified).status_code
+        client.get(feed_url("latest", "rss"), HTTP_IF_NONE_MATCH=etag).status_code
         == 304
     )
-    changed = client.get(url("latest", "rss"), HTTP_IF_NONE_MATCH='W/"other"')
+    assert (
+        client.get(
+            feed_url("latest", "rss"), HTTP_IF_MODIFIED_SINCE=modified
+        ).status_code
+        == 304
+    )
+    changed = client.get(feed_url("latest", "rss"), HTTP_IF_NONE_MATCH='W/"other"')
     assert changed.status_code == 200
     make_post("Another brand new journal post here")
-    assert client.get(url("latest", "rss"), HTTP_IF_NONE_MATCH=etag).status_code == 200
+    assert (
+        client.get(feed_url("latest", "rss"), HTTP_IF_NONE_MATCH=etag).status_code
+        == 200
+    )
 
 
 def test_gzip_when_accepted(client, make_post):
+    """Gzip when accepted."""
     for index in range(8):
         make_post(f"Journal post number {index} with a long title")
-    plain = client.get(url("latest", "rss")).content
-    zipped = client.get(url("latest", "rss"), HTTP_ACCEPT_ENCODING="gzip")
+    plain = client.get(feed_url("latest", "rss")).content
+    zipped = client.get(feed_url("latest", "rss"), HTTP_ACCEPT_ENCODING="gzip")
     assert zipped["Content-Encoding"] == "gzip"
     assert "Accept-Encoding" in zipped["Vary"]
     assert gzip.decompress(zipped.content) == plain
 
 
 def test_fetches_are_counted_without_personal_data(client, make_post):
+    """Fetches are counted without personal data."""
     make_post()
-    first = client.get(url("latest", "rss"))
-    client.get(url("latest", "rss"), HTTP_IF_NONE_MATCH=first["ETag"])
+    first = client.get(feed_url("latest", "rss"))
+    client.get(feed_url("latest", "rss"), HTTP_IF_NONE_MATCH=first["ETag"])
     config = FeedConfig.objects.get(key="latest")
     assert config.fetch_count == 2 and config.not_modified_count == 1
     assert config.last_item_count == 1 and config.last_size > 0
@@ -206,10 +227,11 @@ def test_fetches_are_counted_without_personal_data(client, make_post):
 
 
 def test_internal_crawl_is_not_counted(client, make_post):
+    """Internal crawl is not counted."""
     from apps.core.internal_request import internal_crawl_environ
 
     make_post()
-    client.get(url("latest", "rss"), **internal_crawl_environ())
+    client.get(feed_url("latest", "rss"), **internal_crawl_environ())
     assert not FeedConfig.objects.exists() and not FeedStat.objects.exists()
 
 
@@ -217,6 +239,7 @@ def test_internal_crawl_is_not_counted(client, make_post):
 
 
 def test_public_head_advertises_the_feeds(client):
+    """Public head advertises the feeds."""
     html = client.get("/").content.decode()
     assert 'rel="alternate" type="application/rss+xml"' in html
     assert (
@@ -230,10 +253,11 @@ def test_public_head_advertises_the_feeds(client):
 
 
 def test_index_page_lists_the_feeds(client):
+    """Index page lists the feeds."""
     page = client.get(reverse("feeds:index"))
     assert page.status_code == 200
     body = page.content.decode()
-    assert url("latest", "rss") in body
+    assert feed_url("latest", "rss") in body
     assert (
         "/feeds/google-news.rss" not in body
     )  # opt-in: hidden until the news sitemap is on
@@ -243,10 +267,11 @@ def test_index_page_lists_the_feeds(client):
 
 
 def test_news_feed_is_opt_in_and_limited_to_the_last_48_hours(client, make_post):
+    """News feed is opt in and limited to the last 48 hours."""
     from apps.seo.models import SEOSettings
 
     make_post("Fresh news article about a launch today")
-    assert client.get(url("google-news", "rss")).status_code == 404
+    assert client.get(feed_url("google-news", "rss")).status_code == 404
     row = SEOSettings.get_solo()
     row.seo_enabled = True
     row.sitemap_enabled = True
@@ -260,7 +285,7 @@ def test_news_feed_is_opt_in_and_limited_to_the_last_48_hours(client, make_post)
         publish_at=timezone.now() - timedelta(days=5),
         published_at=timezone.now() - timedelta(days=5),
     )
-    response = client.get(url("google-news", "rss"))
+    response = client.get(feed_url("google-news", "rss"))
     body = response.content.decode()
     assert response.status_code == 200 and feeds.validate(response.content, "rss") == []
     assert old.title not in body
@@ -268,6 +293,7 @@ def test_news_feed_is_opt_in_and_limited_to_the_last_48_hours(client, make_post)
 
 
 def test_news_checklist_is_manual_and_persistent():
+    """News checklist is manual and persistent."""
     assert not any(step["done"] for step in news.checklist())
     assert news.set_step("publisher_center", True)
     assert not news.set_step("nonsense", True)
@@ -275,6 +301,7 @@ def test_news_checklist_is_manual_and_persistent():
 
 
 def test_discover_scan_reports_what_is_missing(make_post):
+    """Discover scan reports what is missing."""
     make_post("Short")
     check = news.discover_scan()[0]
     assert not check.ready
@@ -287,6 +314,7 @@ def test_discover_scan_reports_what_is_missing(make_post):
 
 
 def item(ref="post:1"):
+    """Return item."""
     return Content(
         kind="blog",
         object_ref=ref,
@@ -335,12 +363,14 @@ class Hub(SafeFetcher):
 
 
 def test_nothing_is_queued_until_a_hub_is_configured():
+    """Nothing is queued until a hub is configured."""
     assert syndication.announce(item()) == 0
     assert not PingOutbox.objects.exists()
 
 
 @pytest.mark.usefixtures("hub_on")
 def test_announce_is_idempotent_per_entry_and_feed():
+    """Announce is idempotent per entry and feed."""
     first = syndication.announce(item())
     assert first >= 6  # latest + blog + tag, three formats each
     assert syndication.announce(item()) == 0
@@ -352,6 +382,7 @@ def test_announce_is_idempotent_per_entry_and_feed():
 
 @pytest.mark.usefixtures("hub_on")
 def test_delivery_posts_hub_publish_and_audits():
+    """Delivery posts hub publish and audits."""
     syndication.announce(item())
     fake = Hub(*[204] * PingOutbox.objects.count())
     counts = syndication.process_due(fetcher=fake, limit=100)
@@ -366,6 +397,7 @@ def test_delivery_posts_hub_publish_and_audits():
 
 @pytest.mark.usefixtures("hub_on")
 def test_transient_failure_backs_off_then_succeeds_and_terminal_gives_up():
+    """Transient failure backs off then succeeds and terminal gives up."""
     syndication.announce(item())
     ping = PingOutbox.objects.order_by("id").first()
     assert ping is not None
@@ -389,6 +421,7 @@ def test_transient_failure_backs_off_then_succeeds_and_terminal_gives_up():
 
 @pytest.mark.usefixtures("hub_on")
 def test_retries_stop_after_the_attempt_limit():
+    """Retries stop after the attempt limit."""
     syndication.announce(item())
     ping = PingOutbox.objects.first()
     assert ping is not None
@@ -408,6 +441,7 @@ def test_retries_stop_after_the_attempt_limit():
 
 @pytest.mark.usefixtures("hub_on")
 def test_removing_the_hub_makes_pending_pings_fail_cleanly():
+    """Removing the hub makes pending pings fail cleanly."""
     syndication.announce(item())
     cfg = DistributionSettings.get_solo()
     cfg.websub_hub_url = ""
@@ -421,6 +455,7 @@ def test_removing_the_hub_makes_pending_pings_fail_cleanly():
 def test_publish_event_queues_pings_after_commit(
     make_post, django_capture_on_commit_callbacks
 ):
+    """Publish event queues pings after commit."""
     with django_capture_on_commit_callbacks(execute=True):
         make_post("Published through the signal with a long title")
     assert PingOutbox.objects.filter(kind="websub").exists()
@@ -430,6 +465,7 @@ def test_publish_event_queues_pings_after_commit(
 
 
 def test_feeds_page_needs_permission_and_renders(admin_client, staff_client, make_post):
+    """Feeds page needs permission and renders."""
     make_post()
     page = admin_client.get(reverse("admin:distribution_channel_feeds"))
     body = page.content.decode()
@@ -455,10 +491,11 @@ def test_feeds_page_needs_permission_and_renders(admin_client, staff_client, mak
 
 
 def test_live_region_is_a_fragment_over_htmx(admin_client):
+    """Live region is a fragment over HTMX."""
     response = admin_client.get(
         reverse("admin:distribution_channel_feeds"),
         HTTP_HX_REQUEST="true",
-        HTTP_HX_TARGET="dist-feeds-live",
+        HTTP_HX_TARGET="div#dist-feeds-live",
     )
     body = response.content.decode()
     assert (
@@ -471,6 +508,7 @@ def test_live_region_is_a_fragment_over_htmx(admin_client):
 def test_toggle_validate_and_settings_post_redirect(
     admin_client, staff_client, make_post
 ):
+    """Toggle validate and settings post redirect."""
     make_post()
     page = reverse("admin:distribution_channel_feeds")
     toggled = admin_client.post(
@@ -533,6 +571,7 @@ def test_toggle_validate_and_settings_post_redirect(
 
 @pytest.mark.usefixtures("hub_on")
 def test_outbox_actions_and_news_step(admin_client):
+    """Outbox actions and news step."""
     syndication.announce(item())
     ping = PingOutbox.objects.first()
     assert ping is not None
@@ -555,6 +594,7 @@ def test_outbox_actions_and_news_step(admin_client):
 
 
 def test_the_picker_links_to_the_feeds_page(admin_client):
+    """The picker links to the feeds page."""
     body = admin_client.get(
         reverse("admin:distribution_channel_platforms")
     ).content.decode()

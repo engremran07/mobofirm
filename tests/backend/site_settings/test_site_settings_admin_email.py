@@ -1,3 +1,5 @@
+"""Tests for site settings admin email."""
+
 from __future__ import annotations
 
 import smtplib
@@ -5,7 +7,6 @@ from typing import Any
 from unittest import mock
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model
 from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.backends.db import SessionStore
 from django.core import mail
@@ -20,12 +21,14 @@ from apps.site_settings.admin import SiteSettingsAdmin
 from apps.site_settings.forms import SiteSettingsAdminForm
 from apps.site_settings.models import SiteSettings
 from apps.site_settings.services import clear_site_settings_cache, get_site_settings
+from apps.users.models import CustomUser
 
 PLAINTEXT = "plain-secret-value-123"
 STAFF_CREDENTIAL = "Pa55-word-for-tests"
 
 
 def management_forms() -> dict[str, str]:
+    """Return management forms."""
     data: dict[str, str] = {}
     for prefix in ("meta_tags", "verification_files"):
         data.update(
@@ -40,25 +43,33 @@ def management_forms() -> dict[str, str]:
 
 
 def minimal_post(**extra: str) -> dict[str, str]:
+    """Return minimal post."""
     return {
         "email_mode": "environment",
         "smtp_port": "587",
         "smtp_use_tls": "on",
         "email_verification_code_length": "6",
         "email_verification_code_type": "alphanumeric",
+        "download_external_window_hours": "24",
+        "download_guest_external_max_files": "10",
+        "download_guest_external_max_size_gb": "10",
         **management_forms(),
         **extra,
     }
 
 
 class SiteSettingsAdminFormTests(TestCase):
+    """Site settings admin form tests."""
+
     def form(self, instance: SiteSettings, **extra: str) -> SiteSettingsAdminForm:
+        """Return form."""
         data = {
             key: value for key, value in minimal_post(**extra).items() if "-" not in key
         }
         return SiteSettingsAdminForm(data=data, instance=instance)
 
     def test_a_typed_secret_is_stored_encrypted(self):
+        """A typed secret is stored encrypted."""
         row = SiteSettings.get_solo()
         form = self.form(row, recaptcha_private_key=PLAINTEXT)
 
@@ -75,6 +86,7 @@ class SiteSettingsAdminFormTests(TestCase):
         )
 
     def test_an_empty_secret_input_keeps_the_stored_value(self):
+        """An empty secret input keeps the stored value."""
         row = SiteSettings.get_solo()
         row.set_secret("smtp_password", PLAINTEXT)
         row.save()
@@ -86,6 +98,7 @@ class SiteSettingsAdminFormTests(TestCase):
         self.assertEqual(SiteSettings.get_solo().get_secret("smtp_password"), PLAINTEXT)
 
     def test_the_clear_checkbox_removes_the_stored_value(self):
+        """The clear checkbox removes the stored value."""
         row = SiteSettings.get_solo()
         row.set_secret("smtp_password", PLAINTEXT)
         row.save()
@@ -97,6 +110,7 @@ class SiteSettingsAdminFormTests(TestCase):
         self.assertFalse(SiteSettings.get_solo().has_secret("smtp_password"))
 
     def test_the_secret_widget_never_renders_the_stored_value(self):
+        """The secret widget never renders the stored value."""
         row = SiteSettings.get_solo()
         row.set_secret("smtp_password", PLAINTEXT)
         row.save()
@@ -109,6 +123,7 @@ class SiteSettingsAdminFormTests(TestCase):
         self.assertNotIn(SiteSettings.get_solo().smtp_password_encrypted, html)
 
     def test_gmail_mode_accepts_a_password_typed_in_the_same_submission(self):
+        """Gmail mode accepts a password typed in the same submission."""
         form = self.form(
             SiteSettings.get_solo(),
             email_mode="gmail",
@@ -121,8 +136,10 @@ class SiteSettingsAdminFormTests(TestCase):
 
 
 class SiteSettingsAdminPageTests(TestCase):
+    """Site settings admin page tests."""
+
     def setUp(self) -> None:
-        self.staff = get_user_model().objects.create_superuser(
+        self.staff = CustomUser.objects.create_superuser(
             username="root", email="root@example.org", password=STAFF_CREDENTIAL
         )
         self.client.force_login(self.staff)
@@ -132,6 +149,7 @@ class SiteSettingsAdminPageTests(TestCase):
         )
 
     def test_the_settings_page_and_both_inline_models_load(self):
+        """The settings page and both inline models load."""
         for name in (
             "admin:site_settings_sitesettings_changelist",
             "admin:site_settings_verificationmetatag_changelist",
@@ -147,9 +165,33 @@ class SiteSettingsAdminPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         for tab in ("Branding", "Email", "Captcha", "Download gate", "Analytics"):
             self.assertContains(response, tab)
+        for field in (
+            "download_external_window_hours",
+            "download_guest_external_max_files",
+            "download_guest_external_max_size_gb",
+        ):
+            self.assertContains(response, field)
         self.assertContains(response, "Save and send test email")
 
+    def test_external_link_limits_are_editable_in_site_settings(self):
+        """External link limits are editable in site settings."""
+        response = self.client.post(
+            self.change_url,
+            minimal_post(
+                download_external_window_hours="12",
+                download_guest_external_max_files="7",
+                download_guest_external_max_size_gb="4",
+            ),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        policy = get_site_settings().download
+        self.assertEqual(policy.external_window_hours, 12)
+        self.assertEqual(policy.guest_external_max_files, 7)
+        self.assertEqual(policy.guest_external_max_size_gb, 4)
+
     def test_saving_stores_secrets_encrypted_and_never_renders_them_back(self):
+        """Saving stores secrets encrypted and never renders them back."""
         with self.assertLogs("apps.site_settings.audit", level="INFO") as logs:
             response = self.client.post(
                 self.change_url,
@@ -175,6 +217,7 @@ class SiteSettingsAdminPageTests(TestCase):
         self.assertIn("stored (encrypted)", page)
 
     def test_an_invalid_submission_is_rejected_without_saving(self):
+        """An invalid submission is rejected without saving."""
         response = self.client.post(
             self.change_url, minimal_post(primary_color="#ffff00", site_name="Nope")
         )
@@ -183,7 +226,8 @@ class SiteSettingsAdminPageTests(TestCase):
         self.assertEqual(SiteSettings.get_solo().site_name, "")
 
     def test_staff_without_the_change_permission_cannot_edit(self):
-        viewer = get_user_model().objects.create_user(
+        """Staff without the change permission cannot edit."""
+        viewer = CustomUser.objects.create_user(
             username="viewer",
             email="viewer@example.org",
             password=STAFF_CREDENTIAL,
@@ -198,6 +242,7 @@ class SiteSettingsAdminPageTests(TestCase):
         )
 
     def test_the_admin_header_follows_the_runtime_site_header(self):
+        """The admin header follows the runtime site header."""
         SiteSettings.objects.all().delete()
         row = SiteSettings.get_solo()
         row.site_header = "Ops Console"
@@ -206,6 +251,7 @@ class SiteSettingsAdminPageTests(TestCase):
         self.assertContains(self.client.get(reverse("admin:index")), "Ops Console")
 
     def test_previews_use_the_shared_helper_without_inline_styles(self):
+        """Previews use the shared helper without inline styles."""
         model_admin = SiteSettingsAdmin(SiteSettings, mock.Mock())
         SiteSettings.objects.update(logo="branding/logo.png")
         row = SiteSettings.get_solo()
@@ -218,24 +264,27 @@ class SiteSettingsAdminPageTests(TestCase):
 
 
 class TestEmailActionTests(TestCase):
+    """Email action tests tests."""
+
     def setUp(self) -> None:
         self.model_admin = SiteSettingsAdmin(SiteSettings, mock.Mock())
         self.row = SiteSettings.get_solo()
 
     def request(self, email: str) -> HttpRequest:
+        """Request."""
         request = RequestFactory().post("/admin/")
-        request.user = get_user_model()(
-            pk=1, email=email, is_active=True, is_superuser=True
-        )
+        request.user = CustomUser(pk=1, email=email, is_active=True, is_superuser=True)
         request.session = SessionStore()
         MessageMiddleware(lambda _: HttpResponse()).process_request(request)
         return request
 
     @staticmethod
     def levels(request: HttpRequest) -> list[int]:
+        """Return levels."""
         return [message.level for message in messages.get_messages(request)]
 
     def test_the_action_sends_to_the_acting_staff_user(self):
+        """The action sends to the acting staff user."""
         request = self.request("staff@example.org")
 
         self.model_admin.send_test_email(request, self.row)
@@ -245,6 +294,7 @@ class TestEmailActionTests(TestCase):
         self.assertEqual(self.levels(request), [messages.SUCCESS])
 
     def test_a_delivery_failure_is_reported_without_leaking_details(self):
+        """A delivery failure is reported without leaking details."""
         request = self.request("staff@example.org")
 
         with mock.patch(
@@ -258,6 +308,7 @@ class TestEmailActionTests(TestCase):
         self.assertNotIn("xyz", text)
 
     def test_a_user_without_an_address_gets_a_clear_error(self):
+        """A user without an address gets a clear error."""
         request = self.request("")
 
         self.model_admin.send_test_email(request, self.row)
@@ -267,12 +318,16 @@ class TestEmailActionTests(TestCase):
 
 
 class RuntimeEmailBackendTests(TestCase):
+    """Runtime email backend tests."""
+
     def backend(self) -> Any:
+        """Return backend."""
         from apps.core.email_backends.runtime import RuntimeEmailBackend
 
         return RuntimeEmailBackend()
 
     def test_gmail_mode_uses_the_stored_app_password(self):
+        """Gmail mode uses the stored app password."""
         row = SiteSettings.get_solo()
         row.email_mode = SiteSettings.EmailMode.GMAIL
         row.gmail_username = "ops@example.org"
@@ -288,6 +343,7 @@ class RuntimeEmailBackendTests(TestCase):
         self.assertTrue(inner.use_tls)
 
     def test_smtp_mode_uses_the_stored_server_settings(self):
+        """SMTP mode uses the stored server settings."""
         row = SiteSettings.get_solo()
         row.email_mode = SiteSettings.EmailMode.SMTP
         row.smtp_host = "smtp.example.org"
@@ -302,6 +358,7 @@ class RuntimeEmailBackendTests(TestCase):
         )
 
     def test_a_half_configured_mode_fails_loudly(self):
+        """A half configured mode fails loudly."""
         SiteSettings.get_solo()
         SiteSettings.objects.update(email_mode="gmail")
         clear_site_settings_cache()
@@ -316,6 +373,7 @@ class RuntimeEmailBackendTests(TestCase):
         GMAIL_FROM_EMAIL="",
     )
     def test_environment_mode_falls_back_to_the_gmail_environment(self):
+        """Environment mode falls back to the gmail environment."""
         inner = self.backend()._backend
 
         self.assertIsInstance(inner, SmtpBackend)
@@ -324,12 +382,14 @@ class RuntimeEmailBackendTests(TestCase):
 
     @override_settings(GMAIL_ENABLED=False)
     def test_environment_mode_without_smtp_uses_the_default_backend(self):
+        """Environment mode without SMTP uses the default backend."""
         inner = self.backend()._backend
 
         self.assertFalse(isinstance(inner, SmtpBackend))
 
     @override_settings(DEFAULT_FROM_EMAIL="noreply@localhost")
     def test_the_stored_sender_replaces_the_default_sender(self):
+        """The stored sender replaces the default sender."""
         row = SiteSettings.get_solo()
         row.email_mode = SiteSettings.EmailMode.SMTP
         row.smtp_host = "smtp.example.org"

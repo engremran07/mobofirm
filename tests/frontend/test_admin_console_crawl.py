@@ -75,7 +75,13 @@ def console_world_fixture(request, django_db_blocker):
     request.getfixturevalue("django_db_setup")
     with console_server(django_db_blocker, username="console-crawler") as server:
         world = build_world(server.user)
-        yield Seeded(server, world, _preflight(server, world))
+        selected_tests = {item.originalname for item in request.session.items}
+        preflight = (
+            {}
+            if selected_tests == {"test_editor_image_pages_fit_mobile_viewport"}
+            else _preflight(server, world)
+        )
+        yield Seeded(server, world, preflight)
 
 
 def _selected_groups(request: pytest.FixtureRequest) -> set[str]:
@@ -117,7 +123,29 @@ def _crawl(server: ConsoleServer, targets: list[Target]) -> list[PageResult]:
     results: list[PageResult] = []
     with chromium() as browser:
         context = server.context(browser)
+        api_response = context.request.get(
+            f"{server.url}/admin/",
+            max_redirects=0,
+            fail_on_status_code=False,
+        )
+        if api_response.status != 200:
+            location = api_response.headers.get("location", "")
+            raise AssertionError(
+                f"staff API session got HTTP {api_response.status}, "
+                f"Location={location!r}"
+            )
         page = context.new_page()
+        dashboard_response = page.goto(f"{server.url}/admin/")
+        if (
+            dashboard_response is None
+            or dashboard_response.status != 200
+            or page.url != f"{server.url}/admin/"
+        ):
+            raise AssertionError(
+                "staff browser session did not stay on the admin dashboard: "
+                f"HTTP {dashboard_response and dashboard_response.status}, "
+                f"URL={page.url!r}"
+            )
         probe = Probe(origin=server.url)
         probe.attach(page)
         for target in targets:
@@ -171,6 +199,26 @@ def _visit(context, page, probe, server: ConsoleServer, target: Target) -> PageR
     )
 
 
+@pytest.mark.parametrize("group", GROUPS)
+def test_crawl_group_has_no_defects(group, crawl_results, console_world):
+    expected = [target.key for target in console_world.world.for_group(group)]
+    crawled = crawl_results.get(group, [])
+    assert expected, f"{group}: the URL world has no pages for this group"
+    assert sorted(f"{result.mode}:{result.label}" for result in crawled) == sorted(
+        expected
+    ), f"{group}: the crawl did not visit every page"
+
+    failing = [result for result in crawled if not result.passed]
+    lines = [
+        f"{result.label} [{result.mode}] {result.path} -> {result.status}\n    "
+        + "\n    ".join(result.problems[:MAX_REPORTED])
+        for result in failing[:MAX_REPORTED]
+    ]
+    assert not failing, (
+        f"{group}: {len(failing)} of {len(crawled)} pages failed\n" + "\n".join(lines)
+    )
+
+
 def test_world_covers_every_registered_model_and_route(console_world):
     world = console_world.world
     labels = {target.label for target in world.targets}
@@ -200,6 +248,55 @@ def test_world_expects_every_post_only_route_to_refuse_get(console_world):
     assert statuses["admin:login"] == (302,)
 
 
+def test_world_classifies_resource_and_full_page_action_routes(console_world):
+    targets = {target.label: target for target in console_world.world.targets}
+
+    assert targets["admin:jsi18n"].mode == "status"
+    assert targets["admin:shop_packagetier_credits_preview"].mode == "status"
+    assert targets["admin:firmwares_variant_model_options"].mode == "status"
+    assert targets["admin:pages_page_preview_page"].mode == "page"
+    assert not any(
+        target.label == "admin:pages_page_preview_page" and target.mode == "fragment"
+        for target in console_world.world.targets
+    )
+
+
+def test_editor_image_pages_fit_mobile_viewport(console_world):
+    labels = {
+        "admin:site_settings_editorimage_change",
+        "admin:site_settings_editorimage_delete",
+    }
+    targets = [
+        target for target in console_world.world.targets if target.label in labels
+    ]
+
+    assert {target.label for target in targets} == labels
+    with chromium() as browser:
+        context = console_world.server.context(browser)
+        page = context.new_page()
+        page.set_viewport_size({"width": 360, "height": 812})
+        for target in targets:
+            response = page.goto(f"{console_world.server.url}{target.path}")
+            assert response is not None and response.status in target.expected, (
+                f"{target.label} returned {response and response.status}"
+            )
+            for theme in ("light", "dark"):
+                page.locator("html").evaluate(
+                    "(element, value) => element.setAttribute('data-bs-theme', value)",
+                    theme,
+                )
+                dimensions = page.evaluate(
+                    "() => ({"
+                    "viewport: document.documentElement.clientWidth, "
+                    "document: document.documentElement.scrollWidth"
+                    "})"
+                )
+                assert dimensions["document"] <= dimensions["viewport"] + 1, (
+                    f"{target.label} overflows at 360px in {theme} theme: {dimensions}"
+                )
+        context.close()
+
+
 def test_every_target_answers_the_plain_django_client_as_expected(console_world):
     """Cheap pre-flight: catches 500s and POST-only routes before any browser starts."""
     wrong = [
@@ -211,23 +308,3 @@ def test_every_target_answers_the_plain_django_client_as_expected(console_world)
     ]
 
     assert not wrong, f"{len(wrong)} target(s)\n" + "\n".join(wrong[:60])
-
-
-@pytest.mark.parametrize("group", GROUPS)
-def test_crawl_group_has_no_defects(group, crawl_results, console_world):
-    expected = [target.key for target in console_world.world.for_group(group)]
-    crawled = crawl_results.get(group, [])
-    assert expected, f"{group}: the URL world has no pages for this group"
-    assert sorted(f"{result.mode}:{result.label}" for result in crawled) == sorted(
-        expected
-    ), f"{group}: the crawl did not visit every page"
-
-    failing = [result for result in crawled if not result.passed]
-    lines = [
-        f"{result.label} [{result.mode}] {result.path} -> {result.status}\n    "
-        + "\n    ".join(result.problems[:MAX_REPORTED])
-        for result in failing[:MAX_REPORTED]
-    ]
-    assert not failing, (
-        f"{group}: {len(failing)} of {len(crawled)} pages failed\n" + "\n".join(lines)
-    )

@@ -1,3 +1,5 @@
+"""Sitemap entries for published CMS pages."""
+
 from __future__ import annotations
 
 from django.contrib.sitemaps import Sitemap

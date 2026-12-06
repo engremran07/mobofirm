@@ -1,4 +1,5 @@
-{% load static %}<?xml version="1.0" encoding="UTF-8"?>
+{% load static public_assets %}<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/css" href="{% public_asset 'frontend/src/styles/tokens.scss' %}"?>
 <?xml-stylesheet type="text/css" href="{% static 'seo/sitemap.css' %}"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
 {% for item in news %}  <url>

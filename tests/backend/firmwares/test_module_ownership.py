@@ -30,11 +30,11 @@ OWNERS: dict[str, str] = {
     "base": (
         "models tracking_models access_change_models shortener_models references "
         "firmware_cleanup constants conf sources crypto variant_rules package_formats "
-        "chipsets shortener_constants notifications"
+        "chipsets shortener_constants notifications tracking_privacy"
     ),
     "catalogue": (
         "catalog catalog_lookup chipset_audit seeding seed_verification sitemaps "
-        "search_providers seo_providers popularity"
+        "search_providers seo_providers popularity driver_catalog"
     ),
     "access": (
         "access access_changes access_requests auto_feature package_history dialogs "
@@ -47,7 +47,7 @@ OWNERS: dict[str, str] = {
     ),
     "serving": "download_service download_identity public_views api",
     "guides": "guide_service tool_matcher tool_categories views_flashing",
-    "automation": "blog_automation signal_handlers tasks",
+    "automation": "blog_automation chipset_reconciliation signal_handlers tasks",
     "shortener": (
         "shortener shortener_providers shortener_views admin_shortener urls_short"
     ),
@@ -77,6 +77,7 @@ OWNER_OF = {
 
 
 def top_level_modules() -> set[str]:
+    """Return top level modules."""
     return {path.stem for path in PACKAGE.glob("*.py") if path.stem != "__init__"}
 
 
@@ -103,6 +104,7 @@ def internal_imports(module: str) -> set[str]:
 
 
 def test_every_module_has_exactly_one_owner() -> None:
+    """Every module has exactly one owner."""
     owned = [module for modules in OWNERS.values() for module in modules.split()]
 
     assert len(owned) == len(set(owned)), "a module is listed under two owners"
@@ -113,6 +115,7 @@ def test_every_module_has_exactly_one_owner() -> None:
 
 
 def test_modules_import_only_what_their_responsibility_may_depend_on() -> None:
+    """Modules import only what their responsibility may depend on."""
     violations = []
     for module in sorted(top_level_modules()):
         mine = OWNER_OF[module]
@@ -138,6 +141,7 @@ def test_the_dependency_directions_form_the_documented_layers() -> None:
 
 
 def test_the_catalogue_core_does_not_know_downloads_or_intake() -> None:
+    """The catalogue core does not know downloads or intake."""
     for module in ("catalog", "catalog_lookup", "chipset_audit", "popularity"):
         imported = {OWNER_OF[target] for target in internal_imports(module)}
         assert imported <= {"base", "catalogue"}, (module, imported)

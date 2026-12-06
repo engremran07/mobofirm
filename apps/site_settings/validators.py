@@ -74,12 +74,15 @@ def validate_site_origin(value: str) -> None:
         raise ValidationError("A public site URL must use https://.")
 
 
-def validate_image_size(value: FieldFile) -> None:
+def validate_image_size(value: FieldFile | UploadedFile) -> None:
     # Only freshly uploaded files are measured; stored files are not re-read.
-    if not getattr(value, "_committed", True) and value.size > MAX_IMAGE_BYTES:
-        raise ValidationError(
-            f"Images must be {MAX_IMAGE_BYTES // (1024 * 1024)} MiB or smaller."
-        )
+    if not getattr(value, "_committed", False):
+        size = value.size
+        if size is None or size > MAX_IMAGE_BYTES:
+            raise ValidationError(
+                "Image size must be known and no larger than "
+                f"{MAX_IMAGE_BYTES // (1024 * 1024)} MiB."
+            )
 
 
 def validate_timezone_name(value: str) -> None:

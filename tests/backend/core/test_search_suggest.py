@@ -1,4 +1,4 @@
-"""Header combobox partial: groups with icons, did-you-mean options, pick mode."""
+"""Homepage combobox partial: groups with icons, did-you-mean, and pick mode."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _catalog() -> None:
 
 
 def _suggest(**params: str):
-    return Client().get(reverse("search:suggest"), {"id": "site-search", **params})
+    return Client().get(reverse("search:suggest"), {"id": "home-search", **params})
 
 
 @pytest.mark.usefixtures("catalog")
@@ -36,14 +36,14 @@ def test_navigate_options_are_grouped_by_kind_with_icons() -> None:
     html = _suggest(q="zeph").content.decode()
     assert 'role="group"' in html
     assert html.count('class="combobox-group"') == 2
-    assert 'id="site-search-group-brand"' in html
-    assert 'id="site-search-group-model"' in html
+    assert 'id="home-search-group-brand"' in html
+    assert 'id="home-search-group-model"' in html
     assert 'data-lucide="building-2"' in html
     assert 'data-lucide="smartphone"' in html
     assert html.count('role="option"') >= 2
     ids = [
         part.split('"')[0]
-        for part in html.split('id="site-search-option-')[1:]
+        for part in html.split('id="home-search-option-')[1:]
         if "request" not in part.split('"')[0]
     ]
     assert len(ids) == len(set(ids))
@@ -89,11 +89,15 @@ def test_results_page_shows_did_you_mean_and_popular_state() -> None:
     assert 'id="request-missing"' in html
 
 
-def test_site_search_has_slash_hint_and_global_marker() -> None:
-    """The header form is marked for the '/' shortcut and shows the key hint."""
+def test_home_search_has_scope_and_shortcut_markers() -> None:
+    """The homepage search owns scope selection and the '/' shortcut."""
     html = Client().get("/").content.decode()
-    assert "data-global-search" in html
-    assert 'class="site-search__hint"' in html
+    assert "data-primary-search" in html
+    assert 'class="search-surface__hint"' in html
+    assert 'id="home-search-scope"' in html
+    assert 'value="driver"' in html
+    assert 'value="offer"' in html
+    assert html.count('role="combobox"') == 1
 
 
 def test_recent_search_opt_out_attribute_renders() -> None:

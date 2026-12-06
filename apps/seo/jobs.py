@@ -113,7 +113,7 @@ def _content_changed(job: SEOJob) -> Outcome:
     notify = [
         absolute_url(path)
         for path, was_public in ((url, public), (previous_url, previous_public))
-        if path and was_public and path != ""
+        if path and was_public
     ]
     can_submit = row.indexnow_enabled and mode in {
         SEOSettings.AutonomyMode.SAFE_AUTOPILOT,

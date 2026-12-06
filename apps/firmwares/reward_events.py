@@ -11,6 +11,8 @@ Events:
   featured files, which carry larger defaults.
 * ``firmware.request_fulfilled`` - an approved upload fulfilled a user's firmware
   request; the uploader earns it once per fulfilled request.
+* ``firmware.test_feedback_approved`` - staff approved a member's firmware test
+  feedback; rewards are limited to one per member and firmware.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ APPROVED_EVENT = "firmware.approved"
 APPROVED_PAID_EVENT = "firmware.approved.paid"
 APPROVED_FEATURED_EVENT = "firmware.approved.featured"
 REQUEST_FULFILLED_EVENT = "firmware.request_fulfilled"
+TEST_FEEDBACK_APPROVED_EVENT = "firmware.test_feedback_approved"
 
 TIER_EVENTS: dict[str, str] = {
     AccessTier.FREE.value: APPROVED_EVENT,
@@ -46,6 +49,18 @@ register_reward_event(
         default_credits=10,
         default_daily_cap=100,
         default_monthly_cap=1000,
+    )
+)
+register_reward_event(
+    RewardEvent(
+        key=TEST_FEEDBACK_APPROVED_EVENT,
+        label="Firmware test feedback approved",
+        app="firmwares",
+        url_name="firmwares:requests_hub",
+        default_credits=10,
+        default_daily_cap=50,
+        default_monthly_cap=300,
+        per_object_once=True,
     )
 )
 register_reward_event(

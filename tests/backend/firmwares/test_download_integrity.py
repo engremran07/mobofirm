@@ -9,6 +9,7 @@ client).
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -59,6 +60,7 @@ EXTERNAL_URL = "https://downloads.example.invalid/external.zip"
 
 @pytest.fixture(name="storage")
 def storage_fixture(settings):
+    """Provide storage."""
     with tempfile.TemporaryDirectory() as directory:
         settings.FIRMWARE_STORAGE_ROOT = Path(directory)
         settings.FIRMWARE_DOWNLOAD_GATE_ENABLED = False
@@ -73,6 +75,8 @@ def storage_fixture(settings):
 
 @pytest.fixture(name="make_firmware")
 def make_firmware_fixture(catalog, storage):
+    """Provide a firmware factory."""
+
     def factory(name="file.zip", *, content=CONTENT, **extra):
         path = storage / name
         path.write_bytes(content)
@@ -93,6 +97,8 @@ def make_firmware_fixture(catalog, storage):
 
 @pytest.fixture(name="make_external")
 def make_external_fixture(catalog):
+    """Provide a external factory."""
+
     def factory(name="external.zip"):
         return OfficialFirmware.objects.create(
             original_file_name=name,
@@ -101,6 +107,7 @@ def make_external_fixture(catalog):
             brand=catalog.brand,
             model=catalog.model,
             variant=catalog.variant,
+            file_size=1024,
             is_verified=True,
         )
 
@@ -108,6 +115,7 @@ def make_external_fixture(catalog):
 
 
 def urls(firmware):
+    """Return URLs."""
     kwargs = {"firmware_type": "official", "firmware_id": str(firmware.pk)}
     return {
         "page": reverse("firmwares:firmware_download", kwargs=kwargs),
@@ -117,6 +125,7 @@ def urls(firmware):
 
 
 def member_client(user):
+    """Return member client."""
     client = Client()
     client.force_login(user)
     return client
@@ -138,6 +147,7 @@ def admit(client, firmware):
 
 
 def link_of(client, firmware):
+    """Link of."""
     started, _page = admit(client, firmware)
     assert started.status_code == 302
     assert "/firmwares/serve/" in started["Location"]
@@ -145,6 +155,7 @@ def link_of(client, firmware):
 
 
 def open_link(client, location):
+    """Open link."""
     response = client.get(location)
     if isinstance(response, StreamingHttpResponse):
         response.getvalue()
@@ -153,6 +164,7 @@ def open_link(client, location):
 
 
 def session_of(firmware):
+    """Return session of."""
     return DownloadSession.objects.get(token__object_id=firmware.pk)
 
 
@@ -161,9 +173,12 @@ def session_of(firmware):
 
 @pytest.mark.django_db
 class TestAnonymousIdentity:
+    """Anonymous identity tests."""
+
     def test_the_page_sets_a_signed_http_only_cookie_and_stores_only_its_hash(
         self, make_firmware
     ):
+        """The page sets a signed HTTP only cookie and stores only its hash."""
         firmware = make_firmware()
         client = Client()
 
@@ -180,6 +195,7 @@ class TestAnonymousIdentity:
     def test_one_browser_reuses_its_token_and_two_browsers_never_share_one(
         self, make_firmware
     ):
+        """One browser reuses its token and two browsers never share one."""
         firmware = make_firmware()
         first, second = Client(), Client()
 
@@ -192,6 +208,7 @@ class TestAnonymousIdentity:
         assert DownloadToken.objects.count() == 2
 
     def test_clients_behind_one_ip_do_not_share_countdown_state(self, make_firmware):
+        """Clients behind one IP do not share countdown state."""
         firmware = make_firmware()
 
         one = Client(REMOTE_ADDR="203.0.113.7").get(urls(firmware)["page"])
@@ -200,6 +217,7 @@ class TestAnonymousIdentity:
         assert one.context["download_token"] != two.context["download_token"]
 
     def test_a_forged_cookie_is_replaced_not_trusted(self, make_firmware):
+        """A forged cookie is replaced not trusted."""
         firmware = make_firmware()
         client = Client()
         client.cookies[IDENTITY_COOKIE] = "forged-value"
@@ -210,6 +228,7 @@ class TestAnonymousIdentity:
         assert client.cookies[IDENTITY_COOKIE].value != "forged-value"
 
     def test_one_ip_cannot_mint_unbounded_anonymous_tokens(self, make_firmware):
+        """One IP cannot mint unbounded anonymous tokens."""
         firmware = make_firmware()
         for _ in range(ANON_TOKENS_PER_IP_HOUR):
             Client(REMOTE_ADDR="203.0.113.9").get(urls(firmware)["page"])
@@ -222,6 +241,7 @@ class TestAnonymousIdentity:
     def test_service_raises_a_rate_error_for_an_ip_over_the_limit(
         self, make_firmware, rf
     ):
+        """Service raises a rate error for an IP over the limit."""
         firmware = make_firmware()
         for _ in range(ANON_TOKENS_PER_IP_HOUR):
             request = rf.get("/", REMOTE_ADDR="203.0.113.10")
@@ -241,7 +261,10 @@ class TestAnonymousIdentity:
 
 @pytest.mark.django_db
 class TestSignedLinkBinding:
+    """Signed link binding tests."""
+
     def test_the_owner_downloads_and_the_ttl_is_capped(self, make_firmware):
+        """The owner downloads and the TTL is capped."""
         firmware = make_firmware()
         browser = Client()
 
@@ -254,6 +277,7 @@ class TestSignedLinkBinding:
         assert served["Referrer-Policy"] == "no-referrer"
 
     def test_another_browser_cannot_replay_a_leaked_link(self, make_firmware):
+        """Another browser cannot replay a leaked link."""
         firmware = make_firmware()
         owner = Client()
         location = link_of(owner, firmware)
@@ -269,6 +293,7 @@ class TestSignedLinkBinding:
     def test_a_signed_in_users_link_does_not_work_for_anyone_else(
         self, make_firmware, make_user
     ):
+        """A signed in users link does not work for anyone else."""
         owner, other = make_user("owner"), make_user("other")
         firmware = make_firmware()
         location = link_of(member_client(owner), firmware)
@@ -278,6 +303,7 @@ class TestSignedLinkBinding:
         assert open_link(member_client(owner), location).status_code == 200
 
     def test_anonymous_token_cannot_be_started_by_another_browser(self, make_firmware):
+        """Anonymous token cannot be started by another browser."""
         firmware = make_firmware()
         owner = Client()
         page = owner.get(urls(firmware)["page"])
@@ -296,6 +322,7 @@ class TestSignedLinkBinding:
     def test_a_signed_in_token_cannot_be_started_anonymously(
         self, make_firmware, make_user
     ):
+        """A signed in token cannot be started anonymously."""
         firmware = make_firmware()
         owner = member_client(make_user("holder"))
         page = owner.get(urls(firmware)["page"])
@@ -310,6 +337,7 @@ class TestSignedLinkBinding:
         assert DownloadToken.objects.get().status == DownloadToken.Status.ACTIVE
 
     def test_the_signature_covers_the_principal(self, make_firmware, make_user):
+        """The signature covers the principal."""
         owner = make_user("signature-owner")
         firmware = make_firmware()
         token = DownloadToken.objects.create(
@@ -332,6 +360,7 @@ class TestSignedLinkBinding:
         assert not valid("a" + "0" * 64)
 
     def test_the_link_is_refused_after_its_expiry(self, make_firmware):
+        """The link is refused after its expiry."""
         firmware = make_firmware()
         browser = Client()
         location = link_of(browser, firmware)
@@ -344,6 +373,7 @@ class TestSignedLinkBinding:
     def test_a_replayed_link_stops_after_the_redemption_budget(
         self, make_firmware, make_user, settings
     ):
+        """A replayed link stops after the redemption budget."""
         settings.DEBUG = False
         user = make_user("resumer")
         firmware = make_firmware()
@@ -358,6 +388,7 @@ class TestSignedLinkBinding:
         assert session_of(firmware).redeem_count == REDEMPTION_BUDGET
 
     def test_resumes_charge_the_library_once(self, make_firmware, make_user, settings):
+        """Resumes charge the library once."""
         settings.DEBUG = False
         user = make_user("charged-once")
         firmware = make_firmware()
@@ -371,6 +402,7 @@ class TestSignedLinkBinding:
         assert row.times_served == 1
 
     def test_a_finished_transfer_kills_the_link(self, make_firmware):
+        """A finished transfer kills the link."""
         firmware = make_firmware()
         browser = Client()
         location = link_of(browser, firmware)
@@ -381,6 +413,7 @@ class TestSignedLinkBinding:
     def test_a_refused_charge_fails_the_session_and_frees_the_slot(
         self, make_firmware, make_user, shop
     ):
+        """A refused charge fails the session and frees the slot."""
         shop.max_concurrent = 1
         user = make_user("refused")
         firmware = make_firmware()
@@ -404,6 +437,8 @@ class TestSignedLinkBinding:
 
 @pytest.mark.django_db
 class TestAdGate:
+    """Ad gate tests."""
+
     @pytest.fixture(autouse=True)
     def _gate_on(self, settings, shop, storage):
         settings.FIRMWARE_DOWNLOAD_GATE_ENABLED = True
@@ -414,13 +449,19 @@ class TestAdGate:
 
     @staticmethod
     def age(seconds):
+        """Return age."""
+        now = timezone.now()
         DownloadToken.objects.update(
-            created_at=timezone.now() - timedelta(seconds=seconds)
+            created_at=now - timedelta(seconds=seconds),
+            countdown_paused_at=None,
+            countdown_paused_milliseconds=0,
+            countdown_heartbeat_at=now,
         )
 
     def test_the_client_cannot_choose_the_ad_type_or_prove_anything(
         self, make_firmware
     ):
+        """The client cannot choose the ad type or prove anything."""
         firmware = make_firmware()
         browser = Client()
         page = browser.get(urls(firmware)["page"])
@@ -446,6 +487,7 @@ class TestAdGate:
         assert log.watched_seconds < 9999
 
     def test_another_browser_cannot_complete_the_gate_for_a_token(self, make_firmware):
+        """Another browser cannot complete the gate for a token."""
         firmware = make_firmware()
         page = Client().get(urls(firmware)["page"])
         self.age(40)
@@ -464,6 +506,7 @@ class TestAdGate:
         assert not AdGateLog.objects.exists()
 
     def test_a_forged_page_signature_is_refused(self, make_firmware):
+        """A forged page signature is refused."""
         firmware = make_firmware()
         browser = Client()
         page = browser.get(urls(firmware)["page"])
@@ -480,6 +523,7 @@ class TestAdGate:
     def test_a_live_rewarded_ad_unlock_replaces_the_sponsor_step(
         self, make_firmware, make_user
     ):
+        """A live rewarded ad unlock replaces the sponsor step."""
         firmware = make_firmware()
         browser = member_client(make_user("unlocked"))
 
@@ -494,6 +538,7 @@ class TestAdGate:
     def test_the_ad_gate_is_still_required_without_an_unlock(
         self, make_firmware, make_user
     ):
+        """The ad gate is still required without an unlock."""
         firmware = make_firmware()
         browser = member_client(make_user("watcher"))
 
@@ -507,6 +552,8 @@ class TestAdGate:
 
 @pytest.mark.django_db
 class TestConcurrentTransferCap:
+    """Concurrent transfer cap tests."""
+
     @pytest.fixture(autouse=True)
     def _one_slot(self, shop):
         shop.max_concurrent = 1
@@ -514,6 +561,7 @@ class TestConcurrentTransferCap:
     def test_a_second_page_is_refused_while_a_transfer_holds_the_slot(
         self, make_firmware, make_user
     ):
+        """A second page is refused while a transfer holds the slot."""
         user = make_user("one-slot")
         first, second = make_firmware("a.zip"), make_firmware("b.zip")
         browser = member_client(user)
@@ -529,6 +577,7 @@ class TestConcurrentTransferCap:
     def test_pages_opened_before_the_cap_was_hit_cannot_all_start(
         self, make_firmware, make_user
     ):
+        """Pages opened before the cap was hit cannot all start."""
         user = make_user("parallel")
         browser = member_client(user)
         first, second = make_firmware("a.zip"), make_firmware("b.zip")
@@ -559,6 +608,7 @@ class TestConcurrentTransferCap:
     def test_n_plus_one_parallel_admissions_against_an_n_slot_cap_refuse_the_last(
         self, make_firmware, make_user, shop
     ):
+        """N plus one parallel admissions against an n slot cap refuse the last."""
         shop.max_concurrent = 3
         user = make_user("three-slots")
         browser = member_client(user)
@@ -587,6 +637,7 @@ class TestConcurrentTransferCap:
     def test_the_admission_check_itself_refuses_when_no_slot_is_free(
         self, make_firmware, make_user, rf
     ):
+        """The admission check itself refuses when no slot is free."""
         user = make_user("direct")
         first, second = make_firmware("a.zip"), make_firmware("b.zip")
         request = rf.get("/")
@@ -604,6 +655,7 @@ class TestConcurrentTransferCap:
         assert token_two.status == DownloadToken.Status.ACTIVE
 
     def test_a_finished_transfer_frees_the_slot(self, make_firmware, make_user):
+        """A finished transfer frees the slot."""
         user = make_user("finisher")
         first, second = make_firmware("a.zip"), make_firmware("b.zip")
         browser = member_client(user)
@@ -618,6 +670,7 @@ class TestConcurrentTransferCap:
     def test_an_abandoned_link_frees_its_slot_when_the_lease_expires(
         self, make_firmware, make_user
     ):
+        """An abandoned link frees its slot when the lease expires."""
         user = make_user("abandoner")
         browser = member_client(user)
         link_of(browser, make_firmware("a.zip"))
@@ -633,6 +686,7 @@ class TestConcurrentTransferCap:
     def test_a_started_transfer_without_a_report_holds_until_its_window_ends(
         self, make_firmware, make_user, settings
     ):
+        """A started transfer without a report holds until its window ends."""
         settings.DEBUG = False
         user = make_user("nginx-user")
         firmware = make_firmware("a.zip")
@@ -651,6 +705,7 @@ class TestConcurrentTransferCap:
     def test_external_hand_offs_never_hold_a_slot_or_meet_the_cap(
         self, make_firmware, make_external, make_user
     ):
+        """External hand offs never hold a slot or meet the cap."""
         user = make_user("hand-off")
         browser = member_client(user)
         link_of(browser, make_firmware("a.zip"))
@@ -665,6 +720,7 @@ class TestConcurrentTransferCap:
         assert held_transfers(user.pk) == 1
 
     def test_an_external_session_does_not_stay_started(self, make_external, make_user):
+        """An external session does not stay started."""
         user = make_user("hand-off-two")
 
         admit(member_client(user), make_external())
@@ -674,6 +730,7 @@ class TestConcurrentTransferCap:
         ).exists()
 
     def test_the_cap_ignores_other_users(self, make_firmware, make_user):
+        """The cap ignores other users."""
         busy, free = make_user("busy"), make_user("free")
         link_of(member_client(busy), make_firmware("a.zip"))
 
@@ -687,13 +744,17 @@ class TestConcurrentTransferCap:
 
 @pytest.mark.django_db
 class TestLeaseLifecycle:
+    """Lease lifecycle tests."""
+
     def served(self, make_firmware, content=CONTENT):
+        """Return served."""
         firmware = make_firmware(content=content)
         browser = Client()
         location = link_of(browser, firmware)
         return firmware, browser, location
 
     def test_the_window_is_size_aware_and_bounded(self):
+        """The window is size aware and bounded."""
         assert transfer_window(None) == download_leases.MIN_TRANSFER_WINDOW
         assert transfer_window(10) == download_leases.MIN_TRANSFER_WINDOW
         big = 4 * 1024**3
@@ -702,11 +763,15 @@ class TestLeaseLifecycle:
         assert transfer_window(10**15) == download_leases.MAX_TRANSFER_WINDOW
 
     def test_a_client_that_stops_early_aborts_the_transfer(self, make_firmware):
+        """A client that stops early aborts the transfer."""
         content = b"x" * 20000
         firmware, browser, location = self.served(make_firmware, content)
 
         response = browser.get(location)
-        stream = iter(response.streaming_content)
+        assert isinstance(response, StreamingHttpResponse)
+        chunks = response.streaming_content
+        assert isinstance(chunks, Iterator)
+        stream = iter(chunks)
         next(stream)
         response.close()
 
@@ -720,6 +785,7 @@ class TestLeaseLifecycle:
     def test_reports_are_idempotent_and_the_first_one_wins(
         self, make_firmware, settings
     ):
+        """Reports are idempotent and the first one wins."""
         settings.DEBUG = False
         firmware, browser, location = self.served(make_firmware)
         assert browser.get(location).status_code == 200
@@ -738,6 +804,7 @@ class TestLeaseLifecycle:
     def test_a_completion_after_expiry_still_records_the_bytes(
         self, make_firmware, settings
     ):
+        """A completion after expiry still records the bytes."""
         settings.DEBUG = False
         firmware, browser, location = self.served(make_firmware)
         browser.get(location)
@@ -756,6 +823,7 @@ class TestLeaseLifecycle:
     def test_a_report_for_a_link_that_was_never_opened_changes_nothing(
         self, make_firmware
     ):
+        """A report for a link that was never opened changes nothing."""
         firmware, _browser, _location = self.served(make_firmware)
         session = session_of(firmware)
 
@@ -767,6 +835,7 @@ class TestLeaseLifecycle:
     def test_the_sweep_aborts_unopened_links_and_releases_opened_ones(
         self, make_firmware, settings
     ):
+        """The sweep aborts unopened links and releases opened ones."""
         settings.DEBUG = False
         opened_fw, opened_browser, opened_link = self.served(make_firmware)
         opened_browser.get(opened_link)
@@ -791,6 +860,7 @@ class TestLeaseLifecycle:
     def test_legacy_sessions_without_a_lease_hold_a_slot_only_briefly(
         self, make_firmware, make_user
     ):
+        """Legacy sessions without a lease hold a slot only briefly."""
         user = make_user("legacy")
         firmware = make_firmware()
         token = DownloadToken.objects.create(
@@ -811,6 +881,7 @@ class TestLeaseLifecycle:
     def test_the_download_does_not_count_before_a_byte_is_delivered(
         self, make_firmware
     ):
+        """The download does not count before a byte is delivered."""
         firmware, _browser, _location = self.served(make_firmware)
 
         session = session_of(firmware)

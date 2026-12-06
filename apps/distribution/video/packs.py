@@ -258,7 +258,7 @@ def flashing_guide(source: Source, hook: str, brand: Brand) -> Draft:
         else f"Step by step: {_clip(source.title, 90)}."
     )
     beats = [Beat("hook", _clip(hook_text))]
-    meta_chips = [c for c in source.tags[:2]]
+    meta_chips = list(source.tags[:2])
     scenes = [
         SceneSpec(
             "hook",

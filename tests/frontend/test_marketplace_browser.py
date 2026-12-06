@@ -1,3 +1,5 @@
+"""Verify marketplace browsing, seller workflows, and payout UI in the browser."""
+
 from __future__ import annotations
 
 import time
@@ -62,6 +64,7 @@ def locked_chromium() -> Iterator[Browser]:
 
 
 def complete_user(username: str):
+    """Create a member with the profile fields required for seller actions."""
     user = make_user(username)
     user.full_name = f"{username.title()} Person"
     user.country = "PK"
@@ -74,6 +77,7 @@ def complete_user(username: str):
 
 
 def approved_listing() -> tuple[SellerProfile, Listing]:
+    """Create an approved seller and listing with public firmware."""
     seller_user = complete_user("browser_seller")
     seller = SellerProfile.objects.create(
         user=seller_user,
@@ -123,6 +127,7 @@ def approved_listing() -> tuple[SellerProfile, Listing]:
 
 @pytest.mark.django_db(transaction=True)
 def test_public_marketplace_pages_have_no_console_csp_or_overflow_problems(live_server):
+    """Check public marketplace pages for browser and layout failures."""
     seller, listing = approved_listing()
     paths = [
         reverse("marketplace:listing_browse"),
@@ -140,6 +145,7 @@ def test_public_marketplace_pages_have_no_console_csp_or_overflow_problems(live_
 
 @pytest.mark.django_db(transaction=True)
 def test_public_seller_profile_shows_safe_links_specialities_and_files(live_server):
+    """Show seller links, specialties, and associated firmware safely."""
     seller, _listing = approved_listing()
     failures: list[str] = []
     with locked_chromium() as browser:
@@ -166,6 +172,7 @@ def test_public_seller_profile_shows_safe_links_specialities_and_files(live_serv
 def test_browse_search_filters_the_grid_in_place_and_states_the_payment_status(
     live_server,
 ):
+    """Filter listings in place and disclose checkout availability."""
     approved_listing()
     failures: list[str] = []
     with locked_chromium() as browser:
@@ -249,12 +256,14 @@ def test_open_seller_tools_uses_a_consistent_soft_color_on_hover(live_server):
         assert hovered["background"] != hovered["accent"]
         assert normal["background"] != hovered["background"]
         assert page.evaluate(
-            "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+            "document.documentElement.scrollWidth <= "
+            "document.documentElement.clientWidth"
         )
 
         page.set_viewport_size({"width": 1365, "height": 900})
         assert page.evaluate(
-            "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+            "document.documentElement.scrollWidth <= "
+            "document.documentElement.clientWidth"
         )
         context.close()
 
@@ -263,6 +272,7 @@ def test_open_seller_tools_uses_a_consistent_soft_color_on_hover(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_incomplete_profile_is_sent_to_profile_completion_and_back(live_server):
+    """Return incomplete seller applicants to profile completion first."""
     user = make_user("browser_incomplete")
     cookie = login_cookie(user)
     failures: list[str] = []
@@ -281,6 +291,7 @@ def test_incomplete_profile_is_sent_to_profile_completion_and_back(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_member_applies_with_pickers_links_and_terms_then_sees_the_status(live_server):
+    """Submit a seller application with selected catalog entries and links."""
     tecno = Brand.objects.create(name="Tecno", slug="tecno")
     Brand.objects.create(name="Infinix", slug="infinix")
     create_chipset_record(vendor="MediaTek", name="Helio G99", slug="helio-g99")
@@ -343,6 +354,7 @@ def test_member_applies_with_pickers_links_and_terms_then_sees_the_status(live_s
 
 @pytest.mark.django_db(transaction=True)
 def test_invalid_link_shows_an_accessible_error_and_keeps_the_form(live_server):
+    """Reject an unsafe seller link and preserve accessible form feedback."""
     user = complete_user("browser_badlink")
     cookie = login_cookie(user)
     failures: list[str] = []
@@ -375,6 +387,7 @@ def test_invalid_link_shows_an_accessible_error_and_keeps_the_form(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_seller_dashboard_and_application_pages_fit_every_width(live_server):
+    """Check seller dashboards and application pages at supported widths."""
     seller, _listing = approved_listing()
     applicant = complete_user("browser_pending")
     pending = SellerProfile.objects.create(
@@ -420,6 +433,7 @@ def test_seller_dashboard_and_application_pages_fit_every_width(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_anonymous_visitors_are_sent_to_sign_in_before_selling(live_server):
+    """Require sign-in before a visitor can start selling."""
     with locked_chromium() as browser:
         page = browser.new_page()
         page.goto(f"{live_server.url}{reverse('marketplace:become_seller')}")
@@ -428,6 +442,7 @@ def test_anonymous_visitors_are_sent_to_sign_in_before_selling(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_payout_dialog_opens_traps_focus_closes_and_reports_server_errors(live_server):
+    """Verify payout dialog focus behavior and server-side error reporting."""
     seller, _listing = approved_listing()
     cookie = login_cookie(seller.user)
     failures: list[str] = []

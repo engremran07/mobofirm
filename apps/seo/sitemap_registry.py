@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 from django.apps import apps
 from django.contrib.sitemaps import Sitemap
@@ -27,9 +28,14 @@ DEFAULT_SECTIONS: dict[str, tuple[str, str]] = {
     "blog": ("apps.blog", "apps.blog.sitemaps.PublishedBlogPostsSitemap"),
     "brands": ("apps.firmwares", "apps.firmwares.sitemaps.FirmwareBrandsSitemap"),
     "chipsets": ("apps.firmwares", "apps.firmwares.sitemaps.FirmwareChipsetsSitemap"),
+    "chipset-vendors": (
+        "apps.firmwares",
+        "apps.firmwares.sitemaps.FirmwareChipsetVendorsSitemap",
+    ),
     "models": ("apps.firmwares", "apps.firmwares.sitemaps.FirmwareModelsSitemap"),
     "firmware": ("apps.firmwares", "apps.firmwares.sitemaps.FirmwareFileSitemap"),
     "tools": ("apps.firmwares", "apps.firmwares.sitemaps.FirmwareToolsSitemap"),
+    "drivers": ("apps.firmwares", "apps.firmwares.sitemaps.FirmwareDriversSitemap"),
     "tool-categories": (
         "apps.firmwares",
         "apps.firmwares.sitemaps.FirmwareToolCategoriesSitemap",
@@ -59,12 +65,44 @@ def register_sitemap_filter(section: str, filter_fn: SitemapFilter) -> None:
     _filters[section] = filter_fn
 
 
-def _reconciled(section: str, sitemap_class: type[Sitemap]) -> type[Sitemap]:
+def _static_routes_filter(items: list[Any], settings_row: SEOSettings) -> list[Any]:
+    from .inventory import resolve_path, route_metadata_overrides
+
+    metadata_by_ref = route_metadata_overrides(items)
+    return [
+        path
+        for path in items
+        if (
+            (
+                resolved := resolve_path(
+                    path,
+                    settings_row=settings_row,
+                    metadata_by_ref=metadata_by_ref,
+                )
+            )
+            is not None
+            and resolved.indexable
+            and urlsplit(resolved.canonical).path == path
+        )
+    ]
+
+
+register_sitemap_filter("static", _static_routes_filter)
+
+
+def _reconciled(
+    section: str,
+    sitemap_class: type[Sitemap],
+    settings_row: SEOSettings | None = None,
+) -> type[Sitemap]:
     filter_fn = _filters.get(section)
 
     def items(self: Sitemap) -> list[Any]:
         listed = list(sitemap_class.items(self))
-        return filter_fn(listed, SEOSettings.get_solo()) if filter_fn else listed
+        if not filter_fn:
+            return listed
+        row = settings_row if settings_row is not None else SEOSettings.get_solo()
+        return filter_fn(listed, row)
 
     def get_protocol(_self: Sitemap, protocol: str | None = None) -> str:
         # The public scheme comes from SITE_URL, never from a per-app guess.
@@ -87,5 +125,10 @@ def get_raw_sitemaps() -> dict[str, type[Sitemap]]:
     return sections
 
 
-def get_sitemaps() -> dict[str, type[Sitemap]]:
-    return {name: _reconciled(name, cls) for name, cls in get_raw_sitemaps().items()}
+def get_sitemaps(
+    settings_row: SEOSettings | None = None,
+) -> dict[str, type[Sitemap]]:
+    return {
+        name: _reconciled(name, cls, settings_row)
+        for name, cls in get_raw_sitemaps().items()
+    }

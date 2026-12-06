@@ -6,10 +6,10 @@ import re
 from typing import Literal
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 from playwright.sync_api import Browser, BrowserContext, Page, expect
 
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie, overflow, watch
 from tests.frontend.console_browser_support import ConsoleServer, ready
 
@@ -27,7 +27,7 @@ new MutationObserver((records, observer) => {
 
 
 def _server(live_server) -> ConsoleServer:
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="theme-admin",
         email="theme-admin@example.test",
         email_verified_at=timezone.now(),

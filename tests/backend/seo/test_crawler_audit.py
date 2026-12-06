@@ -1,3 +1,5 @@
+"""Tests for crawler audit."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -60,6 +62,7 @@ class ClientFetcher(SafeFetcher):
 
 
 def page(html: str, status=200, headers=None):
+    """Return page."""
     from django.http import HttpResponse
 
     response = HttpResponse(html, status=status, content_type="text/html")
@@ -69,7 +72,10 @@ def page(html: str, status=200, headers=None):
 
 
 class ParserTests(TestCase):
+    """Parser tests."""
+
     def test_parser_extracts_the_raw_head_and_links(self):
+        """Parser extracts the raw head and links."""
         parsed = parse_html(
             """<html lang="en"><head><title> A  title </title>
             <meta name="description" content="Desc"><meta name="robots" content="noindex">
@@ -95,6 +101,7 @@ class ParserTests(TestCase):
         self.assertEqual(parsed.lang, "en")
 
     def test_normalize_keeps_only_same_site_html_urls(self):
+        """Normalize keeps only same site HTML URLs."""
         base = "https://example.org/a/"
         origin = "https://example.org"
 
@@ -112,6 +119,7 @@ class ParserTests(TestCase):
             self.assertIsNone(normalize(href, base, origin), href)
 
     def test_sitemap_parsing_handles_indexes_and_garbage(self):
+        """Sitemap parsing handles indexes and garbage."""
         children, pages = parse_sitemap(
             '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
             "<sitemap><loc>https://example.org/s1.xml</loc></sitemap></sitemapindex>"
@@ -119,9 +127,22 @@ class ParserTests(TestCase):
         self.assertEqual((children, pages), (["https://example.org/s1.xml"], []))
         self.assertEqual(parse_sitemap("<<not xml"), ([], []))
 
+    def test_sitemap_parser_rejects_entity_expansion(self):
+        """Sitemap parser rejects entity expansion."""
+        malicious = (
+            '<!DOCTYPE sitemap [<!ENTITY target "https://outside.example/">]>'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            "<url><loc>&target;</loc></url></urlset>"
+        )
+
+        with self.assertLogs("apps.seo.crawler", level="WARNING"):
+            self.assertEqual(parse_sitemap(malicious), ([], []))
+
 
 @override_settings(SITE_URL=SITE, ALLOWED_HOSTS=["example.org", "testserver"])
 class CrawlerEndToEndTests(TestCase):
+    """Crawler end to end tests."""
+
     data: ClassVar[Catalog]
 
     @classmethod
@@ -133,6 +154,7 @@ class CrawlerEndToEndTests(TestCase):
         row.save()
 
     def test_full_site_crawl_matches_the_resolver_exactly(self):
+        """Full site crawl matches the resolver exactly."""
         fetcher = ClientFetcher()
 
         run = run_crawl(fetcher=fetcher, sleep=lambda _s: None)
@@ -171,6 +193,7 @@ class CrawlerEndToEndTests(TestCase):
         )
 
     def test_crawl_never_leaves_the_site_and_respects_the_page_budget(self):
+        """Crawl never leaves the site and respects the page budget."""
         row = SEOSettings.get_solo()
         row.crawl_max_pages = 3
         row.save()
@@ -182,6 +205,7 @@ class CrawlerEndToEndTests(TestCase):
         self.assertTrue(all(url.startswith(SITE) for url in fetcher.requested))
 
     def test_robots_disallow_is_respected(self):
+        """Robots disallow is respected."""
         fetcher = ClientFetcher()
         run = CrawlRun.objects.create(base_url=SITE)
 
@@ -199,6 +223,7 @@ class CrawlerEndToEndTests(TestCase):
         self.assertTrue(all(obs.status_code is None for obs in blocked))
 
     def test_blocked_destinations_fail_visibly_without_a_connection(self):
+        """Blocked destinations fail visibly without a connection."""
         run = run_crawl(base_url="http://127.0.0.1:9/", sleep=lambda _s: None)
 
         self.assertEqual(run.status, CrawlRun.Status.COMPLETED)
@@ -209,6 +234,7 @@ class CrawlerEndToEndTests(TestCase):
         )
 
     def test_crawl_is_unavailable_when_automation_is_off_or_already_running(self):
+        """Crawl is unavailable when automation is off or already running."""
         row = SEOSettings.get_solo()
         row.autonomy_mode = SEOSettings.AutonomyMode.OFF
         row.save()
@@ -222,7 +248,11 @@ class CrawlerEndToEndTests(TestCase):
             run_crawl(fetcher=ClientFetcher())
 
     def test_an_unexpected_failure_marks_the_run_failed_and_propagates(self):
+        """An unexpected failure marks the run failed and propagates."""
+
         class Exploding(ClientFetcher):
+            """Exploding used by these tests."""
+
             def fetch(self, url, **kwargs):
                 raise OSError("disk on fire")
 
@@ -234,11 +264,13 @@ class CrawlerEndToEndTests(TestCase):
         self.assertIn("disk on fire", run.error)
 
     def test_crawl_requires_a_configured_site(self):
+        """Crawl requires a configured site."""
         with override_settings(SITE_URL=""), self.assertRaises(CrawlUnavailable):
             run_crawl(fetcher=ClientFetcher())
 
 
 def observation(url, **fields):
+    """Return observation."""
     defaults = {
         "run": None,
         "status_code": 200,
@@ -254,10 +286,14 @@ def observation(url, **fields):
 
 
 class AuditCheckTests(TestCase):
+    """Audit check tests."""
+
     def codes(self, observations):
+        """Return codes."""
         return {(f.code, f.url) for f in audit.analyze_observations(observations)}
 
     def test_duplicate_missing_and_multiple_head_elements(self):
+        """Duplicate missing and multiple head elements."""
         found = self.codes(
             [
                 observation("https://example.org/", depth=0),
@@ -287,6 +323,7 @@ class AuditCheckTests(TestCase):
         self.assertIn(("multiple_canonicals", "https://example.org/d/"), found)
 
     def test_canonical_sitemap_and_noindex_conflicts(self):
+        """Canonical sitemap and noindex conflicts."""
         found = self.codes(
             [
                 observation("https://example.org/", depth=0),
@@ -320,6 +357,7 @@ class AuditCheckTests(TestCase):
         self.assertIn(("robots_blocked_in_sitemap", "https://example.org/f/"), found)
 
     def test_links_redirects_and_orphans(self):
+        """Links redirects and orphans."""
         chain = [
             {
                 "status": 301,
@@ -362,6 +400,7 @@ class AuditCheckTests(TestCase):
         self.assertNotIn(("orphan_page", "https://example.org/"), found)
 
     def test_hreflang_reciprocity_codes_and_self_reference(self):
+        """Hreflang reciprocity codes and self reference."""
         en, de = "https://example.org/en/", "https://example.org/de/"
         found = self.codes(
             [
@@ -387,6 +426,7 @@ class AuditCheckTests(TestCase):
         self.assertIn(("hreflang_missing_self", "https://example.org/x/"), found)
 
     def test_json_ld_images_and_slow_pages_are_info_or_errors(self):
+        """JSON ld images and slow pages are info or errors."""
         found = self.codes(
             [
                 observation(
@@ -410,6 +450,7 @@ class AuditCheckTests(TestCase):
         self.assertIn(("missing_h1", "https://example.org/p/"), found)
 
     def test_noindex_pages_do_not_raise_indexation_warnings(self):
+        """Noindex pages do not raise indexation warnings."""
         found = self.codes(
             [
                 observation("https://example.org/", depth=0),
@@ -428,6 +469,7 @@ class AuditCheckTests(TestCase):
         )
 
     def test_head_mismatch_compares_served_html_with_the_resolver(self):
+        """Head mismatch compares served HTML with the resolver."""
         make_catalog()
         with override_settings(SITE_URL=SITE):
             found = self.codes(
@@ -444,6 +486,7 @@ class AuditCheckTests(TestCase):
         self.assertIn(("head_mismatch", f"{SITE}/firmwares/nova/"), found)
 
     def test_head_of_a_redirected_page_is_compared_with_the_final_url(self):
+        """Head of a redirected page is compared with the final URL."""
         make_catalog()
         with override_settings(SITE_URL=SITE):
             expected = resolve_path("/firmwares/nova/")
@@ -468,7 +511,10 @@ class AuditCheckTests(TestCase):
 
 
 class IssueLifecycleTests(TestCase):
+    """Issue lifecycle tests."""
+
     def test_issues_upsert_by_fingerprint_and_resolve_when_fixed(self):
+        """Issues upsert by fingerprint and resolve when fixed."""
         run = CrawlRun.objects.create(base_url=SITE)
         finding = audit.Finding(
             "missing_title", Issue.Severity.ERROR, f"{SITE}/a/", "No title"
@@ -485,6 +531,7 @@ class IssueLifecycleTests(TestCase):
         self.assertEqual(Issue.objects.get().status, Issue.Status.OPEN)
 
     def test_unobserved_urls_are_not_resolved_by_a_partial_crawl(self):
+        """Unobserved URLs are not resolved by a partial crawl."""
         run = CrawlRun.objects.create(base_url=SITE)
         finding = audit.Finding(
             "missing_title", Issue.Severity.ERROR, f"{SITE}/a/", "No title"
@@ -496,6 +543,7 @@ class IssueLifecycleTests(TestCase):
         self.assertEqual(Issue.objects.get().status, Issue.Status.OPEN)
 
     def test_health_is_the_share_of_error_free_pages_and_nothing_else(self):
+        """Health is the share of error free pages and nothing else."""
         run = CrawlRun(pages_crawled=8, pages_with_errors=2)
         self.assertEqual(run.health_percent, 75)
         self.assertIsNone(CrawlRun(pages_crawled=0).health_percent)
@@ -504,6 +552,7 @@ class IssueLifecycleTests(TestCase):
 
     @override_settings(SITE_URL=SITE)
     def test_inventory_audit_flags_a_sitemap_policy_conflict(self):
+        """Inventory audit flags a sitemap policy conflict."""
         make_catalog()
         findings = audit.analyze_inventory()
         self.assertEqual([f for f in findings if f.code == "inventory_conflict"], [])
@@ -515,6 +564,7 @@ class IssueLifecycleTests(TestCase):
 
     @override_settings(SITE_URL=SITE)
     def test_inventory_audit_reports_only_missing_canonical_indexable_routes(self):
+        """Inventory audit reports only missing canonical indexable routes."""
         make_catalog()
         missing = InventoryItem(
             path="/public/missing/",

@@ -1,3 +1,5 @@
+"""Scan public URLs and synchronize in-process SEO findings."""
+
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand, CommandError

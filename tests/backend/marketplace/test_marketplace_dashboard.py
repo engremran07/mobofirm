@@ -1,9 +1,10 @@
+"""Tests for marketplace dashboard."""
+
 from __future__ import annotations
 
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -22,12 +23,14 @@ from apps.marketplace.models import (
     SellerProfile,
     SellerSocialLink,
 )
+from apps.users.models import CustomUser
 
 PASSWORD = "Pass-12345!"
 
 
 def make_user(name: str):
-    return get_user_model().objects.create_user(
+    """Make user."""
+    return CustomUser.objects.create_user(
         username=name,
         email=f"{name}@example.com",
         password=PASSWORD,
@@ -36,6 +39,8 @@ def make_user(name: str):
 
 
 class DashboardTestCase(TestCase):
+    """Dashboard test case."""
+
     def setUp(self):
         self.owner = make_user("dash_owner")
         self.rival = make_user("dash_rival")
@@ -51,6 +56,7 @@ class DashboardTestCase(TestCase):
         self.client.force_login(self.owner)
 
     def pending(self, user, name: str, **extra) -> PendingFirmware:
+        """Return pending."""
         return PendingFirmware.objects.create(
             original_file_name=name,
             stored_file_path=f"/firmware/{name}",
@@ -63,7 +69,10 @@ class DashboardTestCase(TestCase):
 
 
 class SubmissionsTableTests(DashboardTestCase):
+    """Submissions table tests."""
+
     def test_rows_show_variant_tier_prices_and_review_state(self):
+        """Rows show variant tier prices and review state."""
         self.pending(
             self.owner,
             "paid-file.zip",
@@ -99,6 +108,7 @@ class SubmissionsTableTests(DashboardTestCase):
         self.assertContains(response, "Rejected")
 
     def test_dashboard_never_shows_other_users_submissions(self):
+        """Dashboard never shows other users submissions."""
         self.pending(self.owner, "mine.zip")
         self.pending(self.rival, "secret-rival.zip", admin_notes="private note")
 
@@ -112,6 +122,7 @@ class SubmissionsTableTests(DashboardTestCase):
         self.assertEqual(submissions.submission_summary(self.owner).total, 1)
 
     def test_approved_row_links_the_public_record_only_when_it_is_public(self):
+        """Approved row links the public record only when it is public."""
         record = OfficialFirmware.objects.create(
             original_file_name="live.zip",
             stored_file_path="/firmware/live.zip",
@@ -141,6 +152,7 @@ class SubmissionsTableTests(DashboardTestCase):
         )
 
     def test_empty_state_and_upload_call_to_action(self):
+        """Empty state and upload call to action."""
         response = self.client.get(reverse("marketplace:dashboard"))
 
         self.assertContains(response, "You have not contributed any firmware yet")
@@ -149,6 +161,7 @@ class SubmissionsTableTests(DashboardTestCase):
 
     @patch("apps.marketplace.wallet_bridge.wallet_enabled", return_value=False)
     def test_rules_and_the_wallet_status_are_stated(self, _enabled):
+        """Rules and the wallet status are stated."""
         response = self.client.get(reverse("marketplace:dashboard"))
 
         self.assertContains(response, "Staff approve the price")
@@ -158,7 +171,10 @@ class SubmissionsTableTests(DashboardTestCase):
 
 
 class DashboardAccessTests(DashboardTestCase):
+    """Dashboard access tests."""
+
     def test_anonymous_and_unapproved_users_cannot_open_the_dashboard(self):
+        """Anonymous and unapproved users cannot open the dashboard."""
         url = reverse("marketplace:dashboard")
 
         self.assertEqual(Client().get(url).status_code, 302)
@@ -177,6 +193,7 @@ class DashboardAccessTests(DashboardTestCase):
         )
 
     def test_deactivated_seller_sees_the_suspended_status(self):
+        """Deactivated seller sees the suspended status."""
         SellerProfile.objects.filter(pk=self.seller.pk).update(is_active=False)
 
         response = self.client.get(reverse("marketplace:application_status"))
@@ -186,7 +203,10 @@ class DashboardAccessTests(DashboardTestCase):
 
 
 class PublicProfileTests(DashboardTestCase):
+    """Public profile tests."""
+
     def test_links_website_specialities_files_and_badge_render_safely(self):
+        """Links website specialities files and badge render safely."""
         self.seller.bio = "<script>alert('x')</script> Firmware person"
         self.seller.website = "https://seller.example.org/"
         self.seller.contact_preference = ContactPreference.STAFF
@@ -231,6 +251,7 @@ class PublicProfileTests(DashboardTestCase):
         self.assertContains(response, "Contact me through site staff")
 
     def test_unsafe_stored_links_are_not_rendered_as_anchors(self):
+        """Unsafe stored links are not rendered as anchors."""
         SellerSocialLink.objects.bulk_create(
             [
                 SellerSocialLink(
@@ -253,6 +274,7 @@ class PublicProfileTests(DashboardTestCase):
         self.assertNotContains(response, 'href="http://plain.example.org/"')
 
     def test_profile_without_files_shows_an_empty_state(self):
+        """Profile without files shows an empty state."""
         response = self.client.get(self.seller.get_absolute_url())
 
         self.assertContains(response, "No approved files yet")

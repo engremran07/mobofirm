@@ -1,3 +1,5 @@
+"""Signal handlers for advertising campaign notifications."""
+
 from __future__ import annotations
 
 import logging

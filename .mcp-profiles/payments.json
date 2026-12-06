@@ -15,8 +15,8 @@
             ]
         },
         "paypalSandbox": {
-            "type": "sse",
-            "url": "https://mcp.sandbox.paypal.com/sse",
+            "type": "http",
+            "url": "https://mcp.sandbox.paypal.com/http",
             "tools": [
                 "*"
             ]

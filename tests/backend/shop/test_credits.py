@@ -22,6 +22,8 @@ class WalletError(Exception):
 
 
 class InsufficientCredits(Exception):
+    """Insufficient credits used by these tests."""
+
     def __init__(self, needed: int, available: int) -> None:
         super().__init__("insufficient")
         self.needed = needed
@@ -30,6 +32,8 @@ class InsufficientCredits(Exception):
 
 @dataclass
 class FakeSink:
+    """Fake sink used by these tests."""
+
     key: str
     label: str
     app: str
@@ -52,43 +56,54 @@ class FakeWallet:
         self.refunds: list[tuple[str, str]] = []
 
     def register_spend_sink(self, sink: FakeSink) -> None:
+        """Register spend sink."""
         self.sinks.append(sink)
 
     def spend(
         self, user, sink_key, *, key, reference="", quantity=1, price_override=None
     ):
+        """Spend."""
+        del quantity, reference  # requested for its side effect
         if key in self.ledger:
             return
         available = self.balances.get(user.pk, 0)
+        assert price_override is not None
         if available < price_override:
             raise InsufficientCredits(price_override, available)
         self.balances[user.pk] = available - price_override
         self.ledger[key] = (user.pk, price_override, sink_key)
 
     def refund(self, entry_key, *, reason):
+        """Return refund."""
         self.refunds.append((entry_key, reason))
         user_id, amount, _ = self.ledger[entry_key]
         self.balances[user_id] = self.balances.get(user_id, 0) + amount
 
     def balance(self, user):
+        """Return balance."""
         return self.balances.get(user.pk, 0)
 
     def to_credits(self, amount):
+        """Return to credits."""
         return int(amount * 100)
 
     def earn_url(self):
+        """Return earn URL."""
         return "/wallet/earn/"
 
 
-@pytest.fixture
-def wallet(monkeypatch) -> FakeWallet:
+@pytest.fixture(name="wallet")
+def fixture_wallet(monkeypatch) -> FakeWallet:
+    """Provide wallet."""
     fake = FakeWallet()
     monkeypatch.setattr(wallet_gateway, "_api", lambda: fake)
     return fake
 
 
-@pytest.fixture
-def gold(db) -> PackageTier:
+@pytest.fixture(name="gold")
+def fixture_gold(db) -> PackageTier:
+    """Provide gold."""
+    del db  # requested for its side effect
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -101,10 +116,12 @@ def gold(db) -> PackageTier:
 
 
 def package_credits_url(package: PackageTier) -> str:
+    """Return package credits URL."""
     return reverse("shop:package_credits", kwargs={"slug": package.slug})
 
 
 def file_credits_url(firmware) -> str:
+    """Return file credits URL."""
     return reverse(
         "shop:file_credits",
         kwargs={"firmware_type": "official", "firmware_id": firmware.pk},
@@ -112,13 +129,17 @@ def file_credits_url(firmware) -> str:
 
 
 class TestGateway:
+    """Gateway tests."""
+
     def test_credits_are_unavailable_without_the_contract(self):
+        """Credits are unavailable without the contract."""
         assert not wallet_gateway.available()
         with pytest.raises(wallet_gateway.CreditsUnavailable):
             wallet_gateway.balance(object())
         assert wallet_gateway.register_sink("x", "X") is False
 
     def test_sinks_are_declared_to_the_wallet(self, wallet):
+        """Sinks are declared to the wallet."""
         for key, label in spend_sinks.SINKS:
             assert wallet_gateway.register_sink(key, label)
 
@@ -129,7 +150,10 @@ class TestGateway:
 
 
 class TestPackagePurchase:
+    """Package purchase tests."""
+
     def test_spending_credits_activates_the_package_instantly(self, user, wallet, gold):
+        """Spending credits activates the package instantly."""
         wallet.balances[user.pk] = 800
 
         order = credits.pay_package_with_credits(user, gold)
@@ -148,6 +172,7 @@ class TestPackagePurchase:
         assert entitlements.active_package(user) == held
 
     def test_each_purchase_gets_its_own_idempotency_key(self, user, wallet, gold):
+        """Each purchase gets its own idempotency key."""
         wallet.balances[user.pk] = 2000
 
         credits.pay_package_with_credits(user, gold)
@@ -161,6 +186,7 @@ class TestPackagePurchase:
     def test_insufficient_credits_leave_no_order_and_no_package(
         self, user, wallet, gold
     ):
+        """Insufficient credits leave no order and no package."""
         wallet.balances[user.pk] = 100
 
         with pytest.raises(wallet_gateway.InsufficientCreditsError) as caught:
@@ -173,6 +199,7 @@ class TestPackagePurchase:
     def test_packages_without_a_credit_price_or_unavailable_are_rejected(
         self, user, wallet, pro_tier, gold, default_tier
     ):
+        """Packages without a credit price or unavailable are rejected."""
         wallet.balances[user.pk] = 10_000
         pro_tier.allow_credits = False
         pro_tier.save()
@@ -185,6 +212,7 @@ class TestPackagePurchase:
         assert not wallet.ledger
 
     def test_an_unavailable_wallet_changes_nothing(self, user, gold):
+        """An unavailable wallet changes nothing."""
         with pytest.raises(wallet_gateway.CreditsUnavailable):
             credits.pay_package_with_credits(user, gold)
 
@@ -193,6 +221,8 @@ class TestPackagePurchase:
     def test_other_wallet_failures_are_reported_and_roll_back(
         self, user, wallet, gold, monkeypatch
     ):
+        """Other wallet failures are reported and roll back."""
+
         def frozen(*args, **kwargs):
             raise WalletError("Wallet is frozen.")
 
@@ -206,6 +236,7 @@ class TestPackagePurchase:
     def test_refunding_a_credit_order_reverses_the_spend(
         self, user, staff, wallet, gold
     ):
+        """Refunding a credit order reverses the spend."""
         wallet.balances[user.pk] = 500
         order = credits.pay_package_with_credits(user, gold)
 
@@ -218,6 +249,7 @@ class TestPackagePurchase:
     def test_refund_fails_cleanly_when_the_wallet_is_gone(
         self, user, staff, monkeypatch, wallet, gold
     ):
+        """Refund fails cleanly when the wallet is gone."""
         wallet.balances[user.pk] = 500
         order = credits.pay_package_with_credits(user, gold)
         monkeypatch.setattr(wallet_gateway, "_api", lambda: None)
@@ -230,9 +262,13 @@ class TestPackagePurchase:
 
 
 class TestFilePurchase:
+    """File purchase tests."""
+
+    @pytest.mark.usefixtures("wallet")
     def test_the_price_is_converted_unless_the_file_has_its_own_credit_price(
-        self, user, wallet, make_firmware
+        self, user, make_firmware
     ):
+        """The price is converted unless the file has its own credit price."""
         converted = make_firmware("paid", "4.50")
         explicit = make_firmware("paid", "4.50")
         explicit.credit_price = 40
@@ -240,9 +276,9 @@ class TestFilePurchase:
         assert credits.credits_for_file(user, converted) == 450
         assert credits.credits_for_file(user, explicit) == 40
 
-    def test_the_package_discount_reduces_the_credit_price(
-        self, user, wallet, make_firmware
-    ):
+    @pytest.mark.usefixtures("wallet")
+    def test_the_package_discount_reduces_the_credit_price(self, user, make_firmware):
+        """The package discount reduces the credit price."""
         tier = PackageTier.objects.create(
             name="Deal",
             slug="deal",
@@ -259,11 +295,13 @@ class TestFilePurchase:
         assert credits.credits_for_file(user, explicit) == 21
 
     def test_credits_are_zero_without_a_wallet(self, user, make_firmware):
+        """Credits are zero without a wallet."""
         assert credits.credits_for_file(user, make_firmware("paid", "4.50")) == 0
 
     def test_paying_unlocks_the_file_immediately_and_cancels_a_pending_cash_order(
         self, user, wallet, make_firmware
     ):
+        """Paying unlocks the file immediately and cancels a pending cash order."""
         firmware = make_firmware("paid", "4.50")
         cash = entitlements.request_purchase(user, firmware)
         wallet.balances[user.pk] = 450
@@ -281,6 +319,7 @@ class TestFilePurchase:
         entitlements.consume_quota(user, firmware, reason="paid")
 
     def test_rejections_do_not_spend(self, user, wallet, make_firmware):
+        """Rejections do not spend."""
         wallet.balances[user.pk] = 10_000
         own = make_firmware("paid", "5.00", uploader=user)
         bought = make_firmware("paid", "5.00")
@@ -297,9 +336,9 @@ class TestFilePurchase:
 
         assert len(wallet.ledger) == 1
 
-    def test_insufficient_credits_leave_the_file_locked(
-        self, user, wallet, make_firmware
-    ):
+    @pytest.mark.usefixtures("wallet")
+    def test_insufficient_credits_leave_the_file_locked(self, user, make_firmware):
+        """Insufficient credits leave the file locked."""
         firmware = make_firmware("paid", "4.50")
 
         with pytest.raises(wallet_gateway.InsufficientCreditsError):
@@ -308,9 +347,11 @@ class TestFilePurchase:
         assert not entitlements.has_purchased(user, firmware)
         assert not Order.objects.exists()
 
+    @pytest.mark.usefixtures("staff")
     def test_the_event_tells_the_marketplace_how_many_credits_were_paid(
-        self, user, staff, wallet, make_firmware, django_capture_on_commit_callbacks
+        self, user, wallet, make_firmware, django_capture_on_commit_callbacks
     ):
+        """The event tells the marketplace how many credits were paid."""
         firmware = make_firmware("paid", "4.50")
         wallet.balances[user.pk] = 450
         seen: list[dict] = []
@@ -327,6 +368,7 @@ class TestFilePurchase:
     def test_credits_of_a_multi_file_order_are_split_not_repeated(
         self, user, make_firmware
     ):
+        """Credits of a multi file order are split not repeated."""
         from django.contrib.contenttypes.models import ContentType
 
         first = make_firmware("paid", "3.00")
@@ -355,9 +397,12 @@ class TestFilePurchase:
 
 
 class TestViews:
+    """Views tests."""
+
     def test_the_confirm_page_shows_price_balance_and_a_csrf_form(
         self, client, user, wallet, gold
     ):
+        """The confirm page shows price balance and a CSRF form."""
         wallet.balances[user.pk] = 800
         client.force_login(user)
 
@@ -367,7 +412,9 @@ class TestViews:
         assert "csrfmiddlewaretoken" in text
         assert f'action="{package_credits_url(gold)}"' in text
 
-    def test_hx_requests_get_only_the_dialog_body(self, client, user, wallet, gold):
+    @pytest.mark.usefixtures("wallet")
+    def test_hx_requests_get_only_the_dialog_body(self, client, user, gold):
+        """Hx requests get only the dialog body."""
         client.force_login(user)
 
         response = client.get(package_credits_url(gold), HTTP_HX_REQUEST="true")
@@ -376,6 +423,7 @@ class TestViews:
         assert "Buy Gold with credits" in response.content.decode()
 
     def test_not_enough_credits_links_to_ways_to_earn(self, client, user, wallet, gold):
+        """Not enough credits links to ways to earn."""
         wallet.balances[user.pk] = 120
         client.force_login(user)
 
@@ -386,6 +434,7 @@ class TestViews:
         assert "Pay 500 credits" not in text
 
     def test_posting_pays_and_redirects_to_the_order(self, client, user, wallet, gold):
+        """Posting pays and redirects to the order."""
         wallet.balances[user.pk] = 800
         client.force_login(user)
 
@@ -403,6 +452,7 @@ class TestViews:
     def test_the_confirm_page_carries_a_one_purchase_token(
         self, client, user, wallet, gold
     ):
+        """The confirm page carries a one purchase token."""
         wallet.balances[user.pk] = 800
         client.force_login(user)
 
@@ -414,6 +464,7 @@ class TestViews:
     def test_a_repeated_post_charges_once_and_shows_the_same_order(
         self, client, user, wallet, gold
     ):
+        """A repeated post charges once and shows the same order."""
         wallet.balances[user.pk] = 2000
         client.force_login(user)
         token = credits.new_request_id()
@@ -430,6 +481,7 @@ class TestViews:
     def test_a_post_without_a_valid_token_charges_nothing(
         self, client, user, wallet, gold
     ):
+        """A post without a valid token charges nothing."""
         wallet.balances[user.pk] = 800
         client.force_login(user)
 
@@ -446,6 +498,7 @@ class TestViews:
     def test_posting_without_enough_credits_rerenders_the_dialog(
         self, client, user, wallet, gold
     ):
+        """Posting without enough credits rerenders the dialog."""
         wallet.balances[user.pk] = 10
         client.force_login(user)
         token = credits.new_request_id()
@@ -460,6 +513,7 @@ class TestViews:
     def test_csrf_login_and_verification_are_enforced(
         self, user, make_user, wallet, gold
     ):
+        """CSRF login and verification are enforced."""
         wallet.balances[user.pk] = 800
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(user)
@@ -472,15 +526,18 @@ class TestViews:
         assert not Order.objects.exists()
 
     def test_without_a_wallet_credits_are_unavailable(self, client, user, gold):
+        """Without a wallet credits are unavailable."""
         client.force_login(user)
 
         response = client.get(package_credits_url(gold), follow=True)
 
         assert "Credits are not available" in response.content.decode()
 
+    @pytest.mark.usefixtures("wallet")
     def test_packages_without_a_credit_price_redirect_back(
-        self, client, user, wallet, pro_tier
+        self, client, user, pro_tier
     ):
+        """Packages without a credit price redirect back."""
         client.force_login(user)
         pro_tier.allow_credits = False
         pro_tier.save()
@@ -489,9 +546,11 @@ class TestViews:
 
         assert "cannot be bought with credits" in response.content.decode()
 
+    @pytest.mark.usefixtures("gold")
     def test_the_package_page_offers_credits_when_the_wallet_exists(
-        self, client, user, wallet, gold
+        self, client, user, wallet
     ):
+        """The package page offers credits when the wallet exists."""
         wallet.balances[user.pk] = 800
         client.force_login(user)
 
@@ -502,15 +561,16 @@ class TestViews:
         assert "Pay 500 credits" in text
         assert "Your balance: 800 credits" in text
 
-    def test_pricing_shows_credit_prices_next_to_currency_prices(
-        self, client, wallet, gold
-    ):
+    @pytest.mark.usefixtures("gold", "wallet")
+    def test_pricing_shows_credit_prices_next_to_currency_prices(self, client):
+        """Pricing shows credit prices next to currency prices."""
         text = client.get(reverse("shop:pricing")).content.decode()
 
-        assert 'class="plan-card__credits">&middot; 500 credits</span>' in text
+        assert 'class="plan-card__credits">\u00b7 500 credits</span>' in text
         assert "Price in credits" in text
 
     def test_file_purchase_flow(self, client, user, wallet, make_firmware):
+        """File purchase flow."""
         firmware = make_firmware("paid", "4.50")
         wallet.balances[user.pk] = 450
         client.force_login(user)
@@ -529,9 +589,11 @@ class TestViews:
         assert Order.objects.count() == 1 and len(wallet.ledger) == 1
         assert wallet.balances[user.pk] == 0
 
+    @pytest.mark.usefixtures("default_tier", "wallet")
     def test_the_firmware_page_offers_paying_with_credits(
-        self, client, user, wallet, default_tier, make_firmware
+        self, client, user, make_firmware
     ):
+        """The firmware page offers paying with credits."""
         firmware = make_firmware("paid", "4.50")
         client.force_login(user)
         url = reverse(
@@ -546,9 +608,12 @@ class TestViews:
 
 
 class TestTopups:
+    """Topups tests."""
+
     def test_a_topup_order_is_an_offline_order_that_publishes_the_credits(
         self, user, staff, django_capture_on_commit_callbacks
     ):
+        """A topup order is an offline order that publishes the credits."""
         order_id = api.create_credit_topup_order(
             user, credit_amount=1000, price=Decimal("10.00"), reference="wallet-1"
         )
@@ -566,6 +631,7 @@ class TestTopups:
         assert not UserPackage.objects.exists()
 
     def test_topups_need_positive_credits_and_price(self, user):
+        """Topups need positive credits and price."""
         with pytest.raises(ValueError):
             api.create_credit_topup_order(user, credit_amount=0, price=Decimal(1))
         with pytest.raises(ValueError):

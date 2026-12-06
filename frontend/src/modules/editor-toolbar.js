@@ -178,7 +178,7 @@ function colorButton(context) {
   return dropdownButton({
     context,
     label: "Colours",
-    text: '<span class="mf-ed-colorA">A</span>',
+    text: '<span class="mf-ed-color-a">A</span>',
     panelClass: "mf-ed-colors",
     markup,
     onPick(value) {

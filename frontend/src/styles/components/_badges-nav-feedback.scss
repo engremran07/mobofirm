@@ -4,6 +4,7 @@
 // ---- Badges ----
 .badge-ui {
   --badge-color: var(--mf-text-muted);
+
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -26,15 +27,17 @@
 }
 
 .badge-ui--free {
-  --badge-color: var(--mf-success);
+  --badge-color: var(--mf-tier-free);
+
+  border-color: color-mix(in srgb, var(--mf-tier-free) 28%, transparent);
+  background: var(--mf-tier-free-soft);
 }
 
 .badge-ui--paid {
-  --badge-color: var(--mf-accent-strong);
-}
+  --badge-color: var(--mf-tier-paid);
 
-:root[data-bs-theme="light"] .badge-ui--paid {
-  --badge-color: var(--mf-accent-cool);
+  border-color: color-mix(in srgb, var(--mf-tier-paid) 28%, transparent);
+  background: var(--mf-tier-paid-soft);
 }
 
 .badge-ui--verified {
@@ -54,19 +57,20 @@
 }
 
 @include shared.each(".badge-ui", --badge-color);
+
 .badge-ui--accent {
   --badge-color: var(--mf-accent);
 }
 
+.badge-ui--neutral {
+  --badge-color: var(--mf-text-muted);
+}
+
 .badge-ui--featured {
-  --badge-color: var(--mf-warning);
-  border-color: transparent;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--mf-accent-warm) 24%, transparent),
-    color-mix(in srgb, var(--mf-accent) 18%, transparent)
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mf-accent-warm) 35%, transparent);
+  --badge-color: var(--mf-tier-featured);
+
+  border-color: color-mix(in srgb, var(--mf-tier-featured) 28%, transparent);
+  background: var(--mf-tier-featured-soft);
 }
 
 // ---- Tabs (role=tablist; modules/ui.js adds roving focus) ----
@@ -240,13 +244,14 @@
   pointer-events: none;
 
   @include down("sm") {
-    inset: 4.5rem 0.75rem auto 0.75rem;
+    inset: 4.5rem 0.75rem auto;
     width: auto;
   }
 }
 
 .toast-ui {
   --toast-color: var(--mf-info);
+
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

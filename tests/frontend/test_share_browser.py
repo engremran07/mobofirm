@@ -190,7 +190,7 @@ def test_native_share_is_an_enhancement_with_clear_failure_handling(
         page.goto(url, wait_until="load")
         _share(page).get_by_role("button", name="Share…").click()
         page.wait_for_timeout(300)
-        assert page.locator(".toast-ui").count() == 0
+        assert not page.locator(".toast-ui").count()
         context.close()
 
         context = _context(browser, native=NATIVE_BROKEN)

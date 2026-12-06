@@ -21,6 +21,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "dialogs",
             "internal_request",
             "models",
+            "permissions",
             "seeding",
             "utils",
         }
@@ -35,7 +36,6 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
     "blog->comments": frozenset({"models", "selectors"}),
     "blog->core": frozenset(
         {
-            "(package)",
             "admin_base",
             "admin_filters",
             "admin_forms",
@@ -44,6 +44,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "dialogs",
             "editor",
             "events",
+            "permissions",
             "search",
             "seed_data",
             "seeding",
@@ -54,7 +55,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
         }
     ),
     "blog->firmwares": frozenset(
-        {"(package)", "models", "seo_providers", "tool_matcher"}
+        {"(package)", "api", "models", "seo_providers", "tool_matcher"}
     ),
     "blog->seo": frozenset(
         {
@@ -96,6 +97,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "dialogs",
             "editor",
             "models",
+            "permissions",
             "seed_data",
             "seeding",
             "utils",
@@ -106,7 +108,6 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
     "core->ads": frozenset({"models", "seeding"}),
     "core->blog": frozenset({"models"}),
     "core->comments": frozenset({"models"}),
-    "core->devices": frozenset({"models"}),
     "core->firmwares": frozenset({"models", "seed_verification", "seeding"}),
     "core->site_settings": frozenset({"services"}),
     "core->users": frozenset({"models"}),
@@ -119,6 +120,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "admin_pages",
             "dialogs",
             "models",
+            "permissions",
             "services",
             "utils",
         }
@@ -135,6 +137,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "app_service",
             "events",
             "internal_request",
+            "permissions",
             "signals",
         }
     ),
@@ -145,16 +148,17 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
     "firmwares->blog": frozenset({"models", "services"}),
     "firmwares->core": frozenset(
         {
-            "(package)",
             "admin_base",
             "admin_filters",
             "admin_forms",
             "admin_pages",
             "app_service",
             "dialogs",
+            "drf_typing",
             "editor",
             "events",
             "models",
+            "permissions",
             "search",
             "seed_data",
             "seeding",
@@ -236,6 +240,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "editor",
             "events",
             "search",
+            "utils",
         }
     ),
     "promotions->marketplace": frozenset({"services"}),
@@ -258,7 +263,6 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
     "seo->blog": frozenset({"models"}),
     "seo->core": frozenset(
         {
-            "(package)",
             "admin_base",
             "admin_filters",
             "admin_forms",
@@ -266,6 +270,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "decorators",
             "internal_request",
             "models",
+            "permissions",
             "utils",
         }
     ),
@@ -309,6 +314,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "admin_pages",
             "dialogs",
             "models",
+            "permissions",
             "search",
         }
     ),
@@ -333,8 +339,10 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "admin_forms",
             "app_service",
             "cache",
+            "drf_typing",
             "editor",
             "geo",
+            "permissions",
             "search",
             "seed_data",
             "seeding",
@@ -356,6 +364,7 @@ ALLOWED_EDGES: dict[str, frozenset[str]] = {
             "app_service",
             "decorators",
             "events",
+            "permissions",
             "search",
             "services",
         }

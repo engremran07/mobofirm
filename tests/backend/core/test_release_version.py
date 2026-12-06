@@ -10,12 +10,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from app import version as version_module
 from app.version import BuildInfo, app_version, build_info, clear_cache
+from apps.users.models import CustomUser
 from scripts import release
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,10 +42,13 @@ def fake_checkout(version: str = FAKE_VERSION, **env: str) -> Iterator[Path]:
 
 
 class VersionSourceTests(SimpleTestCase):
+    """Version source tests."""
+
     def tearDown(self):
         clear_cache()
 
     def test_runtime_version_is_the_pyproject_version(self):
+        """Runtime version is the pyproject version."""
         pyproject = version_module.pyproject_version(ROOT)
 
         self.assertRegex(pyproject or "", r"^\d+\.\d+\.\d+$")
@@ -53,16 +56,19 @@ class VersionSourceTests(SimpleTestCase):
         self.assertEqual(release.project_version(ROOT), pyproject)
 
     def test_changelog_has_a_release_section_for_the_current_version(self):
+        """Changelog has a release section for the current version."""
         notes = release.release_notes(release.changelog_text(ROOT), app_version())
 
         self.assertTrue(notes)
         release.check_repository(ROOT)
 
     def test_a_bumped_pyproject_changes_the_runtime_version(self):
+        """A bumped pyproject changes the runtime version."""
         with fake_checkout():
             self.assertEqual(app_version(), FAKE_VERSION)
 
     def test_pyproject_of_another_project_is_ignored(self):
+        """Pyproject of another project is ignored."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "pyproject.toml").write_text(
@@ -72,6 +78,7 @@ class VersionSourceTests(SimpleTestCase):
             self.assertIsNone(version_module.pyproject_version(root))
 
     def test_installed_metadata_is_used_when_there_is_no_checkout(self):
+        """Installed metadata is used when there is no checkout."""
         with tempfile.TemporaryDirectory() as directory:
             clear_cache()
             with (
@@ -81,6 +88,7 @@ class VersionSourceTests(SimpleTestCase):
                 self.assertEqual(app_version(), "3.2.1")
 
     def test_missing_version_source_is_an_explicit_error(self):
+        """Missing version source is an explicit error."""
         from importlib.metadata import PackageNotFoundError
 
         with tempfile.TemporaryDirectory() as directory:
@@ -100,10 +108,13 @@ class VersionSourceTests(SimpleTestCase):
 
 
 class BuildMetadataTests(SimpleTestCase):
+    """Build metadata tests."""
+
     def tearDown(self):
         clear_cache()
 
     def test_environment_variables_provide_sha_and_date(self):
+        """Environment variables provide SHA and date."""
         with fake_checkout(APP_GIT_SHA="ABCDEF1234567890", APP_BUILD_DATE="2026-11-06"):
             info = build_info()
 
@@ -114,12 +125,14 @@ class BuildMetadataTests(SimpleTestCase):
         self.assertEqual(info.full_version, f"{FAKE_VERSION}+abcdef1")
 
     def test_build_date_accepts_a_timestamp(self):
+        """Build date accepts a timestamp."""
         with fake_checkout(
             APP_GIT_SHA="abcdef1", APP_BUILD_DATE="2026-11-06T08:30:00Z"
         ):
             self.assertEqual(build_info().build_date, "2026-11-06")
 
     def test_invalid_metadata_is_ignored_not_fatal(self):
+        """Invalid metadata is ignored not fatal."""
         with fake_checkout(APP_GIT_SHA="not-a-sha", APP_BUILD_DATE="yesterday") as root:
             self.assertFalse((root / ".git").exists())
             info = build_info()
@@ -128,6 +141,7 @@ class BuildMetadataTests(SimpleTestCase):
         self.assertEqual(info.full_version, FAKE_VERSION)
 
     def test_git_head_is_used_in_a_checkout_and_failures_never_raise(self):
+        """Git head is used in a checkout and failures never raise."""
         with fake_checkout() as root:
             (root / ".git").mkdir()
             completed = subprocess.CompletedProcess([], 0, "1a2b3c4 2026-11-05\n", "")
@@ -147,6 +161,7 @@ class BuildMetadataTests(SimpleTestCase):
                 self.assertEqual(info, BuildInfo(FAKE_VERSION, None, None), error)
 
     def test_environment_values_win_over_git(self):
+        """Environment values win over git."""
         with fake_checkout(APP_GIT_SHA="abcdef1", APP_BUILD_DATE="2026-01-02") as root:
             (root / ".git").mkdir()
             completed = subprocess.CompletedProcess([], 0, "1a2b3c4 2026-11-05\n", "")
@@ -164,6 +179,7 @@ class BuildPipelineWiringTests(SimpleTestCase):
         return (ROOT / name).read_text(encoding="utf-8")
 
     def test_dockerfile_declares_and_exports_the_build_metadata(self):
+        """Dockerfile declares and exports the build metadata."""
         dockerfile = self._text("Dockerfile")
 
         for variable in (version_module.GIT_SHA_ENV, version_module.BUILD_DATE_ENV):
@@ -171,6 +187,7 @@ class BuildPipelineWiringTests(SimpleTestCase):
             self.assertIn(f"{variable}=${variable}", dockerfile)
 
     def test_compose_and_ci_pass_the_build_arguments(self):
+        """Compose and ci pass the build arguments."""
         compose = self._text("docker-compose.yml")
         workflow = self._text(".github/workflows/ci.yml")
 
@@ -180,6 +197,7 @@ class BuildPipelineWiringTests(SimpleTestCase):
         self.assertIn("scripts/release.py version", workflow)
 
     def test_the_image_does_not_override_the_release_version(self):
+        """The image does not override the release version."""
         self.assertNotIn("APP_VERSION", self._text("Dockerfile"))
 
 
@@ -190,7 +208,7 @@ class SurfacesAgreeTests(TestCase):
         clear_cache()
 
     def _admin_client(self):
-        user = get_user_model().objects.create_superuser(
+        user = CustomUser.objects.create_superuser(
             username="surface-admin", email="surface-admin@example.com"
         )
         self.client.force_login(user)
@@ -226,10 +244,12 @@ class SurfacesAgreeTests(TestCase):
             self.assertContains(dashboard, f"Build {sha}")
 
     def test_current_version_appears_on_every_surface(self):
+        """Current version appears on every surface."""
         clear_cache()
         self._assert_every_surface(app_version(), build_info().git_sha)
 
     def test_a_pyproject_bump_flows_to_every_surface(self):
+        """A pyproject bump flows to every surface."""
         with fake_checkout(APP_GIT_SHA="c0ffee1", APP_BUILD_DATE="2026-11-06"):
             self._assert_every_surface(FAKE_VERSION, "c0ffee1")
 
@@ -251,6 +271,7 @@ class SurfacesAgreeTests(TestCase):
                 self._assert_every_surface("4.6.0", build_info().git_sha)
 
     def test_admin_header_shows_version_and_environment_badge(self):
+        """Admin header shows version and environment badge."""
         client = self._admin_client()
 
         production = client.get(reverse("admin:index"))
@@ -266,6 +287,7 @@ class SurfacesAgreeTests(TestCase):
         self.assertContains(staging, ">Staging</span>")
 
     def test_footer_omits_build_details_when_unknown(self):
+        """Footer omits build details when unknown."""
         with fake_checkout():
             response = self.client.get(reverse("home"))
 

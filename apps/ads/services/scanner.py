@@ -615,7 +615,7 @@ def _update_scan_review_status(scan: Any, user: Any) -> None:
     rejected = scan.discoveries.filter(status="rejected").count()
     reviewed = approved + rejected
 
-    if reviewed == 0:
+    if not reviewed:
         scan.review_status = "pending"
     elif reviewed == total and approved == total:
         scan.review_status = "approved"

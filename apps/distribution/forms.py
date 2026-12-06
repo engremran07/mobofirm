@@ -54,7 +54,29 @@ class ChannelAdminForm(forms.ModelForm):
 
     class Meta:
         model = Channel
-        fields = "__all__"
+        fields = (
+            "name",
+            "kind",
+            "enabled",
+            "endpoint_url",
+            "target",
+            "share_firmware",
+            "share_blog_posts",
+            "use_composer",
+            "firmware_template",
+            "blog_template",
+            "campaign",
+            "referral_user",
+            "approval_mode",
+            "timezone",
+            "send_windows",
+            "quiet_start",
+            "quiet_end",
+            "delay_minutes",
+            "daily_limit",
+            "kind_daily_cap",
+            "max_attempts",
+        )
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

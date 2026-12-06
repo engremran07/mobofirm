@@ -16,10 +16,12 @@ TITLE = 'Flashing "Atlas" & <friends> 100% — ünï'
 
 
 def by_label() -> dict[str, ShareLink]:
+    """Return by label."""
     return {link.label: link for link in share_links(URL, TITLE)}
 
 
 def render(url: str, title: str = "A title", request=None, **options: str) -> str:
+    """Render."""
     extra = "".join(f' {key}="{value}"' for key, value in options.items())
     template = Template(
         "{% load share_tags %}{% share_widget url title" + extra + " %}"
@@ -28,6 +30,7 @@ def render(url: str, title: str = "A title", request=None, **options: str) -> st
 
 
 def test_every_requested_network_is_offered_in_order() -> None:
+    """Every requested network is offered in order."""
     links = share_links(URL, TITLE)
     assert [link.label for link in links] == [
         "X",
@@ -48,6 +51,7 @@ def test_every_requested_network_is_offered_in_order() -> None:
 
 
 def test_the_canonical_url_is_percent_encoded_exactly_once() -> None:
+    """The canonical URL is percent encoded exactly once."""
     links = by_label()
     expected = "https%3A%2F%2Fexample.org%2Fblog%2Fa-guide%2F%3Fa%3D1%26b%3D2%23part"
 
@@ -59,6 +63,7 @@ def test_the_canonical_url_is_percent_encoded_exactly_once() -> None:
 
 
 def test_titles_with_markup_quotes_and_unicode_cannot_break_out_of_the_query() -> None:
+    """Titles with markup quotes and unicode cannot break out of the query."""
     links = by_label()
 
     x_query = parse_qs(urlsplit(links["X"].href).query)
@@ -74,6 +79,7 @@ def test_titles_with_markup_quotes_and_unicode_cannot_break_out_of_the_query() -
 
 
 def test_email_uses_mailto_with_percent_encoded_subject_and_body() -> None:
+    """Email uses mailto with percent encoded subject and body."""
     email = by_label()["Email"]
 
     assert email.href.startswith("mailto:?subject=")
@@ -85,6 +91,7 @@ def test_email_uses_mailto_with_percent_encoded_subject_and_body() -> None:
 
 
 def test_long_titles_are_capped_and_whitespace_collapsed() -> None:
+    """Long titles are capped and whitespace collapsed."""
     links = share_links(URL, "word  " * 200)
 
     text = parse_qs(urlsplit(links[0].href).query)["text"][0]
@@ -93,6 +100,7 @@ def test_long_titles_are_capped_and_whitespace_collapsed() -> None:
 
 
 def test_unusable_urls_yield_no_links() -> None:
+    """Unusable URLs yield no links."""
     for bad in (
         "",
         "/relative/path/",
@@ -106,6 +114,7 @@ def test_unusable_urls_yield_no_links() -> None:
 
 
 def test_tag_renders_accessible_controls_with_noopener_links() -> None:
+    """Tag renders accessible controls with noopener links."""
     html = render(URL, TITLE, heading="Share this article", copy_message="Copied it.")
 
     assert 'class="share"' in html and "data-share" in html
@@ -125,6 +134,7 @@ def test_tag_renders_accessible_controls_with_noopener_links() -> None:
 
 
 def test_tag_escapes_the_title_in_attributes_and_markup() -> None:
+    """Tag escapes the title in attributes and markup."""
     html = render(URL, '"><script>alert(1)</script>')
 
     assert "<script>" not in html
@@ -132,6 +142,7 @@ def test_tag_escapes_the_title_in_attributes_and_markup() -> None:
 
 
 def test_tag_makes_a_relative_path_absolute_with_the_request() -> None:
+    """Tag makes a relative path absolute with the request."""
     request = RequestFactory().get("/", HTTP_HOST="testserver")
 
     html = render("/firmwares/official/1/", "Firmware", request=request)
@@ -140,6 +151,7 @@ def test_tag_makes_a_relative_path_absolute_with_the_request() -> None:
 
 
 def test_tag_renders_nothing_for_a_non_http_url() -> None:
+    """Tag renders nothing for a non HTTP URL."""
     assert render("javascript:alert(1)").strip() == ""
     assert render("").strip() == ""
     assert render("//evil.example/x").strip() == ""

@@ -21,6 +21,12 @@ from django.template.loader import render_to_string
 from django.utils.safestring import SafeString
 from django.utils.text import slugify
 
+from apps.core.templatetags.console_ui import (
+    BUTTON_HIERARCHIES,
+    BUTTON_INTENTS,
+    _button_choice,
+)
+
 register = template.Library()
 
 _STAFF = "console/staff/"
@@ -305,6 +311,8 @@ def staff_button(
     aria_label: str = "",
     hx_target: str = "",
     hx_push_url: bool = False,
+    intent: str = "",
+    hierarchy: str = "",
 ) -> SafeString:
     """A button or link.
 
@@ -318,6 +326,8 @@ def staff_button(
     (``name``/``value``/``form`` as usual).
     ``tone``: ``primary``, ``success``, ``danger`` (outline), ``danger-solid``.
     ``size``: ``sm`` or default.
+    ``intent`` selects the action meaning; ``hierarchy`` selects its visual treatment.
+    When either is set, the other defaults to ``neutral`` and ``solid`` respectively.
     """
     if dialog_url:
         kind = "dialog-button" if include else "dialog-link"
@@ -334,6 +344,11 @@ def staff_button(
         )
         if part
     )
+    if intent or hierarchy:
+        intent = _button_choice(intent or "neutral", BUTTON_INTENTS, "intent")
+        hierarchy = _button_choice(
+            hierarchy or "solid", BUTTON_HIERARCHIES, "hierarchy"
+        )
     return _render(
         "button",
         kind=kind,
@@ -349,6 +364,8 @@ def staff_button(
         aria_label=aria_label,
         hx_target=hx_target,
         hx_push_url=hx_push_url,
+        intent=intent,
+        hierarchy=hierarchy,
     )
 
 

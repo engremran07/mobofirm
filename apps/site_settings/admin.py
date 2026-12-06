@@ -173,6 +173,9 @@ class SiteSettingsAdmin(SingletonModelAdmin):
             "download_hotlink_protection",
             "download_link_encryption",
             "download_link_ttl_seconds",
+            "download_external_window_hours",
+            "download_guest_external_max_files",
+            "download_guest_external_max_size_gb",
         ),
         _tab("Analytics", "google_analytics_id", "google_tag_manager_id"),
     )

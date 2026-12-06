@@ -1,3 +1,5 @@
+"""Shared pytest fixtures for the marketplace tests."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator

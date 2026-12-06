@@ -10,7 +10,7 @@ from django.http import HttpRequest
 from django.urls import reverse
 
 from . import sitemap_build
-from .inventory import iter_static_routes, resolve_path
+from .inventory import iter_static_routes, resolve_path, route_metadata_overrides
 from .models import SEOSettings
 from .siteurls import site_origin
 
@@ -72,6 +72,10 @@ def _item_label(item: Any, section: str) -> str:
 
 def build_human_sitemap(request: HttpRequest) -> list[dict[str, Any]]:
     """Return all unique, canonical indexable route and content URLs by category."""
+    settings_row = SEOSettings.get_solo()
+    routes = list(iter_static_routes())
+    metadata_by_ref = route_metadata_overrides(path for _name, path in routes)
+
     grouped: OrderedDict[str, dict[str, dict[str, str]]] = OrderedDict(
         (name, {}) for name in GROUP_ORDER
     )
@@ -87,10 +91,12 @@ def build_human_sitemap(request: HttpRequest) -> list[dict[str, Any]]:
             "url": path,
         }
 
-    for view_name, path in iter_static_routes():
+    for view_name, path in routes:
         if path == reverse("seo_public:human_sitemap"):
             continue
-        resolved = resolve_path(path)
+        resolved = resolve_path(
+            path, settings_row=settings_row, metadata_by_ref=metadata_by_ref
+        )
         if (
             resolved is None
             or not resolved.indexable
@@ -101,7 +107,7 @@ def build_human_sitemap(request: HttpRequest) -> list[dict[str, Any]]:
         add(path, resolved.title or view_name.replace(":", " / "), group)
 
     origin = site_origin(request)
-    for sitemap_file in sitemap_build.catalog(SEOSettings.get_solo(), origin):
+    for sitemap_file in sitemap_build.catalog(settings_row, origin):
         group = SECTION_GROUPS.get(sitemap_file.section, "Explore")
         for entry in sitemap_file.entries:
             path = urlsplit(entry.loc).path

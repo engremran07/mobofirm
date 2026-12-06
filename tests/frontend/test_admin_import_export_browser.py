@@ -6,11 +6,11 @@ zero console errors and no horizontal overflow.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from playwright.sync_api import FilePayload, expect
 
 from apps.firmwares.models import Brand
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import (
     chromium,
     login_cookie,
@@ -24,7 +24,8 @@ BAD_CSV = b"slug,name,website_url\nugly,Ugly,http://not-https.example\n"
 
 
 def test_import_preview_confirm_and_export_pages(live_server):
-    admin = get_user_model().objects.create_superuser(
+    """Validate preview rejection, confirmed import, and responsive export pages."""
+    admin = CustomUser.objects.create_superuser(
         username="io-browser", email="io-browser@example.test", password="x"
     )
     cookies = login_cookie(admin)

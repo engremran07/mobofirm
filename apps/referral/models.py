@@ -45,7 +45,7 @@ class ReferralSettings(SingletonModel):
         default=30, help_text="Days a captured code stays valid before sign-up."
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Referral settings"
 
     def __str__(self) -> str:
@@ -58,6 +58,7 @@ class ReferralCode(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="referral_code"
     )
+    user_id: int
     code = models.CharField(max_length=20, unique=True, default=generate_code)
     is_active = models.BooleanField(default=True)
     clicks = models.PositiveIntegerField(default=0)
@@ -87,9 +88,11 @@ class Referral(models.Model):
     referrer = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="referrals"
     )
+    referrer_id: int
     invitee = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="referred_by"
     )
+    invitee_id: int
     code = models.CharField(max_length=20)
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True

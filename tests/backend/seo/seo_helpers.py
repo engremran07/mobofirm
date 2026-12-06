@@ -1,9 +1,10 @@
+"""SEO helpers helpers for the test suite."""
+
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
 
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from apps.blog.models import Category, Post, PostStatus
@@ -18,12 +19,15 @@ from apps.firmwares.models import (
 )
 from apps.pages.models import Page
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 SITE = "https://example.org"
 
 
 @dataclass
 class Catalog:
+    """Catalog used by these tests."""
+
     brand: Brand
     chipset: Chipset
     model: Model
@@ -36,12 +40,14 @@ class Catalog:
 
 
 def make_author(name: str = "seo_author"):
-    return get_user_model().objects.create_user(
+    """Make author."""
+    return CustomUser.objects.create_user(
         username=name, email=f"{name}@example.com", password=uuid.uuid4().hex
     )
 
 
 def make_catalog() -> Catalog:
+    """Make catalog."""
     brand = Brand.objects.create(
         name="Nova", slug="nova", description="Nova makes phones."
     )
@@ -106,7 +112,7 @@ def make_staff(username: str = "reviewer", *codenames: str, superuser: bool = Fa
     """A staff account holding exactly the named model permissions."""
     from django.contrib.auth.models import Permission
 
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username=username, email=f"{username}@example.com", password="pass-12345-x"
     )
     user.is_staff = True
@@ -118,6 +124,7 @@ def make_staff(username: str = "reviewer", *codenames: str, superuser: bool = Fa
 
 
 def make_post(slug: str, title: str, author, category, **fields) -> Post:
+    """Make post."""
     return Post.objects.create(
         title=title,
         slug=slug,

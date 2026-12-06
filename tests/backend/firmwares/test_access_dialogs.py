@@ -19,6 +19,7 @@ HTMX: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
 
 @pytest.fixture(name="people")
 def people_fixture(django_user_model) -> dict[str, Any]:
+    """Provide people."""
     make = django_user_model.objects.create_user
     return {
         "staff": make(
@@ -31,6 +32,7 @@ def people_fixture(django_user_model) -> dict[str, Any]:
 
 @pytest.fixture(name="firmware")
 def firmware_fixture(people) -> OfficialFirmware:
+    """Provide firmware."""
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone", slug="phone")
     variant = Variant.objects.create(model=model, name="Global", slug="global")
@@ -47,12 +49,14 @@ def firmware_fixture(people) -> OfficialFirmware:
 
 
 def client_for(user: Any) -> Client:
+    """Return client for."""
     client = Client()
     client.force_login(user)
     return client
 
 
 def urls(firmware: OfficialFirmware) -> dict[str, str]:
+    """Return URLs."""
     kwargs = {"firmware_type": "official", "firmware_id": firmware.pk}
     return {
         "change": reverse("firmwares:firmware_access_change", kwargs=kwargs),
@@ -62,6 +66,7 @@ def urls(firmware: OfficialFirmware) -> dict[str, str]:
 
 
 def test_staff_open_and_submit_the_change_dialog(people, firmware, monkeypatch) -> None:
+    """Staff open and submit the change dialog."""
     monkeypatch.setattr(access_changes, "is_seller", lambda user: True)
     client = client_for(people["staff"])
     link = urls(firmware)["change"]
@@ -89,6 +94,7 @@ def test_staff_open_and_submit_the_change_dialog(people, firmware, monkeypatch) 
 
 
 def test_a_rule_refusal_is_shown_inside_the_dialog(people, firmware) -> None:
+    """A rule refusal is shown inside the dialog."""
     firmware.uploader = people["staff"]
     firmware.save()
 
@@ -105,6 +111,7 @@ def test_a_rule_refusal_is_shown_inside_the_dialog(people, firmware) -> None:
 
 
 def test_normal_users_cannot_change_the_access_type(people, firmware) -> None:
+    """Normal users cannot change the access type."""
     link = urls(firmware)["change"]
 
     for user in (people["uploader"], people["stranger"]):
@@ -119,6 +126,7 @@ def test_normal_users_cannot_change_the_access_type(people, firmware) -> None:
 
 
 def test_the_uploader_requests_and_others_cannot(people, firmware, monkeypatch) -> None:
+    """The uploader requests and others cannot."""
     monkeypatch.setattr(access_requests, "is_seller", lambda user: True)
     link = urls(firmware)["request"]
 
@@ -150,6 +158,7 @@ def test_the_uploader_requests_and_others_cannot(people, firmware, monkeypatch) 
 
 
 def test_the_page_shows_the_right_buttons(people, firmware, monkeypatch) -> None:
+    """The page shows the right buttons."""
     monkeypatch.setattr(access_requests, "is_seller", lambda user: True)
     page = urls(firmware)["detail"]
 

@@ -5,6 +5,7 @@ from django.http import Http404, HttpRequest, JsonResponse
 from django.urls import reverse
 from django.utils.feedgenerator import Atom1Feed, Rss201rev2Feed, SyndicationFeed
 from django.utils.html import escape
+from django.views.decorators.http import require_safe
 
 from apps.blog import selectors
 from apps.blog.access import blog_enabled_for
@@ -74,6 +75,7 @@ def _feed_html(post: Post) -> str:
     return str(render_article(post.body).html)
 
 
+@require_safe
 def json_feed(request: HttpRequest) -> JsonResponse:
     if not blog_enabled_for(request.user):
         raise Http404

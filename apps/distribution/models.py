@@ -174,7 +174,7 @@ class DistributionSettings(SingletonModel):
         help_text=_("Hard limit in seconds for one render; the renderer is killed."),
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = _("distribution settings")
         verbose_name_plural = _("distribution settings")
 
@@ -239,6 +239,10 @@ class PingOutbox(models.Model):
         CANCELLED = "cancelled", "Cancelled"
 
     kind = models.CharField(max_length=10, choices=Kind.choices)
+    if TYPE_CHECKING:
+
+        def get_kind_display(self) -> str: ...
+
     url = models.URLField(max_length=500, help_text=_("Feed or page URL announced."))
     entry_ref = models.CharField(max_length=120, blank=True)
     idempotency_key = models.CharField(max_length=300, unique=True)
@@ -431,6 +435,7 @@ class Channel(models.Model):
             "Account whose referral code is added to links when the preset allows it."
         ),
     )
+    referral_user_id: int | None
     approval_mode = models.CharField(
         max_length=16, choices=Approval.choices, default=APPROVAL_AUTO
     )
@@ -549,6 +554,7 @@ class ShareJob(models.Model):
         REJECTED = "rejected", "Rejected"
 
     channel = models.ForeignKey(Channel, on_delete=models.CASCADE, related_name="jobs")
+    channel_id: int
     content_kind = models.CharField(max_length=12, db_index=True)
     object_ref = models.CharField(max_length=120)
     idempotency_key = models.CharField(max_length=200, unique=True)
@@ -589,6 +595,10 @@ class ShareJob(models.Model):
         indexes: ClassVar[list[models.Index]] = [
             models.Index(
                 fields=["status", "next_attempt_at"], name="distribution_due_idx"
+            ),
+            models.Index(
+                fields=["channel", "content_kind", "object_ref"],
+                name="sharejob_content_ref_idx",
             ),
         ]
 
@@ -662,6 +672,10 @@ class VideoJob(models.Model):
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     attempts = models.PositiveSmallIntegerField(default=0)
     duration_ms = models.PositiveIntegerField(default=0)
     size_bytes = models.PositiveBigIntegerField(default=0)

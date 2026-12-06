@@ -38,6 +38,7 @@ def _isolation(monkeypatch):
 
 @pytest.fixture(name="firmware")
 def firmware_fixture():
+    """Provide firmware."""
     brand = Brand.objects.create(name="Audience", slug="audience")
     device = Model.objects.create(brand=brand, name="Phone", slug="phone")
     row = ShortenerSettings.get_solo()
@@ -79,6 +80,7 @@ def package_fixture(shop):
 
 
 def detail(firmware) -> str:
+    """Return detail."""
     return reverse(
         "firmwares:firmware_detail",
         kwargs={"firmware_type": "official", "firmware_id": firmware.pk},
@@ -87,11 +89,13 @@ def detail(firmware) -> str:
 
 @pytest.mark.usefixtures("package")
 def test_anonymous_visitors_are_shortened(firmware):
+    """Anonymous visitors are shortened."""
     assert shortener.should_shorten(AnonymousUser(), firmware) is True
     assert shortener.should_shorten(None, firmware) is True
 
 
 def test_the_free_tier_is_shortened(firmware, package, make_user):
+    """The free tier is shortened."""
     free = make_user("free-member")
 
     assert shortener.should_shorten(free, firmware) is True
@@ -100,6 +104,7 @@ def test_the_free_tier_is_shortened(firmware, package, make_user):
 
 
 def test_a_package_with_direct_links_gets_the_plain_link(firmware, package, make_user):
+    """A package with direct links gets the plain link."""
     silver = make_user("silver-member")
     package(silver, direct_links=True, ad_free=True)
 
@@ -107,6 +112,7 @@ def test_a_package_with_direct_links_gets_the_plain_link(firmware, package, make
 
 
 def test_ad_free_alone_does_not_skip_the_shortener(firmware, package, make_user):
+    """Ad free alone does not skip the shortener."""
     member = make_user("ad-free-member")
     package(member, direct_links=False, ad_free=True)
 
@@ -116,12 +122,14 @@ def test_ad_free_alone_does_not_skip_the_shortener(firmware, package, make_user)
 def test_without_the_shop_everybody_is_the_free_tier(
     firmware, optional_modules, make_user
 ):
+    """Without the shop everybody is the free tier."""
     optional_modules[access.ENTITLEMENTS_MODULE] = None
 
     assert shortener.should_shorten(make_user("no-shop"), firmware) is True
 
 
 def test_the_contract_honours_the_user_argument(firmware, package, make_user):
+    """The contract honours the user argument."""
     silver = make_user("silver-contract")
     package(silver, direct_links=True)
 
@@ -134,6 +142,7 @@ def test_the_contract_honours_the_user_argument(firmware, package, make_user):
 
 
 def test_pages_route_each_viewer_by_package(firmware, package, make_user):
+    """Pages route each viewer by package."""
     silver = make_user("silver-page")
     free = make_user("free-page")
     package(silver, direct_links=True)
@@ -156,6 +165,7 @@ def test_pages_route_each_viewer_by_package(firmware, package, make_user):
 def test_a_direct_links_viewer_never_triggers_a_provider_call(
     firmware, package, make_user
 ):
+    """A direct links viewer never triggers a provider call."""
     row = ShortenerSettings.get_solo()
     row.mode = ShortenerMode.BOTH
     row.save()

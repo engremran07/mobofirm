@@ -103,5 +103,5 @@ def test_members_cannot_open_the_storage_status_page(live_server):
         context = session_context(browser, live_server, cookie)
         page = context.new_page()
         page.goto(f"{live_server.url}{reverse('storage:status')}")
-        assert page.get_by_role("heading", name="Storage status").count() == 0
+        assert not page.get_by_role("heading", name="Storage status").count()
         assert "/storage/" not in page.url.split("?")[0]

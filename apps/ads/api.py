@@ -119,7 +119,8 @@ def get_rewarded_ad_config(config_name: str | None = None) -> dict[str, Any]:
 
 
 def rewarded_offer(reward_type: str) -> dict[str, Any]:
-    """The available rewarded ad that pays ``reward_type`` (for example ``device_reset``).
+    """The available rewarded ad that pays ``reward_type`` (for example
+    ``device_reset``).
 
     Used by other apps to show a "watch a rewarded ad" option only when staff enabled
     and fully configured one; otherwise ``{"enabled": False}``.
@@ -184,7 +185,7 @@ def track_affiliate_click_sync(
 
         from apps.ads.models import AffiliateClick, AffiliateProduct
 
-        User = get_user_model()
+        user_model = get_user_model()
 
         product = AffiliateProduct.objects.filter(id=product_id).first()
         if not product:
@@ -192,7 +193,7 @@ def track_affiliate_click_sync(
 
         user = None
         if user_id:
-            user = User.objects.filter(id=user_id).first()
+            user = user_model.objects.filter(id=user_id).first()
 
         with transaction.atomic():
             click = AffiliateClick.objects.create(

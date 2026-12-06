@@ -1,4 +1,5 @@
 @use "../abstracts" as *;
+@use "../../shared/components/shared" as shared;
 
 // Buttons: a premium skin over Bootstrap's .btn so every existing button upgrades at once.
 .btn {
@@ -6,6 +7,7 @@
   --bs-btn-padding-x: 1.1rem;
   --bs-btn-padding-y: 0.5rem;
   --bs-btn-font-weight: 650;
+
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -25,14 +27,14 @@
       transform var(--mf-duration-fast) var(--mf-ease-out);
   }
 
-  &:active:not(:disabled):not(.disabled) {
-    transform: translateY(1px) scale(0.985);
-  }
-
   &:focus-visible {
     outline: 0.15rem solid var(--mf-focus);
     outline-offset: 0.15rem;
     box-shadow: none;
+  }
+
+  &:active:not(:disabled, .disabled) {
+    transform: translateY(1px) scale(0.985);
   }
 
   .icon,
@@ -60,7 +62,7 @@
     0 1px 2px rgb(var(--mf-shadow-rgb) / 20%),
     0 6px 16px color-mix(in srgb, var(--mf-accent) 22%, transparent);
 
-  &:hover:not(:disabled):not(.disabled) {
+  &:hover:not(:disabled, .disabled) {
     box-shadow:
       var(--mf-inset-highlight),
       0 2px 4px rgb(var(--mf-shadow-rgb) / 20%),
@@ -144,3 +146,5 @@ form[data-loading] .btn-outline-secondary[type="submit"],
     color: var(--mf-success);
   }
 }
+
+@include shared.button-taxonomy;

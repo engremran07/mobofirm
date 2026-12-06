@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
@@ -17,6 +16,7 @@ from PIL import Image
 from apps.site_settings.editor_models import EditorImage, EditorProfile
 from apps.site_settings.editor_store import clear_profile_cache
 from apps.site_settings.editor_uploads import may_upload
+from apps.users.models import CustomUser
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("seeded_profiles")]
 PASSWORD = "Pa55-word-for-tests"
@@ -35,7 +35,7 @@ def _png(size: tuple[int, int] = (30, 20)) -> SimpleUploadedFile:
 
 
 def _client(*, staff: bool = False, name: str = "writer") -> Client:
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username=name, email=f"{name}@example.org", password=PASSWORD, is_staff=staff
     )
     client = Client()
@@ -108,11 +108,11 @@ def test_staff_only_contexts_reject_regular_users() -> None:
 
 def test_blog_uploads_need_the_blog_permission() -> None:
     """A plain user cannot upload for blog posts; staff can."""
-    plain = get_user_model().objects.create_user(
+    plain = CustomUser.objects.create_user(
         username="plain", email="p@example.org", password=PASSWORD
     )
     assert not may_upload(plain, "blog_post")
-    staff = get_user_model().objects.create_user(
+    staff = CustomUser.objects.create_user(
         username="st", email="s@example.org", password=PASSWORD, is_staff=True
     )
     assert may_upload(staff, "blog_post")

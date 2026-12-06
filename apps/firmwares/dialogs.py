@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.dialogs import DialogError, DialogForm, DialogView
+from apps.core.permissions import user_has_perm, user_is_staff
 
 from . import access_changes, access_requests
 from .access_change_models import AccessChangeSource
@@ -123,7 +124,7 @@ class ChangeAccessDialog(FirmwareAccessDialog):
         permission = (
             f"{model_class._meta.app_label}.change_{model_class._meta.model_name}"
         )
-        return bool(user.is_staff and user.has_perm(permission))
+        return bool(user_is_staff(user) and user_has_perm(user, permission))
 
     def perform(self, form: DialogForm) -> None:
         """Apply the change through the audited service."""

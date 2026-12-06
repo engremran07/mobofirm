@@ -1,3 +1,5 @@
+"""SEO redirect fallback and indexability response middleware."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

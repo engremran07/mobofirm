@@ -12,46 +12,57 @@
   Blocks: dialog_body (before the fields), dialog_footer (replaces the buttons).
 {% endcomment %}
 {% with dialog_id=dialog_id|default:"staff-dialog" %}
-{% if dialog_inline %}
-<div class="console-staff-dialog card" id="{{ dialog_id }}">
-{% else %}
-<div class="modal fade console-staff-dialog" id="{{ dialog_id }}" tabindex="-1" aria-labelledby="{{ dialog_id }}-title"{% if dialog_message %} aria-describedby="{{ dialog_id }}-message"{% endif %} aria-modal="true"
-  data-console-dialog data-console-dialog-backdrop="{% if static_backdrop %}static{% else %}close{% endif %}"{% if esc_blocked %} data-console-dialog-esc="block"{% endif %}{% if confirm_phrase %} data-console-dialog-phrase="{{ confirm_phrase }}"{% endif %}>
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable{% if dialog_size == 'lg' %} modal-lg{% elif dialog_size == 'xl' %} modal-xl{% endif %}">
-{% endif %}
-    <form class="{% if dialog_inline %}card-body d-flex flex-column gap-3{% else %}modal-content{% endif %}" method="post" action="{{ dialog_action }}" novalidate data-console-dialog-form
-      {% if dialog_hx %}hx-post="{{ dialog_action }}" hx-target="this" hx-swap="outerHTML" hx-select="[data-console-dialog-form]" hx-disable="find button[type=submit]"{% endif %}
-      {% if unsaved_guard %}data-console-unsaved-guard{% endif %}>
-      {% csrf_token %}
-      <div class="{% if dialog_inline %}d-flex align-items-start justify-content-between gap-3{% else %}modal-header{% endif %}">
-        <h2 class="{% if dialog_inline %}h5{% else %}modal-title h5{% endif %} mb-0" id="{{ dialog_id }}-title">{{ dialog_title }}</h2>
-        {% if not dialog_inline %}<button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{% translate 'Close' %}"></button>{% endif %}
-      </div>
-      <div class="{% if dialog_inline %}d-flex flex-column gap-3{% else %}modal-body d-flex flex-column gap-3{% endif %}">
-        {% if dialog_message %}<p class="mb-0" id="{{ dialog_id }}-message">{{ dialog_message }}</p>{% endif %}
-        {% if form.non_field_errors %}
-          <div class="alert alert-danger mb-0" role="alert">{% for error in form.non_field_errors %}<p class="mb-0">{{ error }}</p>{% endfor %}</div>
-        {% endif %}
-        {% block dialog_body %}{% endblock %}
-        {% include "console/staff/form_fields.html" %}
-      </div>
-      <div class="{% if dialog_inline %}d-flex flex-wrap justify-content-end gap-2{% else %}modal-footer{% endif %}">
-        {% block dialog_footer %}
-          {% if dialog_inline and cancel_url %}
-            <a class="btn btn-outline-secondary" href="{{ cancel_url }}">{{ cancel_label|default:_("Cancel") }}</a>
-          {% elif not dialog_inline %}
-            <button type="button" class="btn btn-outline-secondary" data-ui-dismiss="modal"{% if danger %} data-console-dialog-initial-focus{% endif %}>{{ cancel_label|default:_("Cancel") }}</button>
-          {% endif %}
-          {% if dialog_action %}
-            <button type="submit" class="btn {% if danger %}btn-danger{% else %}btn-primary{% endif %}"{% if not danger %} data-console-dialog-initial-focus{% endif %}>{{ confirm_label|default:_("Confirm") }}</button>
-          {% endif %}
-        {% endblock %}
-      </div>
+    <div class="{% if dialog_inline %}console-staff-dialog card{% else %}modal fade console-staff-dialog{% endif %}"
+         id="{{ dialog_id }}"
+         aria-labelledby="{{ dialog_id }}-title"{% if not dialog_inline %} tabindex="-1"{% if dialog_message %} aria-describedby="{{ dialog_id }}-message"{% endif %}
+         aria-modal="true"
+         data-console-dialog
+         data-console-dialog-backdrop="{% if static_backdrop %}static{% else %}close{% endif %}"{% if esc_blocked %} data-console-dialog-esc="block"{% endif %}{% if confirm_phrase %} data-console-dialog-phrase="{{ confirm_phrase }}"{% endif %}{% endif %}>
+        <div class="{% if not dialog_inline %}modal-dialog modal-dialog-centered modal-dialog-scrollable{% if dialog_size == 'lg' %} modal-lg{% elif dialog_size == 'xl' %} modal-xl{% endif %}{% endif %}">
+    <form class="{% if dialog_inline %}card-body d-flex flex-column gap-3{% else %}modal-content{% endif %}"
+          method="post"
+          action="{{ dialog_action }}"
+          novalidate
+          data-console-dialog-form
+          {% if dialog_hx %}hx-post="{{ dialog_action }}" hx-target="this" hx-swap="outerHTML" hx-select="[data-console-dialog-form]" hx-disable="find button[type=submit]"{% endif %}
+          {% if unsaved_guard %}data-console-unsaved-guard{% endif %}>
+        {% csrf_token %}
+        <div class="{% if dialog_inline %}d-flex align-items-start justify-content-between gap-3{% else %}modal-header{% endif %}">
+            <h2 class="{% if dialog_inline %}h5{% else %}modal-title h5{% endif %} mb-0"
+                id="{{ dialog_id }}-title">{{ dialog_title }}</h2>
+            {% if not dialog_inline %}
+                <button type="button"
+                        class="btn-close"
+                        data-ui-dismiss="modal"
+                        aria-label="{% translate 'Close' %}"></button>
+            {% endif %}
+        </div>
+        <div class="{% if dialog_inline %}d-flex flex-column gap-3{% else %}modal-body d-flex flex-column gap-3{% endif %}">
+            {% if dialog_message %}<p class="mb-0" id="{{ dialog_id }}-message">{{ dialog_message }}</p>{% endif %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger mb-0"
+                     role="alert">{% for error in form.non_field_errors %}<p class="mb-0">{{ error }}</p>{% endfor %}</div>
+            {% endif %}
+            {% block dialog_body %}{% endblock %}
+            {% include "console/staff/form_fields.html" %}
+        </div>
+        <div class="{% if dialog_inline %}d-flex flex-wrap justify-content-end gap-2{% else %}modal-footer{% endif %}">
+            {% block dialog_footer %}
+                {% if dialog_inline and cancel_url %}
+                    <a class="btn btn-outline-secondary"
+                       href="{{ cancel_url }}">{{ cancel_label|default:_("Cancel") }}</a>
+                {% elif not dialog_inline %}
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            data-ui-dismiss="modal"{% if danger %} data-console-dialog-initial-focus{% endif %}>{{ cancel_label|default:_("Cancel") }}</button>
+                {% endif %}
+                {% if dialog_action %}
+                    <button type="submit"
+                            class="btn {% if danger %}btn-danger{% else %}btn-primary{% endif %}"{% if not danger %} data-console-dialog-initial-focus{% endif %}>{{ confirm_label|default:_("Confirm") }}</button>
+                {% endif %}
+            {% endblock %}
+        </div>
     </form>
-{% if dialog_inline %}
-</div>
-{% else %}
-  </div>
-</div>
-{% endif %}
+        </div>
+    </div>
 {% endwith %}

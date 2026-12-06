@@ -19,6 +19,7 @@ from apps.blog.models import GuideRequest, Post
 from apps.blog.paywall import PostGate, resolve_gate
 from apps.blog.views_manage import run_workflow
 from apps.core.dialogs import ConfirmDialogForm, DialogError, DialogForm, DialogView
+from apps.core.permissions import user_has_perm, user_is_staff
 
 
 class ScheduleForm(DialogForm):
@@ -220,7 +221,7 @@ class CancelGuideRequestDialog(DialogView):
         """Only the requester or reviewing staff; others get a 404."""
         user = request.user
         allowed = user.pk == self.request_obj.requester_id or (
-            user.is_staff and user.has_perm("blog.change_guiderequest")
+            user_is_staff(user) and user_has_perm(user, "blog.change_guiderequest")
         )
         if not allowed:
             raise Http404

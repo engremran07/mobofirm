@@ -1,3 +1,5 @@
+"""Views for listing, reading, and marking user notifications."""
+
 from __future__ import annotations
 
 import logging

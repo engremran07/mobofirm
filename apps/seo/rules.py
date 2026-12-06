@@ -27,7 +27,7 @@ GROUPS: tuple[tuple[str, str], ...] = (
     ("pages", "Pages & tags"),
     ("site", "Site-wide"),
 )
-GROUP_LABELS = dict(GROUPS)
+GROUP_LABELS: dict[str, str] = dict(GROUPS)
 
 GROUP_BY_PAGE_TYPE: dict[str, str] = {
     "blog_post": "posts",

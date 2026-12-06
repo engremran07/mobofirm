@@ -1,6 +1,8 @@
+"""Tests for frontend."""
+
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -18,9 +20,12 @@ from apps.firmwares.models import (
 )
 from apps.firmwares.references import ref_kwargs
 from apps.firmwares.tracking_models import FirmwareLinkReport
+from apps.users.models import CustomUser
 
 
 class FirmwareFrontendTests(TestCase):
+    """Firmware frontend tests."""
+
     def setUp(self):
         self.brand = Brand.objects.create(name="Northstar", slug="northstar")
         self.model = Model.objects.create(
@@ -32,6 +37,7 @@ class FirmwareFrontendTests(TestCase):
         )
 
     def create_firmware(self, name: str, *, is_verified: bool) -> OfficialFirmware:
+        """Create firmware."""
         return OfficialFirmware.objects.create(
             original_file_name=name,
             stored_file_path=f"/firmware/{name}",
@@ -43,6 +49,7 @@ class FirmwareFrontendTests(TestCase):
     def create_external_firmware(
         self, name: str = "external-build.zip"
     ) -> OfficialFirmware:
+        """Create external firmware."""
         return OfficialFirmware.objects.create(
             original_file_name=name,
             source_type=FirmwareSourceType.EXTERNAL,
@@ -50,17 +57,42 @@ class FirmwareFrontendTests(TestCase):
             external_url="https://downloads.example.invalid/firmware.zip",
             brand=self.brand,
             model=self.model,
+            file_size=1024,
             is_verified=True,
         )
 
     def test_homepage_renders_live_catalog_data(self):
+        """Homepage renders live catalog data."""
         response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Northstar")
         self.assertContains(response, "Atlas One")
+        self.assertContains(response, "Request a missing model or firmware")
+        self.assertNotContains(response, "Find flashing tools")
+
+    def test_homepage_caps_brand_preview_and_keeps_full_directory(self):
+        """Homepage caps brand preview and keeps full directory."""
+        for index in range(60):
+            Brand.objects.create(
+                name=f"Brand {index:02}",
+                slug=f"brand-{index:02}",
+                is_featured=index < 15,
+            )
+
+        homepage = self.client.get("/")
+        directory = self.client.get(reverse("firmwares:brand_list"))
+
+        self.assertEqual(homepage.status_code, 200)
+        self.assertEqual(len(homepage.context["brands"]), 60)
+        self.assertEqual(len(homepage.context["featured_brands"]), 12)
+        self.assertEqual(homepage.context["search_total"], 61)
+        self.assertContains(homepage, "Showing the first 60 of 61 brands.")
+        self.assertContains(homepage, reverse("firmwares:brand_list"))
+        self.assertEqual(len(directory.context["brands"]), 61)
 
     def test_universal_search_returns_an_htmx_fragment(self):
+        """Universal search returns an HTMX fragment."""
         response = self.client.get(
             reverse("firmwares:universal_search"),
             {"q": "atlas"},
@@ -72,6 +104,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertNotContains(response, "<!doctype html>")
 
     def test_firmware_browse_excludes_unreviewed_records(self):
+        """Firmware browse excludes unreviewed records."""
         public_firmware = self.create_firmware("approved-build.zip", is_verified=True)
         self.create_firmware("pending-build.zip", is_verified=False)
 
@@ -82,6 +115,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertNotContains(response, "pending-build.zip")
 
     def test_model_detail_links_to_model_and_brand_articles(self):
+        """Model detail links to model and brand articles."""
         response = self.client.get(
             reverse(
                 "firmwares:model_detail",
@@ -110,7 +144,8 @@ class FirmwareFrontendTests(TestCase):
         )
 
     def test_firmware_detail_shows_only_live_related_guides(self):
-        author = get_user_model().objects.create_user(
+        """Firmware detail shows only live related guides."""
+        author = CustomUser.objects.create_user(
             username="firmware-guide-author",
             email="firmware-guide-author@example.com",
             password="firmware-author-test-password",
@@ -152,6 +187,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertNotContains(response, future_post.title)
 
     def test_external_firmware_has_a_report_form_and_badge(self):
+        """External firmware has a report form and badge."""
         external = self.create_external_firmware()
         local = self.create_firmware("local-build.zip", is_verified=True)
 
@@ -178,6 +214,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertNotContains(local_page, "Report a broken download link")
 
     def test_external_link_report_is_csrf_protected_bounded_and_admin_visible(self):
+        """External link report is CSRF protected bounded and admin visible."""
         external = self.create_external_firmware("reported-build.zip")
         client = Client(enforce_csrf_checks=True)
         detail_url = reverse(
@@ -209,7 +246,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertEqual(report.firmware_name, "reported-build.zip")
         self.assertIsNone(report.reporter)
 
-        superuser = get_user_model().objects.create_superuser(
+        superuser = CustomUser.objects.create_superuser(
             username="firmware-link-report-admin",
             email="firmware-link-report-admin@example.com",
             password="firmware-link-admin-test-password",
@@ -230,6 +267,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertContains(details_page, "The host returns a not found page.")
 
     def test_internal_firmware_cannot_receive_an_external_link_report(self):
+        """Internal firmware cannot receive an external link report."""
         local = self.create_firmware("local-build.zip", is_verified=True)
         response = self.client.post(
             reverse(
@@ -243,6 +281,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertFalse(FirmwareLinkReport.objects.exists())
 
     def test_external_link_report_rejects_invalid_reason_and_oversized_details(self):
+        """External link report rejects invalid reason and oversized details."""
         external = self.create_external_firmware("bounded-report.zip")
         report_url = reverse(
             "firmwares:firmware_link_report",
@@ -265,8 +304,9 @@ class FirmwareFrontendTests(TestCase):
         self.assertFalse(FirmwareLinkReport.objects.exists())
 
     def test_a_reporter_cannot_create_duplicate_open_reports(self):
+        """A reporter cannot create duplicate open reports."""
         external = self.create_external_firmware("duplicate-report.zip")
-        reporter = get_user_model().objects.create_user(
+        reporter = CustomUser.objects.create_user(
             username="link-report-member",
             email="link-report-member@example.com",
             password="link-report-test-password",
@@ -291,6 +331,7 @@ class FirmwareFrontendTests(TestCase):
         )
 
     def test_external_link_report_keeps_its_file_snapshot_after_record_deletion(self):
+        """External link report keeps its file snapshot after record deletion."""
         external = self.create_external_firmware("removed-record.zip")
         report = FirmwareLinkReport.objects.create(
             **ref_kwargs(external),
@@ -304,7 +345,32 @@ class FirmwareFrontendTests(TestCase):
         self.assertIsNone(report.firmware)
         self.assertEqual(report.firmware_name, "removed-record.zip")
 
+    def test_admin_report_handles_an_unavailable_content_type(self):
+        """Keep the firmware-link report list usable after its model is removed."""
+        content_type = ContentType.objects.create(
+            app_label="retired_catalog", model="retired_firmware"
+        )
+        FirmwareLinkReport.objects.create(
+            content_type=content_type,
+            object_id="7dfdf13a-8121-4a2d-bc2c-537669e5907f",
+            firmware_name="Archived firmware",
+            reason=FirmwareLinkReport.Reason.REMOVED,
+        )
+        superuser = CustomUser.objects.create_superuser(
+            username="retired-link-report-admin",
+            email="retired-link-report-admin@example.com",
+            password="retired-link-admin-test-password",
+        )
+        client = Client()
+        client.force_login(superuser)
+
+        response = client.get(reverse("admin:firmwares_firmwarelinkreport_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Archived firmware (record removed)")
+
     def test_unreviewed_firmware_cannot_be_opened_or_downloaded(self):
+        """Unreviewed firmware cannot be opened or downloaded."""
         firmware = self.create_firmware("pending-build.zip", is_verified=False)
         params = {
             "firmware_type": "official",
@@ -320,6 +386,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertEqual(download.status_code, 404)
 
     def test_htmx_firmware_filter_uses_fragment_template(self):
+        """HTMX firmware filter uses fragment template."""
         response = self.client.get(
             reverse("firmwares:browse"),
             {"brand": self.brand.slug, "q": "approved"},
@@ -330,6 +397,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertNotContains(response, "<!doctype html>")
 
     def test_unclassified_firmware_is_publicly_routable_when_verified(self):
+        """Unclassified firmware is publicly routable when verified."""
         firmware = UnclassifiedFirmware.objects.create(
             original_file_name="reviewed-unclassified.zip",
             stored_file_path="/firmware/reviewed-unclassified.zip",
@@ -358,6 +426,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertEqual(detail.status_code, 200)
 
     def test_brand_and_model_counts_include_only_public_unclassified_firmware(self):
+        """Brand and model counts include only public unclassified firmware."""
         UnclassifiedFirmware.objects.create(
             original_file_name="reviewed-unclassified.zip",
             stored_file_path="/firmware/reviewed-unclassified.zip",
@@ -384,6 +453,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertEqual(brand_detail.context["models"][0].firmware_count, 1)
 
     def test_package_format_filter_is_distinct_from_review_classification(self):
+        """Package format filter is distinct from review classification."""
         fastboot = self.create_firmware(
             "xiaomi-fastboot.tgz",
             is_verified=True,
@@ -409,6 +479,7 @@ class FirmwareFrontendTests(TestCase):
         self.assertContains(response, "Firmware classification")
 
     def test_flashing_tool_detail_links_to_its_official_url(self):
+        """Flashing tool detail links to its official URL."""
         category = FlashingToolCategory.objects.create(
             name="Official utilities",
             slug="official-utilities",
@@ -428,7 +499,8 @@ class FirmwareFrontendTests(TestCase):
         self.assertContains(response, tool.official_url)
 
     def test_staff_can_add_flashing_tool_category_from_admin(self):
-        admin_user = get_user_model().objects.create_user(
+        """Staff can add flashing tool category from admin."""
+        admin_user = CustomUser.objects.create_user(
             username="tool-category-admin",
             email="tool-category-admin@example.test",
             password="test-password-for-admin",

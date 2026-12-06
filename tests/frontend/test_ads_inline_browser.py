@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
@@ -25,6 +24,7 @@ from apps.ads.models import (
 )
 from apps.blog.models import Post, PostStatus
 from apps.firmwares.models import Brand
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, overflow, ready, watch
 
 WIDTHS = (360, 768, 1280)
@@ -90,7 +90,7 @@ def seed() -> str:
             PlacementAssignment.objects.create(placement=placement, creative=creative)
     for number in range(1, 13):
         Brand.objects.create(name=f"Alpha {number:02d}", slug=f"alpha-{number:02d}")
-    author = get_user_model().objects.create_user(
+    author = CustomUser.objects.create_user(
         username="ad-author", email="ad-author@example.test"
     )
     body = "".join(
@@ -131,7 +131,7 @@ def seed_journal_feed() -> None:
         auto_every=8,
     )
     PlacementAssignment.objects.create(placement=placement, creative=creative)
-    author = get_user_model().objects.create_user(
+    author = CustomUser.objects.create_user(
         username="journal-ad-author", email="journal-ad-author@example.test"
     )
     published = timezone.now() - timedelta(minutes=5)
@@ -194,7 +194,7 @@ def test_sponsored_tile_matches_its_sibling_tiles_at_every_width(live_server):
         watch(visitor, failures)
         visitor.goto(f"{live_server.url}{reverse('firmwares:brand_list')}")
         ready(visitor)
-        assert visitor.locator("[data-ad-tile]").count() == 0, "no ad before consent"
+        assert not visitor.locator("[data-ad-tile]").count(), "no ad before consent"
 
     assert not failures, "\n".join(failures)
 

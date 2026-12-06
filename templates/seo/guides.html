@@ -1,56 +1,89 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% if can_generate %}
-    <form method="post" action="{% url 'seo:guides_generate' %}">
-      {% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="next" value="{{ next_url }}">
-      {% staff_button _("Generate missing guides") tone="primary" %}
-    </form>
-  {% endif %}
+    {% if can_generate %}
+        <form method="post" action="{% url 'seo:guides_generate' %}">
+            {% csrf_token %}
+            <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="next" value="{{ next_url }}">
+            {% staff_button _("Generate missing guides") tone="primary" %}
+        </form>
+    {% endif %}
 {% endblock %}
-{% block page_nav %}{% include "seo/_tabs.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "seo/_tabs.html" %}
+{% endblock %}
 {% block page_body %}
-<p class="text-body-secondary mb-0">{% translate "The firmware automation owns exactly one post per model and per chipset; each carries a “How to flash firmware on ...” section with the usual tool, the recommended tools and the firmware list. This screen checks that every public model and every chipset with devices has one, that a supporting tool exists, and refreshes the posts through the automation (up to 25 per click)." %}</p>
-
-{% staff_grid %}
-  {% blocktranslate with missing=summary.models_missing asvar models_hint %}{{ missing }} need work{% endblocktranslate %}
-  {% staff_stat label=_("Public models") value=summary.models hint=models_hint %}
-  {% blocktranslate with missing=summary.chipsets_missing asvar chipsets_hint %}{{ missing }} need work{% endblocktranslate %}
-  {% staff_stat label=_("Chipsets with devices") value=summary.chipsets hint=chipsets_hint %}
+    <p class="text-body-secondary mb-0">{% translate "The firmware automation owns exactly one post per model and per chipset; each carries a “How to flash firmware on ...” section with the usual tool, the recommended tools and the firmware list. This screen checks that every public model and every chipset with devices has one, that a supporting tool exists, and refreshes the posts through the automation (up to 25 per click)." %}</p>
+    {% staff_grid %}
+    {% blocktranslate with missing=summary.models_missing asvar models_hint %}{{ missing }} need work{% endblocktranslate %}
+    {% staff_stat label=_("Public models") value=summary.models hint=models_hint %}
+    {% blocktranslate with missing=summary.chipsets_missing asvar chipsets_hint %}{{ missing }} need work{% endblocktranslate %}
+    {% staff_stat label=_("Chipsets with devices") value=summary.chipsets hint=chipsets_hint %}
 {% endstaff_grid %}
-
 {% staff_tabs label=_("Guide type") %}
-  {% if only_missing %}{% staff_tab "?missing=1&kind=" _("Per model") append="model" active=kind %}{% staff_tab "?missing=1&kind=" _("Per chipset") append="chipset" active=kind %}
-  {% else %}{% staff_tab "?kind=" _("Per model") append="model" active=kind %}{% staff_tab "?kind=" _("Per chipset") append="chipset" active=kind %}{% endif %}
-  {% if only_missing %}{% staff_tab "?kind="|add:kind _("Show all") %}{% else %}{% staff_tab "?missing=1&kind="|add:kind _("Only what needs work") %}{% endif %}
-{% endstaff_tabs %}
-
-{% if page.object_list %}
-  {% staff_table label=_("Flash guide coverage") %}
-    <thead><tr><th scope="col">{% if kind == "model" %}{% translate "Model" %}{% else %}{% translate "Chipset" %}{% endif %}</th><th scope="col">{% translate "Guide" %}</th><th scope="col">{% translate "Tools" %}</th><th scope="col">{% translate "Firmware list" %}</th><th scope="col">{% translate "Status" %}</th><th scope="col" class="text-end">{% translate "Issues" %}</th>{% if can_generate %}<th scope="col"><span class="visually-hidden">{% translate "Action" %}</span></th>{% endif %}</tr></thead>
-    <tbody>
-      {% for row in page.object_list %}
-        <tr>
-          <td><a href="{{ row.url }}">{{ row.label }}</a>{% if not row.public %}<br><small class="text-body-secondary">{% translate "not indexable yet" %}</small>{% endif %}</td>
-          <td>{% if row.guide_url %}<a href="{{ row.guide_url }}">{{ row.guide_title }}</a>{% else %}-{% endif %}</td>
-          <td>{{ row.tools|join:", "|default:"-" }}</td>
-          <td>{{ row.lists_firmware|yesno:"yes,-" }}</td>
-          <td>{% if row.status == "ok" %}{% staff_badge row.status_label "success" %}{% else %}{% staff_badge row.status_label "warning" %}{% endif %}</td>
-          <td class="text-end">{% if row.open_issues %}<a href="{% url 'seo:issues' %}?q={{ row.url|urlencode }}">{{ row.open_issues }}</a>{% else %}0{% endif %}</td>
-          {% if can_generate %}
-            <td>
-              <form method="post" action="{% url 'seo:guides_generate' %}">{% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="pk" value="{{ row.pk }}"><input type="hidden" name="next" value="{{ next_url }}">
-                {% if row.guide_url %}{% blocktranslate with label=row.label asvar row_label %}Refresh {{ label }}{% endblocktranslate %}{% staff_button _("Refresh") size="sm" aria_label=row_label %}{% else %}{% blocktranslate with label=row.label asvar row_label %}Generate {{ label }}{% endblocktranslate %}{% staff_button _("Generate") size="sm" aria_label=row_label %}{% endif %}
-              </form>
-            </td>
-          {% endif %}
-        </tr>
-      {% endfor %}
-    </tbody>
-  {% endstaff_table %}
-  {% staff_pager page label=_("Guide pages") %}
+{% if only_missing %}
+    {% staff_tab "?missing=1&kind=" _("Per model") append="model" active=kind %}{% staff_tab "?missing=1&kind=" _("Per chipset") append="chipset" active=kind %}
 {% else %}
-  {% if only_missing %}{% translate "Every guide is covered." as empty_text %}{% else %}{% blocktranslate with kind=kind asvar empty_text %}No {{ kind }}s have been catalogued yet.{% endblocktranslate %}{% endif %}
-  {% staff_empty title=_("Nothing to list") %}{{ empty_text }}{% endstaff_empty %}
+    {% staff_tab "?kind=" _("Per model") append="model" active=kind %}{% staff_tab "?kind=" _("Per chipset") append="chipset" active=kind %}
+{% endif %}
+{% if only_missing %}
+    {% staff_tab "?kind="|add:kind _("Show all") %}
+{% else %}
+    {% staff_tab "?missing=1&kind="|add:kind _("Only what needs work") %}
+{% endif %}
+{% endstaff_tabs %}
+{% if page.object_list %}
+    {% staff_table label=_("Flash guide coverage") %}
+    <thead>
+        <tr>
+            <th scope="col">
+                {% if kind == "model" %}
+                    {% translate "Model" %}
+                {% else %}
+                    {% translate "Chipset" %}
+                {% endif %}
+            </th>
+            <th scope="col">{% translate "Guide" %}</th>
+            <th scope="col">{% translate "Tools" %}</th>
+            <th scope="col">{% translate "Firmware list" %}</th>
+            <th scope="col">{% translate "Status" %}</th>
+            <th scope="col" class="text-end">{% translate "Issues" %}</th>
+            {% if can_generate %}
+                <th scope="col"><span class="visually-hidden">{% translate "Action" %}</span></th>
+            {% endif %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in page.object_list %}
+            <tr>
+                <td><a href="{{ row.url }}">{{ row.label }}</a>{% if not row.public %}<br><small class="text-body-secondary">{% translate "not indexable yet" %}</small>{% endif %}</td>
+                <td>{% if row.guide_url %}<a href="{{ row.guide_url }}">{{ row.guide_title }}</a>{% else %}-{% endif %}</td>
+                <td>{{ row.tools|join:", "|default:"-" }}</td>
+                <td>{{ row.lists_firmware|yesno:"yes,-" }}</td>
+                <td>
+                    {% if row.status == "ok" %}
+                        {% staff_badge row.status_label "success" %}
+                    {% else %}
+                        {% staff_badge row.status_label "warning" %}
+                    {% endif %}
+                </td>
+                <td class="text-end">{% if row.open_issues %}<a href="{% url 'seo:issues' %}?q={{ row.url|urlencode }}">{{ row.open_issues }}</a>{% else %}0{% endif %}</td>
+                {% if can_generate %}
+                    <td>
+                        <form method="post" action="{% url 'seo:guides_generate' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="pk" value="{{ row.pk }}"><input type="hidden" name="next" value="{{ next_url }}">
+                            {% if row.guide_url %}{% blocktranslate with label=row.label asvar row_label %}Refresh {{ label }}{% endblocktranslate %}{% staff_button _("Refresh") size="sm" aria_label=row_label %}{% else %}{% blocktranslate with label=row.label asvar row_label %}Generate {{ label }}{% endblocktranslate %}{% staff_button _("Generate") size="sm" aria_label=row_label %}{% endif %}
+                        </form>
+                    </td>
+                {% endif %}
+            </tr>
+        {% endfor %}
+    </tbody>
+{% endstaff_table %}
+{% staff_pager page label=_("Guide pages") %}
+{% else %}
+{% if only_missing %}{% translate "Every guide is covered." as empty_text %}{% else %}{% blocktranslate with kind=kind asvar empty_text %}No {{ kind }}s have been catalogued yet.{% endblocktranslate %}{% endif %}
+{% staff_empty title=_("Nothing to list") %}{{ empty_text }}{% endstaff_empty %}
 {% endif %}
 {% endblock %}

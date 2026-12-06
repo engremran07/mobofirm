@@ -40,11 +40,13 @@ def raw_sql(sql: str, params: list[Any]) -> None:
 
 
 def funded(user: Any, amount: int = 100, key: str = "fund") -> Wallet:
+    """Return funded."""
     services.credit(user, amount, reason=LedgerReason.TOPUP, key=key)
     return Wallet.objects.get(user=user)
 
 
 def test_consistent_wallets_report_clean(user: Any, other: Any) -> None:
+    """Consistent wallets report clean."""
     funded(user)
     funded(other, 40, key="fund:other")
     services.spend(user, "test.package", key="spend:1")
@@ -58,6 +60,7 @@ def test_consistent_wallets_report_clean(user: Any, other: Any) -> None:
 def test_a_balance_drift_is_reported_with_both_numbers_and_never_fixed(
     user: Any, other: Any
 ) -> None:
+    """A balance drift is reported with both numbers and never fixed."""
     wallet = funded(user)
     funded(other, 10, key="fund:other")
     corrupt(wallet, balance=150)
@@ -79,6 +82,7 @@ def test_a_balance_drift_is_reported_with_both_numbers_and_never_fixed(
 
 
 def test_held_credits_are_checked_against_the_open_escrow_holds(user: Any) -> None:
+    """Held credits are checked against the open escrow holds."""
     wallet = funded(user)
     services.lock_escrow(user, 30, key="bounty:1")
     assert reconcile.reconcile().consistent
@@ -93,6 +97,7 @@ def test_held_credits_are_checked_against_the_open_escrow_holds(user: Any) -> No
 
 
 def test_a_tampered_last_balance_after_is_a_drift(user: Any) -> None:
+    """A tampered last balance after is a drift."""
     wallet = funded(user)
     raw_sql("UPDATE wallet_ledgerentry SET balance_after = %s", [7])
 
@@ -105,6 +110,7 @@ def test_a_tampered_last_balance_after_is_a_drift(user: Any) -> None:
 
 
 def test_the_deep_check_finds_a_broken_chain_the_totals_cannot_see(user: Any) -> None:
+    """The deep check finds a broken chain the totals cannot see."""
     funded(user, 100, key="chain:1")
     services.credit(user, 20, reason=LedgerReason.TOPUP, key="chain:2")
     services.credit(user, 5, reason=LedgerReason.TOPUP, key="chain:3")
@@ -124,6 +130,7 @@ def test_the_deep_check_finds_a_broken_chain_the_totals_cannot_see(user: Any) ->
 def test_a_posting_that_commits_between_the_batch_queries_is_not_reported(
     user: Any,
 ) -> None:
+    """A posting that commits between the batch queries is not reported."""
     funded(user)
     real = reconcile.batch_ledger_truth
 
@@ -142,6 +149,7 @@ def test_a_posting_that_commits_between_the_batch_queries_is_not_reported(
 
 
 def test_a_run_out_of_time_is_reported_incomplete_not_clean(user: Any) -> None:
+    """A run out of time is reported incomplete not clean."""
     funded(user)
 
     report = reconcile.reconcile(max_seconds=-1)
@@ -156,6 +164,7 @@ def test_a_run_out_of_time_is_reported_incomplete_not_clean(user: Any) -> None:
 def test_batches_cover_every_wallet_and_filters_narrow_the_run(
     make_user: Any,
 ) -> None:
+    """Batches cover every wallet and filters narrow the run."""
     wallets = [funded(make_user(f"m{n}"), 10, key=f"b:{n}") for n in range(5)]
     corrupt(wallets[3], balance=11)
 
@@ -170,6 +179,7 @@ def test_batches_cover_every_wallet_and_filters_narrow_the_run(
 def test_repair_rewrites_the_counters_from_the_ledger_with_an_audit_row(
     user: Any, staff: Any
 ) -> None:
+    """Repair rewrites the counters from the ledger with an audit row."""
     wallet = funded(user)
     services.lock_escrow(user, 30, key="bounty:r")
     corrupt(wallet, balance=140, held=0)
@@ -197,6 +207,7 @@ def test_repair_rewrites_the_counters_from_the_ledger_with_an_audit_row(
 def test_repair_is_idempotent_on_its_key_and_refuses_a_clean_wallet(
     user: Any, other: Any, staff: Any
 ) -> None:
+    """Repair is idempotent on its key and refuses a clean wallet."""
     wallet = funded(user)
     corrupt(wallet, balance=5)
 
@@ -223,6 +234,7 @@ def test_repair_is_idempotent_on_its_key_and_refuses_a_clean_wallet(
 def test_repair_needs_the_permission_a_reason_and_a_key(
     user: Any, other: Any, staff: Any
 ) -> None:
+    """Repair needs the permission a reason and a key."""
     wallet = funded(user)
     corrupt(wallet, balance=5)
 
@@ -244,6 +256,7 @@ def test_repair_needs_the_permission_a_reason_and_a_key(
 def test_a_ledger_that_is_itself_wrong_is_never_papered_over(
     user: Any, staff: Any
 ) -> None:
+    """A ledger that is itself wrong is never papered over."""
     wallet = funded(user, 50)
     raw_sql("UPDATE wallet_ledgerentry SET direction = %s", ["debit"])
 
@@ -256,6 +269,7 @@ def test_a_ledger_that_is_itself_wrong_is_never_papered_over(
 
 
 def test_the_repair_audit_record_is_append_only(user: Any, staff: Any) -> None:
+    """The repair audit record is append only."""
     wallet = funded(user)
     corrupt(wallet, balance=5)
     record = reconcile.repair_wallet(
@@ -276,6 +290,7 @@ def test_the_repair_audit_record_is_append_only(user: Any, staff: Any) -> None:
 def test_the_reconcile_command_reports_and_never_changes_money(
     user: Any,
 ) -> None:
+    """The reconcile command reports and never changes money."""
     wallet = funded(user)
     corrupt(wallet, balance=130)
     out = StringIO()
@@ -291,6 +306,7 @@ def test_the_reconcile_command_reports_and_never_changes_money(
 
 
 def test_the_reconcile_command_is_quiet_about_a_clean_ledger(user: Any) -> None:
+    """The reconcile command is quiet about a clean ledger."""
     funded(user)
     out = StringIO()
 
@@ -300,6 +316,7 @@ def test_the_reconcile_command_is_quiet_about_a_clean_ledger(user: Any) -> None:
 
 
 def test_the_repair_command_is_a_dry_run_until_applied(user: Any, staff: Any) -> None:
+    """The repair command is a dry run until applied."""
     wallet = funded(user)
     corrupt(wallet, balance=130)
     out = StringIO()
@@ -341,6 +358,7 @@ def test_the_repair_command_is_a_dry_run_until_applied(user: Any, staff: Any) ->
 def test_the_nightly_task_alerts_with_structured_fields_on_drift(
     user: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """The nightly task alerts with structured fields on drift."""
     wallet = funded(user)
     corrupt(wallet, balance=130)
 
@@ -365,6 +383,7 @@ def test_the_nightly_task_alerts_with_structured_fields_on_drift(
 def test_the_nightly_task_logs_a_clean_run_at_info(
     user: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """The nightly task logs a clean run at info."""
     funded(user)
 
     with caplog.at_level(logging.INFO, logger="apps.wallet.reconcile"):
@@ -384,6 +403,7 @@ def test_the_nightly_task_logs_a_clean_run_at_info(
 
 
 def test_the_nightly_task_has_time_limits_and_is_registered_with_celery() -> None:
+    """The nightly task has time limits and is registered with celery."""
     from app.celery import app
 
     app.loader.import_default_modules()
@@ -402,6 +422,7 @@ def test_the_nightly_task_has_time_limits_and_is_registered_with_celery() -> Non
 def test_a_soft_time_limit_is_logged_as_an_alert_not_swallowed(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """A soft time limit is logged as an alert not swallowed."""
     with (
         patch.object(tasks, "reconcile", side_effect=SoftTimeLimitExceeded()),
         caplog.at_level(logging.ERROR, logger="apps.wallet.tasks"),

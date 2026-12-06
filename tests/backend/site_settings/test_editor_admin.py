@@ -7,14 +7,15 @@ import re
 
 import pytest
 from django.contrib.admin.sites import site as admin_site
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 
+from apps.core.admin_nav_catalog import ModelEntry
 from apps.core.admin_navigation import NAV_GROUPS
 from apps.core.editor import get_profile
 from apps.core.editor.spec import CONTEXT_LABELS, default_profile
 from apps.site_settings.editor_models import EditorImage, EditorProfile
+from apps.users.models import CustomUser
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("seeded_profiles")]
 PASSWORD = "Pa55-word-for-tests"
@@ -23,7 +24,7 @@ PASSWORD = "Pa55-word-for-tests"
 @pytest.fixture(name="staff")
 def staff_client() -> Client:
     """A signed-in superuser."""
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="root", email="root@example.org", password=PASSWORD
     )
     client = Client()
@@ -54,7 +55,7 @@ def test_models_are_registered_and_listed_in_the_system_nav_group() -> None:
     assert admin_site.is_registered(EditorProfile)
     assert admin_site.is_registered(EditorImage)
     system = next(group for group in NAV_GROUPS if group.title == "System")
-    labels = {entry.label for entry in system.entries if hasattr(entry, "label")}
+    labels = {entry.label for entry in system.entries if isinstance(entry, ModelEntry)}
     assert {"site_settings.editorprofile", "site_settings.editorimage"} <= labels
 
 
@@ -149,7 +150,7 @@ def test_profiles_cannot_be_deleted_and_added_only_when_missing(
 
 def test_regular_staff_without_permission_cannot_open_the_admin() -> None:
     """Staff lacking model permissions get a 403."""
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="editor", email="e@example.org", password=PASSWORD, is_staff=True
     )
     client = Client()

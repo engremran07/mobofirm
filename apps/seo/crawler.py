@@ -7,6 +7,7 @@ intended; ``audit`` then compares the two.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from collections import deque
@@ -15,8 +16,9 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from html.parser import HTMLParser
 from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
-from xml.etree import ElementTree
 
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 from django.db import DatabaseError
 from django.utils import timezone
 
@@ -28,6 +30,7 @@ from .robots import ParsedRobots, parse
 from .siteurls import site_origin
 
 USER_AGENT_TOKEN = "MobofirmSEOBot"
+logger = logging.getLogger(__name__)
 SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 MAX_SITEMAP_FILES = 60
 ASSET_SUFFIXES = (
@@ -165,7 +168,8 @@ def parse_sitemap(xml: str) -> tuple[list[str], list[str]]:
     """(child sitemap URLs, page URLs) from a sitemap or sitemap index document."""
     try:
         root = ElementTree.fromstring(xml)
-    except ElementTree.ParseError:
+    except (DefusedXmlException, ElementTree.ParseError):
+        logger.warning("Rejected malformed or unsafe sitemap XML.")
         return [], []
     children = [
         (node.findtext(f"{SITEMAP_NS}loc") or "").strip()

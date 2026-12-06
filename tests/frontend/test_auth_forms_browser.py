@@ -153,6 +153,14 @@ def test_account_menu_is_responsive_and_logout_requires_app_confirmation(live_se
         dismiss_dialogs(page, native)
         _open(page, live_server, "/")
 
+        assert page.evaluate(
+            """() => {
+                const actions = document.querySelector(".site-header-actions").getBoundingClientRect();
+                const row = document.querySelector(".site-header__row").getBoundingClientRect();
+                return row.right - actions.right <= 2;
+            }"""
+        )
+
         desktop_menu = page.locator(".site-header-actions details.site-account-menu")
         desktop_menu.locator("summary").click()
         expect(desktop_menu.locator("summary span")).to_have_count(0)
@@ -321,7 +329,7 @@ def test_configured_google_button_continues_into_oauth(live_server):
         page.on("request", record_google)
         _open(page, live_server, LOGIN)
 
-        assert page.locator("dialog#social-unavailable-google").count() == 0
+        assert not page.locator("dialog#social-unavailable-google").count()
         page.get_by_role("button", name="Continue with Google").click()
         page.wait_for_url("https://accounts.google.com/**")
         context.close()

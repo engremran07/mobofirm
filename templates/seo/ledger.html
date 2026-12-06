@@ -1,38 +1,67 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
-{% block page_nav %}{% include "seo/_tabs.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "seo/_tabs.html" %}
+{% endblock %}
 {% block page_body %}
-<form method="get" aria-label="{% translate 'Filter the ledger' %}" class="c-fbar c-fbar--form">
-  {% staff_select ident="seo-ledger-status" name="status" label=_("Status") %}<option value="">{% translate "All" %}</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
-  {% staff_button _("Filter") %}
+    <form method="get"
+          aria-label="{% translate 'Filter the ledger' %}"
+          class="c-fbar c-fbar--form">
+        {% staff_select ident="seo-ledger-status" name="status" label=_("Status") %}<option value="">{% translate "All" %}</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
+    {% staff_button _("Filter") %}
 </form>
 {% if entries %}
-  {% staff_table label=_("Change ledger") %}
-    <thead><tr><th scope="col">{% translate "When" %}</th><th scope="col">{% translate "Change" %}</th><th scope="col">{% translate "Before" %}</th><th scope="col">{% translate "After" %}</th><th scope="col">{% translate "Why" %}</th><th scope="col">{% translate "Status" %}</th><th scope="col">{% translate "Actions" %}</th></tr></thead>
-    <tbody>
-      {% for entry in entries %}
+    {% staff_table label=_("Change ledger") %}
+    <thead>
         <tr>
-          <td>{{ entry.created_at|date:"Y-m-d H:i" }}</td>
-          <td>{{ entry.kind }}<br>{{ entry.target_label }}<br><small class="text-body-secondary">{{ entry.source }} / {{ entry.mode }}</small></td>
-          <td><code>{{ entry.before }}</code></td>
-          <td><code>{{ entry.after }}</code></td>
-          <td>{{ entry.reason }}{% if entry.error %}<br><strong>{{ entry.error }}</strong>{% endif %}</td>
-          <td>{% if entry.status == "applied" %}{% staff_badge entry.get_status_display "success" %}{% elif entry.status == "failed" %}{% staff_badge entry.get_status_display "danger" %}{% elif entry.status == "proposed" %}{% staff_badge entry.get_status_display "warning" %}{% else %}{% staff_badge entry.get_status_display %}{% endif %}{% if entry.requires_approval and entry.status == "proposed" %} ({% translate "needs approval" %}){% endif %}</td>
-          <td>
-            {% if entry.status == "proposed" and can_approve %}
-              {% staff_row %}
-                <form method="post" action="{% url 'seo:ledger_action' pk=entry.pk action='approve' %}">{% csrf_token %}{% staff_button _("Approve and apply") tone="primary" size="sm" %}</form>
-                <form method="post" action="{% url 'seo:ledger_action' pk=entry.pk action='reject' %}">{% csrf_token %}{% staff_button _("Reject") size="sm" %}</form>
-              {% endstaff_row %}
-            {% elif entry.status == "applied" and can_rollback %}
-              <form method="post" action="{% url 'seo:ledger_action' pk=entry.pk action='rollback' %}">{% csrf_token %}{% staff_button _("Roll back") size="sm" %}</form>
-            {% endif %}
-          </td>
+            <th scope="col">{% translate "When" %}</th>
+            <th scope="col">{% translate "Change" %}</th>
+            <th scope="col">{% translate "Before" %}</th>
+            <th scope="col">{% translate "After" %}</th>
+            <th scope="col">{% translate "Why" %}</th>
+            <th scope="col">{% translate "Status" %}</th>
+            <th scope="col">{% translate "Actions" %}</th>
         </tr>
-      {% endfor %}
-    </tbody>
-  {% endstaff_table %}
+    </thead>
+    <tbody>
+        {% for entry in entries %}
+            <tr>
+                <td>{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                    {{ entry.kind }}
+                    <br>
+                    {{ entry.target_label }}
+                    <br>
+                    <small class="text-body-secondary">{{ entry.source }} / {{ entry.mode }}</small>
+                </td>
+                <td><code>{{ entry.before }}</code></td>
+                <td><code>{{ entry.after }}</code></td>
+                <td>{{ entry.reason }}{% if entry.error %}<br><strong>{{ entry.error }}</strong>{% endif %}</td>
+                <td>{% if entry.status == "applied" %}{% staff_badge entry.get_status_display "success" %}{% elif entry.status == "failed" %}{% staff_badge entry.get_status_display "danger" %}{% elif entry.status == "proposed" %}{% staff_badge entry.get_status_display "warning" %}{% else %}{% staff_badge entry.get_status_display %}{% endif %}{% if entry.requires_approval and entry.status == "proposed" %} ({% translate "needs approval" %}){% endif %}</td>
+                <td>
+                    {% if entry.status == "proposed" and can_approve %}
+                        {% staff_row %}
+                        <form method="post"
+                              action="{% url 'seo:ledger_action' pk=entry.pk action='approve' %}">
+                            {% csrf_token %}{% staff_button _("Approve and apply") tone="primary" size="sm" %}
+                        </form>
+                        <form method="post"
+                              action="{% url 'seo:ledger_action' pk=entry.pk action='reject' %}">
+                            {% csrf_token %}{% staff_button _("Reject") size="sm" %}
+                        </form>
+                    {% endstaff_row %}
+        {% elif entry.status == "applied" and can_rollback %}
+            <form method="post"
+                  action="{% url 'seo:ledger_action' pk=entry.pk action='rollback' %}">
+                {% csrf_token %}{% staff_button _("Roll back") size="sm" %}
+            </form>
+        {% endif %}
+    </td>
+    </tr>
+{% endfor %}
+</tbody>
+{% endstaff_table %}
 {% else %}
-  {% staff_empty %}{% translate "No changes recorded." %}{% endstaff_empty %}
+{% staff_empty %}{% translate "No changes recorded." %}{% endstaff_empty %}
 {% endif %}
 {% endblock %}

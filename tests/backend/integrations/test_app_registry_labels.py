@@ -41,12 +41,14 @@ def literal_labels() -> dict[str, set[str]]:
 
 
 def test_the_scan_finds_the_known_call_sites():
+    """The scan finds the known call sites."""
     labels = literal_labels()
 
     assert {"wallet", "shop", "blog", "promotions"} <= set(labels)
 
 
 def test_every_label_used_in_the_apps_has_an_app_registry_flag():
+    """Every label used in the apps has an app registry flag."""
     unknown = {
         label: sorted(files)
         for label, files in literal_labels().items()

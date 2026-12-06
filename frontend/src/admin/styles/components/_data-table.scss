@@ -11,6 +11,8 @@
 // so the header row stays sticky (inside the container) and the page never overflows horizontally.
 // Add .c-table-wrap--flow for short tables that should not scroll vertically (sticky header then off).
 @layer components {
+  .sortable { cursor: pointer; }
+
   .c-changelist {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -18,11 +20,17 @@
     gap: var(--mf-space-3);
     min-inline-size: 0;
 
-    > * { grid-column: 1; min-inline-size: 0; }
+    > * {
+      grid-column: 1;
+      min-inline-size: 0;
+    }
   }
 
   // Density: any ancestor (or the table) with data-density="compact"
-  [data-density="compact"] { --cl-pad-y: 0.375rem; --cl-pad-x: 0.75rem; }
+  [data-density="compact"] {
+    --cl-pad-y: 0.375rem;
+    --cl-pad-x: 0.75rem;
+  }
 
   .c-cl-toolbar {
     display: flex;
@@ -40,7 +48,7 @@
     margin: 0;
 
     .form-control {
-      padding-inline: 2.5rem 2.5rem;
+      padding-inline: 2.5rem;
       border-radius: var(--mf-radius-pill);
     }
   }
@@ -71,7 +79,10 @@
     transform: translateY(-50%);
     cursor: pointer;
 
-    &:hover { color: var(--mf-text); background: var(--mf-surface-soft); }
+    &:hover {
+      color: var(--mf-text);
+      background: var(--mf-surface-soft);
+    }
   }
 
   // Always rendered (live search can fill the box after the page loaded); shown only while the box has text
@@ -101,8 +112,7 @@
 
   .c-table-wrap--flow { max-block-size: none; }
 
-  .c-cl-results[aria-busy="true"] > .c-table,
-  .c-cl-results.htmx-request > .c-table { opacity: 0.55; transition: opacity var(--mf-duration-base) var(--mf-ease-out); }
+  .c-bulkbar a { color: var(--mf-accent-strong); }
 
   // ---- Table ---------------------------------------------------------------------
   .c-table {
@@ -152,6 +162,8 @@
 
     tbody tr:hover > * { background: var(--mf-hover); }
 
+    tbody tr[data-deleted] > * { opacity: 0.5; }
+
     // Selected rows: tint + accent bar on the leading edge
     tbody tr.selected > *,
     tbody tr:has(.action-select:checked) > * { background: var(--mf-selected); }
@@ -159,9 +171,10 @@
     tbody tr.selected > :first-child,
     tbody tr:has(.action-select:checked) > :first-child { box-shadow: inset 3px 0 0 var(--mf-accent); }
 
-    tbody tr[data-deleted] > * { opacity: 0.5; }
-
-    tfoot td { font-weight: 650; background: var(--mf-surface-soft); }
+    tfoot td {
+      font-weight: 650;
+      background: var(--mf-surface-soft);
+    }
 
     .action-checkbox,
     .action-checkbox-column {
@@ -170,7 +183,16 @@
     }
   }
 
-  .c-table--compact { --cl-pad-y: 0.375rem; --cl-pad-x: 0.75rem; }
+  .c-cl-results[aria-busy="true"] > .c-table,
+  .c-cl-results.htmx-request > .c-table {
+    opacity: 0.55;
+    transition: opacity var(--mf-duration-base) var(--mf-ease-out);
+  }
+
+  .c-table--compact {
+    --cl-pad-y: 0.375rem;
+    --cl-pad-x: 0.75rem;
+  }
 
   .c-table__num { text-align: end !important; }
 
@@ -202,8 +224,15 @@
     border-block-start: 0.38rem solid currentcolor;
   }
 
-  .c-table th.sorted.ascending .c-table__sort::after { border-block-start: 0; border-block-end: 0.38rem solid currentcolor; }
-  .c-table__sort[aria-sort="ascending"]::after { border-block-start: 0; border-block-end: 0.38rem solid currentcolor; }
+  .c-table th.sorted.ascending .c-table__sort::after {
+    border-block-start: 0;
+    border-block-end: 0.38rem solid currentcolor;
+  }
+
+  .c-table__sort[aria-sort="ascending"]::after {
+    border-block-start: 0;
+    border-block-end: 0.38rem solid currentcolor;
+  }
 
   // Row actions appear on hover/focus for pointer users, always for touch/keyboard
   .c-row-actions {
@@ -256,12 +285,23 @@
       cursor: not-allowed;
     }
 
-    a { color: var(--mf-accent-strong); }
   }
 
   .c-bulkbar[hidden] { display: none; }
-  .c-bulkbar__count { font-weight: 700; font-variant-numeric: tabular-nums; }
-  .c-bulkbar__actions { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--mf-space-2); }
+
+  .c-bulkbar__count {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .c-bulkbar__actions {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--mf-space-2);
+  }
   .c-bulkbar__clear { margin-inline-start: var(--mf-space-1); }
 
   // Keep the last rows clear of the sticky bar.
@@ -269,7 +309,10 @@
   .c-changelist:has(.c-bulkbar:not([hidden])) #c-cl-results { padding-block-end: var(--mf-space-7); }
 
   @keyframes c-rise {
-    from { opacity: 0; transform: translateY(0.5rem); }
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
   }
 
 }

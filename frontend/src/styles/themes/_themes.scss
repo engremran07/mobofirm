@@ -41,7 +41,7 @@
     border-width: 2px;
   }
 
-  a:not(.btn):not(.site-nav-link):not(.card-ui__link) {
+  a:not(.btn, .site-nav-link, .card-ui__link) {
     text-decoration: underline;
   }
 }

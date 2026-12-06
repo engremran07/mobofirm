@@ -11,9 +11,14 @@
         "pylint"
     ],
     "pylint.importStrategy": "fromEnvironment",
+    "pylint.ignorePatterns": [
+        "**/site-packages/**/*.py",
+        ".vscode/*.py",
+        "**/migrations/*.py"
+    ],
     "pylint.showNotification": "onError",
     "python.terminal.useEnvFile": true,
-    "python.analysis.enableDjangoSupport": true,
+    "python.analysis.enableDjangoSupport": false,
     "python.analysis.typeCheckingMode": "standard",
     "python.analysis.diagnosticMode": "workspace",
     "[python]": {

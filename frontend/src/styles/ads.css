@@ -48,15 +48,50 @@
   overflow-wrap: anywhere;
 }
 
-.ad-zone--s300x250 .ad-zone__body { width: 300px; min-height: 250px; }
-.ad-zone--s336x280 .ad-zone__body { width: 336px; min-height: 280px; }
-.ad-zone--s300x600 .ad-zone__body { width: 300px; min-height: 600px; }
-.ad-zone--s160x600 .ad-zone__body { width: 160px; min-height: 600px; }
-.ad-zone--s728x90 .ad-zone__body { width: 728px; min-height: 90px; }
-.ad-zone--s970x90 .ad-zone__body { width: 970px; min-height: 90px; }
-.ad-zone--s970x250 .ad-zone__body { width: 970px; min-height: 250px; }
-.ad-zone--s320x100 .ad-zone__body { width: 320px; min-height: 100px; }
-.ad-zone--s320x50 .ad-zone__body { width: 320px; min-height: 50px; }
+.ad-zone--s300x250 .ad-zone__body {
+  width: 300px;
+  min-height: 250px;
+}
+
+.ad-zone--s336x280 .ad-zone__body {
+  width: 336px;
+  min-height: 280px;
+}
+
+.ad-zone--s300x600 .ad-zone__body {
+  width: 300px;
+  min-height: 600px;
+}
+
+.ad-zone--s160x600 .ad-zone__body {
+  width: 160px;
+  min-height: 600px;
+}
+
+.ad-zone--s728x90 .ad-zone__body {
+  width: 728px;
+  min-height: 90px;
+}
+
+.ad-zone--s970x90 .ad-zone__body {
+  width: 970px;
+  min-height: 90px;
+}
+
+.ad-zone--s970x250 .ad-zone__body {
+  width: 970px;
+  min-height: 250px;
+}
+
+.ad-zone--s320x100 .ad-zone__body {
+  width: 320px;
+  min-height: 100px;
+}
+
+.ad-zone--s320x50 .ad-zone__body {
+  width: 320px;
+  min-height: 50px;
+}
 
 /* Wide firmware pages can use the outer margins for reserved, non-overlapping rails. */
 .firmware-model-rail {
@@ -67,7 +102,7 @@
   display: none;
 }
 
-@media (min-width: 1720px) {
+@media (width >= 1720px) {
   .firmware-model-rail,
   .firmware-download-rail {
     position: fixed;
@@ -91,7 +126,7 @@
 }
 
 /* Wide units shrink on phones; the reserved height stays so the layout does not move. */
-@media (max-width: 767.98px) {
+@media (width <= 767.98px) {
   .ad-zone--s728x90 .ad-zone__body,
   .ad-zone--s970x90 .ad-zone__body,
   .ad-zone--s970x250 .ad-zone__body {

@@ -1,19 +1,19 @@
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect, sync_playwright
 
 from apps.blog.models import Post, PostStatus
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import collect_console
 
 
 @pytest.mark.django_db(transaction=True)
 def test_wide_article_table_scrolls_without_viewport_overflow(live_server):
-    author = get_user_model().objects.create_user(
+    author = CustomUser.objects.create_user(
         username="article-table-author",
         email="article-table-author@example.test",
         password="SafePassword123!",

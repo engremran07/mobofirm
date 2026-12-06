@@ -6,16 +6,26 @@
 {% block error_title %}This page is unavailable.{% endblock %}
 {% block message %}The address may be outdated, or the item may no longer be public. Try a search instead.{% endblock %}
 {% block extra %}
-  <div class="error-card__search">
-    {% url 'firmwares:universal_search' as search_url %}
-    {% include "components/search_box.html" with action=search_url input_id="not-found-search" label="Search the catalogue" placeholder="Search devices, brands, chipsets" %}
-  </div>
-  <nav class="error-links" aria-label="Helpful links">
-    <a class="error-links__item" href="{% url 'firmwares:brand_list' %}"><i data-lucide="building-2" aria-hidden="true"></i><span>Brands</span></a>
-    <a class="error-links__item" href="{% url 'firmwares:chipset_list' %}"><i data-lucide="cpu" aria-hidden="true"></i><span>Chipsets</span></a>
-    <a class="error-links__item" href="{% url 'blog:post_list' %}"><i data-lucide="newspaper" aria-hidden="true"></i><span>Journal</span></a>
-    <a class="error-links__item" href="{% url 'firmwares:flashing_tools' %}"><i data-lucide="wrench" aria-hidden="true"></i><span>Tools</span></a>
-    <a class="error-links__item" href="{% url 'pages:index' %}"><i data-lucide="life-buoy" aria-hidden="true"></i><span>Help</span></a>
-  </nav>
+    <div class="error-card__search">
+        {% url 'firmwares:universal_search' as search_url %}
+        {% include "components/search_box.html" with action=search_url input_id="not-found-search" label="Search the catalogue" placeholder="Search devices, brands, chipsets" %}
+    </div>
+    <nav class="error-links" aria-label="Helpful links">
+        <a class="error-links__item"
+           href="{% url 'firmwares:brand_list' %}"><i data-lucide="building-2"
+                                                      aria-hidden="true"></i><span>Brands</span></a>
+        <a class="error-links__item"
+           href="{% url 'firmwares:chipset_list' %}"><i data-lucide="cpu"
+                                                        aria-hidden="true"></i><span>Chipsets</span></a>
+        <a class="error-links__item"
+           href="{% url 'blog:post_list' %}"><i data-lucide="newspaper"
+                                                aria-hidden="true"></i><span>Journal</span></a>
+        <a class="error-links__item"
+           href="{% url 'firmwares:flashing_tools' %}"><i data-lucide="wrench"
+                                                          aria-hidden="true"></i><span>Tools</span></a>
+        <a class="error-links__item"
+           href="{% url 'pages:index' %}"><i data-lucide="life-buoy"
+                                             aria-hidden="true"></i><span>Help</span></a>
+    </nav>
 {% endblock %}
 {% block actions %}<a class="btn btn-primary" href="{% url 'home' %}">Return home</a>{% endblock %}

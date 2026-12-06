@@ -7,6 +7,7 @@ from django.utils.functional import SimpleLazyObject
 
 from app.version import BuildInfo, build_info
 from apps.core.models import AppRegistry
+from apps.core.pwa import head_links
 from apps.pages.widgets import published_page_slugs
 from apps.site_settings.services import get_site_settings
 
@@ -15,6 +16,11 @@ def release_metadata(_request: HttpRequest | None) -> dict[str, str | BuildInfo]
     """Release version (single source: ``app.version``) and build metadata."""
     info = build_info()
     return {"release_version": info.version, "release_build": info}
+
+
+def pwa_head_links(_request: HttpRequest | None) -> dict[str, object]:
+    """Expose the public PWA links lazily so staff and partial templates stay inert."""
+    return {"pwa_head_links": SimpleLazyObject(head_links)}
 
 
 # Footer legal pages are CMS pages (apps.pages) published under these slugs.

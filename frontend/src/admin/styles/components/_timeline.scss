@@ -6,7 +6,15 @@
 //   Cascade tree: <ul class="c-tree"><li><span class="c-tree__label">Firmware</span><ul><li>..</li></ul></li></ul>  (.c-delete wraps the confirmation page)
 @layer components {
   .c-history,
-  .c-delete { display: grid; gap: var(--mf-space-4); min-inline-size: 0; }
+  .c-delete {
+    display: grid;
+    gap: var(--mf-space-4);
+    min-inline-size: 0;
+  }
+
+  .c-delete {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
   .c-timeline {
     position: relative;
@@ -53,8 +61,17 @@
   }
 
   .c-timeline__main { min-inline-size: 0; }
-  .c-timeline__title { margin: 0; font-size: var(--mf-fs-sm); }
-  .c-timeline__meta { margin: 0.125rem 0 0; color: var(--mf-text-muted); font-size: var(--mf-fs-xs); }
+
+  .c-timeline__title {
+    margin: 0;
+    font-size: var(--mf-fs-sm);
+  }
+
+  .c-timeline__meta {
+    margin: 0.125rem 0 0;
+    color: var(--mf-text-muted);
+    font-size: var(--mf-fs-xs);
+  }
 
   .c-diff {
     margin-block-start: var(--mf-space-2);
@@ -73,9 +90,21 @@
     overflow-wrap: anywhere;
   }
 
-  .c-diff__sign { flex: none; inline-size: 1ch; user-select: none; }
-  .c-diff__row--add { color: var(--mf-success); background: var(--mf-success-soft); }
-  .c-diff__row--del { color: var(--mf-danger); background: var(--mf-danger-soft); }
+  .c-diff__sign {
+    flex: none;
+    inline-size: 1ch;
+    user-select: none;
+  }
+
+  .c-diff__row--add {
+    color: var(--mf-success);
+    background: var(--mf-success-soft);
+  }
+
+  .c-diff__row--del {
+    color: var(--mf-danger);
+    background: var(--mf-danger-soft);
+  }
 
   // ---- Cascade tree ------------------------------------------------------------------------
   .c-tree,
@@ -85,9 +114,16 @@
     list-style: none;
   }
 
-  .c-tree ul { margin-inline-start: 0.5rem; padding-inline-start: var(--mf-space-4); border-inline-start: 1px solid var(--mf-border); }
+  .c-tree ul {
+    margin-inline-start: 0.5rem;
+    padding-inline-start: var(--mf-space-4);
+    border-inline-start: 1px solid var(--mf-border);
+  }
 
-  .c-tree li { padding-block: 0.2rem; font-size: var(--mf-fs-sm); }
+  .c-tree li {
+    padding-block: 0.2rem;
+    font-size: var(--mf-fs-sm);
+  }
   .c-tree > li { padding-block: var(--mf-space-1); }
   .c-tree__label { font-weight: 650; }
 }

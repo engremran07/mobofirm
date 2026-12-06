@@ -33,6 +33,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from apps.core.admin_pages import render_admin_page
+from apps.core.permissions import user_has_perm
 from apps.distribution import (
     analytics,
     catalog,
@@ -82,7 +83,7 @@ CALENDAR_LIMIT = 300
 
 
 def _need(request: HttpRequest, action: str, model: str) -> None:
-    if not request.user.has_perm(PERM.format(action, model)):
+    if not user_has_perm(request.user, PERM.format(action, model)):
         raise PermissionDenied
 
 
@@ -109,7 +110,7 @@ def _page(
         subtitle=subtitle,
         context={
             "tabs": _tabs(section),
-            "can_change": request.user.has_perm("distribution.change_sharejob"),
+            "can_change": user_has_perm(request.user, "distribution.change_sharejob"),
             **context,
         },
     )
@@ -117,6 +118,12 @@ def _page(
 
 def _back(name: str) -> HttpResponseRedirect:
     return redirect(name)
+
+
+def _is_htmx_target(request: HttpRequest, target: str) -> bool:
+    return bool(request.headers.get("HX-Request")) and (
+        request.headers.get("HX-Target", "").rsplit("#", 1)[-1] == target
+    )
 
 
 # ---------------------------------------------------------------- dashboard ----
@@ -132,7 +139,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         section="dashboard",
         context={
             **analytics.dashboard_stats(),
-            "can_run": request.user.has_perm("distribution.change_channel"),
+            "can_run": user_has_perm(request.user, "distribution.change_channel"),
         },
     )
 
@@ -476,19 +483,18 @@ def _feeds_context() -> dict[str, Any]:
 def feeds_page(request: HttpRequest) -> HttpResponse:
     _need(request, "view", "channel")
     context = _feeds_context()
-    if (
-        request.headers.get("HX-Request")
-        and request.headers.get("HX-Target") == "dist-feeds-live"
-    ):
+    if _is_htmx_target(request, "dist-feeds-live"):
         return render(
             request,
             "admin/distribution/_feeds_live.html",
             {
                 **context,
-                "can_edit": request.user.has_perm(
-                    PERM.format("change", "distributionsettings")
+                "can_edit": user_has_perm(
+                    request.user, PERM.format("change", "distributionsettings")
                 ),
-                "can_change": request.user.has_perm("distribution.change_sharejob"),
+                "can_change": user_has_perm(
+                    request.user, "distribution.change_sharejob"
+                ),
             },
         )
     return _page(
@@ -504,8 +510,8 @@ def feeds_page(request: HttpRequest) -> HttpResponse:
             "seo_scan_url": news.seo_scan_url(),
             "push": _push_status(),
             "form": FeedSettingsForm(instance=context["settings"]),
-            "can_edit": request.user.has_perm(
-                PERM.format("change", "distributionsettings")
+            "can_edit": user_has_perm(
+                request.user, PERM.format("change", "distributionsettings")
             ),
             "feeds_index": reverse("feeds:index"),
         },
@@ -558,7 +564,7 @@ def feeds_validate(request: HttpRequest) -> HttpResponse:
     summary = (
         "Valid in RSS, Atom and JSON." if not problems else "; ".join(problems)[:300]
     )
-    if request.user.has_perm(PERM.format("change", "distributionsettings")):
+    if user_has_perm(request.user, PERM.format("change", "distributionsettings")):
         config, _created = FeedConfig.objects.get_or_create(key=key)
         config.last_validation = summary
         config.last_validated_at = timezone.now()
@@ -659,8 +665,8 @@ def _videos_context(request: HttpRequest) -> dict[str, Any]:
         "channels": Channel.objects.filter(
             enabled=True, kind__in=VIDEO_CHANNEL_KINDS
         ).order_by("name"),
-        "can_edit": request.user.has_perm("distribution.change_videojob"),
-        "can_add": request.user.has_perm("distribution.add_videojob"),
+        "can_edit": user_has_perm(request.user, "distribution.change_videojob"),
+        "can_add": user_has_perm(request.user, "distribution.add_videojob"),
         "budget": budget,
         "budget_used": max(distribution_settings.video_daily_cap - budget, 0),
         "settings": distribution_settings,
@@ -707,9 +713,11 @@ def media_library(request: HttpRequest) -> HttpResponse:
             "video_cap": DistributionSettings.get_solo().video_daily_cap,
             "card_capable": media.capabilities()["cards"],
             "can_generate_cards": media.capabilities()["cards"]
-            and request.user.has_perm("distribution.add_mediaasset")
-            and request.user.has_perm("distribution.change_mediaasset"),
-            "can_create_videos": request.user.has_perm("distribution.add_videojob"),
+            and user_has_perm(request.user, "distribution.add_mediaasset")
+            and user_has_perm(request.user, "distribution.change_mediaasset"),
+            "can_create_videos": user_has_perm(
+                request.user, "distribution.add_videojob"
+            ),
         },
     )
 
@@ -873,10 +881,7 @@ def media_library_bulk(request: HttpRequest) -> HttpResponse:
 def videos_page(request: HttpRequest) -> HttpResponse:
     _need(request, "view", "videojob")
     context = _videos_context(request)
-    if (
-        request.headers.get("HX-Request")
-        and request.headers.get("HX-Target") == "dist-videos-live"
-    ):
+    if _is_htmx_target(request, "dist-videos-live"):
         return render(request, "admin/distribution/_videos_live.html", context)
     report = video_capabilities.report()
     return _page(
@@ -1099,10 +1104,7 @@ def _picker_context(request: HttpRequest) -> dict[str, Any]:
 def platforms(request: HttpRequest) -> HttpResponse:
     _need(request, "add", "channel")
     context = {**_picker_context(request), "capabilities": media.capabilities()}
-    if (
-        request.headers.get("HX-Request")
-        and request.headers.get("HX-Target") == "dist-picker-results"
-    ):
+    if _is_htmx_target(request, "dist-picker-results"):
         return render(request, "admin/distribution/_picker_results.html", context)
     return _page(
         request,

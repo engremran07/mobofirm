@@ -1,6 +1,7 @@
 """URL routes of the blog, including the guide-request flow."""
 
 from django.urls import path
+from django.views.decorators.http import require_safe
 
 from . import (
     dialogs,
@@ -83,8 +84,8 @@ urlpatterns = [
         views.post_archive_month,
         name="post_archive_month",
     ),
-    path("feed/rss/", feeds.LatestRssFeed(), name="feed_rss"),
-    path("feed/atom/", feeds.LatestAtomFeed(), name="feed_atom"),
+    path("feed/rss/", require_safe(feeds.LatestRssFeed()), name="feed_rss"),
+    path("feed/atom/", require_safe(feeds.LatestAtomFeed()), name="feed_atom"),
     path("feed/json/", feeds.json_feed, name="feed_json"),
     path("api/similar/", views_api.api_similar_posts, name="api_similar_posts"),
     path("api/workflow/<slug:slug>/", views_api.api_workflow, name="api_workflow"),

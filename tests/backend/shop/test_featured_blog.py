@@ -31,6 +31,7 @@ PRICE = Decimal("2.50")
 
 @pytest.fixture(autouse=True)
 def real_wallet(monkeypatch) -> None:
+    """Provide real wallet."""
     monkeypatch.setattr(
         wallet_gateway, "_api", lambda: import_module("apps.wallet.api")
     )
@@ -40,13 +41,15 @@ def real_wallet(monkeypatch) -> None:
     cfg.save()
 
 
-@pytest.fixture
-def funded(user):
+@pytest.fixture(name="funded")
+def fixture_funded(user):
+    """Provide funded."""
     wallet.credit(user, 100, reason=wallet.LedgerReason.ADJUSTMENT, key="seed-blog")
     return user
 
 
 def package(limit: int = 0, **fields) -> PackageTier:
+    """Return package."""
     return PackageTier.objects.create(
         name="Reader",
         slug="reader",
@@ -61,11 +64,15 @@ def package(limit: int = 0, **fields) -> PackageTier:
 
 
 def hold(user, tier: PackageTier) -> None:
+    """Return hold."""
     UserPackage.objects.create(user=user, package=tier, source="admin")
 
 
 class TestContract:
+    """Contract tests."""
+
     def test_the_blog_resolves_the_contract_through_app_service(self):
+        """The blog resolves the contract through app service."""
         module = AppService.get("shop")
 
         assert module is api
@@ -85,13 +92,17 @@ class TestContract:
         )
 
     def test_the_sink_is_registered_and_derived(self):
+        """The sink is registered and derived."""
         row = CreditPrice.objects.get(sink_key="blog.featured_purchase")
 
         assert row.app == "blog"
 
 
 class TestAccess:
+    """Access tests."""
+
     def test_anonymous_readers_are_denied_with_the_credit_price(self):
+        """Anonymous readers are denied with the credit price."""
         from django.contrib.auth.models import AnonymousUser
 
         access = api.featured_blog_access(AnonymousUser(), POST, PRICE)
@@ -105,6 +116,7 @@ class TestAccess:
     def test_a_reader_without_a_package_is_denied_and_quoted_the_derived_price(
         self, user
     ):
+        """A reader without a package is denied and quoted the derived price."""
         access = api.featured_blog_access(user, POST, PRICE)
 
         assert not access.allowed
@@ -112,6 +124,7 @@ class TestAccess:
         assert access.reason
 
     def test_the_price_follows_the_wallet_rate(self, user):
+        """The price follows the wallet rate."""
         cfg = WalletSettings.get_solo()
         cfg.credits_per_currency = 40
         cfg.save()
@@ -119,10 +132,12 @@ class TestAccess:
         assert api.featured_blog_access(user, POST, PRICE).credit_price == 100
 
     def test_a_post_without_a_price_has_no_credit_price(self, user):
+        """A post without a price has no credit price."""
         assert api.featured_blog_access(user, POST, None).credit_price is None
         assert api.featured_blog_access(user, POST, Decimal(0)).credit_price is None
 
     def test_a_package_with_featured_blogs_unlocks_and_records_it_once(self, user):
+        """A package with featured blogs unlocks and records it once."""
         hold(user, package(limit=2))
 
         first = api.featured_blog_access(user, POST, PRICE)
@@ -133,6 +148,7 @@ class TestAccess:
         assert FeaturedBlogUnlock.objects.filter(user=user).count() == 1
 
     def test_the_package_quota_is_counted_per_article(self, user):
+        """The package quota is counted per article."""
         hold(user, package(limit=2))
 
         assert api.featured_blog_access(user, 1, PRICE).allowed
@@ -145,6 +161,7 @@ class TestAccess:
         assert api.featured_blog_access(user, 1, PRICE).allowed
 
     def test_the_quota_window_rolls_over(self, user):
+        """The quota window rolls over."""
         hold(user, package(limit=1, window="day"))
         FeaturedBlogUnlock.objects.create(
             user=user, post_id=1, unlocked_at=timezone.now() - timedelta(days=3)
@@ -153,11 +170,13 @@ class TestAccess:
         assert api.featured_blog_access(user, 2, PRICE).allowed
 
     def test_zero_limit_means_unlimited(self, user):
+        """Zero limit means unlimited."""
         hold(user, package(limit=0))
 
         assert all(api.featured_blog_access(user, n, PRICE).allowed for n in range(6))
 
     def test_a_package_without_featured_blogs_does_not_unlock(self, user):
+        """A package without featured blogs does not unlock."""
         tier = package()
         tier.applies_to_featured_blog = False
         tier.save()
@@ -168,7 +187,10 @@ class TestAccess:
 
 
 class TestPurchase:
+    """Purchase tests."""
+
     def test_buying_spends_the_derived_credits_and_grants_lifetime_access(self, funded):
+        """Buying spends the derived credits and grants lifetime access."""
         result = api.purchase_featured_blog(funded, POST, PRICE, "k1")
 
         assert (result.allowed, result.via) == (True, "purchase")
@@ -181,6 +203,7 @@ class TestPurchase:
         assert api.purchased_featured_blog_ids(funded) == [POST]
 
     def test_the_same_key_is_idempotent(self, funded):
+        """The same key is idempotent."""
         api.purchase_featured_blog(funded, POST, PRICE, "k1")
         again = api.purchase_featured_blog(funded, POST, PRICE, "k1")
 
@@ -189,6 +212,7 @@ class TestPurchase:
         assert FeaturedBlogPurchase.objects.count() == 1
 
     def test_another_key_for_an_owned_post_never_charges_twice(self, funded):
+        """Another key for an owned post never charges twice."""
         api.purchase_featured_blog(funded, POST, PRICE, "k1")
         again = api.purchase_featured_blog(funded, POST, PRICE, "k2")
 
@@ -196,6 +220,7 @@ class TestPurchase:
         assert wallet.balance(funded) == 75
 
     def test_a_key_cannot_be_replayed_by_another_account(self, funded, other):
+        """A key cannot be replayed by another account."""
         api.purchase_featured_blog(funded, POST, PRICE, "k1")
         wallet.credit(other, 100, reason=wallet.LedgerReason.ADJUSTMENT, key="s2")
 
@@ -205,6 +230,7 @@ class TestPurchase:
         assert wallet.balance(other) == 100
 
     def test_not_enough_credits_charges_and_records_nothing(self, user):
+        """Not enough credits charges and records nothing."""
         wallet.credit(user, 10, reason=wallet.LedgerReason.ADJUSTMENT, key="tiny")
 
         result = api.purchase_featured_blog(user, POST, PRICE, "k1")
@@ -219,6 +245,7 @@ class TestPurchase:
         assert not FeaturedBlogPurchase.objects.exists()
 
     def test_a_package_holder_is_never_charged(self, funded):
+        """A package holder is never charged."""
         hold(funded, package(limit=3))
 
         result = api.purchase_featured_blog(funded, POST, PRICE, "k1")
@@ -229,6 +256,7 @@ class TestPurchase:
         assert FeaturedBlogUnlock.objects.filter(user=funded).count() == 1
 
     def test_a_holder_whose_quota_is_used_up_may_buy(self, funded):
+        """A holder whose quota is used up may buy."""
         hold(funded, package(limit=1))
         api.featured_blog_access(funded, 1, PRICE)
 
@@ -238,12 +266,14 @@ class TestPurchase:
         assert wallet.balance(funded) == 75
 
     def test_a_post_without_a_price_cannot_be_bought(self, funded):
+        """A post without a price cannot be bought."""
         result = api.purchase_featured_blog(funded, POST, None, "k1")
 
         assert (result.allowed, result.via) == (False, "unavailable")
         assert wallet.balance(funded) == 100
 
     def test_anonymous_visitors_cannot_buy(self):
+        """Anonymous visitors cannot buy."""
         from django.contrib.auth.models import AnonymousUser
 
         result = api.purchase_featured_blog(AnonymousUser(), POST, PRICE, "k1")
@@ -251,6 +281,7 @@ class TestPurchase:
         assert not result.allowed
 
     def test_a_disabled_sink_means_credits_are_unavailable(self, funded):
+        """A disabled sink means credits are unavailable."""
         CreditPrice.objects.filter(sink_key="blog.featured_purchase").update(
             enabled=False
         )
@@ -261,6 +292,8 @@ class TestPurchase:
         assert wallet.balance(funded) == 100
 
     def test_a_failure_after_the_spend_rolls_the_spend_back(self, funded, monkeypatch):
+        """A failure after the spend rolls the spend back."""
+
         def explode(**kwargs):
             raise RuntimeError("database went away")
 
@@ -275,6 +308,7 @@ class TestPurchase:
         ).exists()
 
     def test_the_unique_constraints_hold_at_the_database(self, funded):
+        """The unique constraints hold at the database."""
         FeaturedBlogPurchase.objects.create(
             user=funded, post_id=POST, credits=5, key="a"
         )
@@ -285,6 +319,7 @@ class TestPurchase:
             )
 
     def test_buyers_are_listed_for_the_blog_admin(self, funded):
+        """Buyers are listed for the blog admin."""
         api.purchase_featured_blog(funded, POST, PRICE, "k1")
 
         rows = api.featured_blog_buyers(POST)
@@ -294,7 +329,10 @@ class TestPurchase:
 
 
 class TestPackageModelAndAdmin:
+    """Package model and admin tests."""
+
     def test_a_limit_needs_the_item_type(self):
+        """A limit needs the item type."""
         tier = PackageTier(
             name="Odd",
             slug="odd",
@@ -306,12 +344,14 @@ class TestPackageModelAndAdmin:
             tier.clean()
 
     def test_the_summary_mentions_featured_blogs(self):
+        """The summary mentions featured blogs."""
         tier = package(limit=5)
 
         assert "5 articles of featured blogs" in tier.summary()
         assert "featured blogs" in package_unlimited_summary()
 
     def test_the_package_admin_has_the_fields_and_purchases_are_read_only(self, staff):
+        """The package admin has the fields and purchases are read only."""
         from django.test import Client
         from django.urls import reverse
 
@@ -332,6 +372,7 @@ class TestPackageModelAndAdmin:
 
 
 def package_unlimited_summary() -> str:
+    """Return package unlimited summary."""
     return PackageTier(
         name="Unlimited readers", slug="ur", applies_to_featured_blog=True
     ).summary()

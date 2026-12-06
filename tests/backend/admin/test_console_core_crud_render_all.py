@@ -12,9 +12,7 @@ import re
 from typing import Any
 
 import pytest
-from django.contrib import admin
 from django.contrib.admin.views.main import ChangeList
-from django.contrib.auth import get_user_model
 from django.db import models
 from django.test import Client, RequestFactory
 from django.urls import reverse
@@ -27,10 +25,18 @@ from apps.core.admin_filters import (
     RangeNumericFilter,
     TextFilter,
 )
-from tests.backend.admin.admin_model_factory import CannotBuild, admin_pk, build_row
+from apps.core.utils.managers import default_manager
+from apps.users.models import CustomUser
+from tests.backend.admin.admin_model_factory import (
+    CannotBuild,
+    admin_pk,
+    build_row,
+    registered_admins,
+)
 
+REGISTERED_ADMINS = registered_admins()
 REGISTERED: list[type[models.Model]] = sorted(
-    admin.site._registry, key=lambda model: model._meta.label_lower
+    REGISTERED_ADMINS, key=lambda model: model._meta.label_lower
 )
 
 INLINE_SCRIPT = re.compile(
@@ -50,10 +56,12 @@ MODES: dict[str, dict[str, str]] = {
 }
 
 
-@pytest.fixture
-def superuser(db, settings):
+@pytest.fixture(name="superuser")
+def fixture_superuser(db, settings):
+    """Provide superuser."""
+    del db  # requested for its side effect
     settings.STAFF_MFA_REQUIRED = False
-    return get_user_model().objects.create_superuser(
+    return CustomUser.objects.create_superuser(
         username="crud-all-admin",
         email="crud-all-admin@example.test",
         password="x-test-password-123",
@@ -61,8 +69,9 @@ def superuser(db, settings):
     )
 
 
-@pytest.fixture
-def client(superuser) -> Client:
+@pytest.fixture(name="client")
+def fixture_client(superuser) -> Client:
+    """Provide client."""
     test_client = Client()
     test_client.force_login(superuser)
     return test_client
@@ -150,8 +159,9 @@ def _filter_urls(model_admin, user, base: str) -> list[str]:
 def test_changelist_renders_with_search_sort_filters_and_paging(
     model, client, superuser
 ):
+    """Changelist renders with search sort filters and paging."""
     label = model._meta.label_lower
-    model_admin = admin.site._registry[model]
+    model_admin = REGISTERED_ADMINS[model]
     base = reverse(_name(model, "changelist"))
     _row(model)
     _get(client, base, f"{label} list")
@@ -192,8 +202,9 @@ def test_changelist_renders_with_search_sort_filters_and_paging(
 @pytest.mark.parametrize("model", REGISTERED, ids=lambda m: m._meta.label_lower)
 @pytest.mark.django_db
 def test_form_history_and_delete_pages_render_in_every_mode(model, client, superuser):
+    """Form history and delete pages render in every mode."""
     label = model._meta.label_lower
-    model_admin = admin.site._registry[model]
+    model_admin = REGISTERED_ADMINS[model]
     request = _request_for(superuser)
     if model_admin.has_add_permission(request):
         add = reverse(_name(model, "add"))
@@ -217,8 +228,9 @@ def test_form_history_and_delete_pages_render_in_every_mode(model, client, super
 def test_bulk_delete_confirmation_is_csrf_protected_and_never_deletes(
     model, client, superuser
 ):
+    """Bulk delete confirmation is CSRF protected and never deletes."""
     label = model._meta.label_lower
-    model_admin = admin.site._registry[model]
+    model_admin = REGISTERED_ADMINS[model]
     instance = _row(model)
     if instance is None or not model_admin.has_delete_permission(
         _request_for(superuser), instance
@@ -237,4 +249,4 @@ def test_bulk_delete_confirmation_is_csrf_protected_and_never_deletes(
             html = _check(response, f"{label} bulk delete", mode)
             if "delete_selected_confirmation" in html or 'name="post"' in html:
                 assert "csrfmiddlewaretoken" in html
-    assert model._default_manager.filter(pk=instance.pk).exists(), label
+    assert default_manager(model).filter(pk=instance.pk).exists(), label

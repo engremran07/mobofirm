@@ -2,6 +2,6 @@
 {% load i18n %}
 {# Tags-owned content for the staff dialog shell: the impact of a merge. #}
 {% block dialog_body %}
-  <p class="mb-0">{% blocktranslate count counter=affected with from=source.name to=target.name %}This will change <strong>{{ counter }} article</strong>. Every article tagged <strong>{{ from }}</strong> will be tagged <strong>{{ to }}</strong> instead, and <strong>{{ from }}</strong> will be retired.{% plural %}This will change <strong>{{ counter }} articles</strong>. Every article tagged <strong>{{ from }}</strong> will be tagged <strong>{{ to }}</strong> instead, and <strong>{{ from }}</strong> will be retired.{% endblocktranslate %}</p>
-  <p class="small text-body-secondary mb-0">{% translate "This cannot be undone from the tag manager." %}</p>
+    <p class="mb-0">{% blocktranslate count counter=affected with from=source.name to=target.name %}This will change <strong>{{ counter }} article</strong>. Every article tagged <strong>{{ from }}</strong> will be tagged <strong>{{ to }}</strong> instead, and <strong>{{ from }}</strong> will be retired.{% plural %}This will change <strong>{{ counter }} articles</strong>. Every article tagged <strong>{{ from }}</strong> will be tagged <strong>{{ to }}</strong> instead, and <strong>{{ from }}</strong> will be retired.{% endblocktranslate %}</p>
+    <p class="small text-body-secondary mb-0">{% translate "This cannot be undone from the tag manager." %}</p>
 {% endblock %}

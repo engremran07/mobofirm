@@ -1,8 +1,9 @@
+"""Tests for public catalog."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
@@ -13,6 +14,7 @@ from django.utils import timezone
 from apps.blog.models import Post, PostStatus
 from apps.firmwares.chipsets import create_chipset_record
 from apps.firmwares.models import (
+    BaseFirmware,
     Brand,
     EngineeringFirmware,
     FirmwarePackageFormat,
@@ -26,9 +28,12 @@ from apps.firmwares.models import (
     Variant,
 )
 from apps.firmwares.sitemaps import FirmwareFileSitemap
+from apps.users.models import CustomUser
 
 
 class CatalogTestCase(TestCase):
+    """Catalog test case."""
+
     def setUp(self):
         self.brand = Brand.objects.create(name="Catalog Brand", slug="catalog-brand")
         self.chipset = create_chipset_record(
@@ -46,7 +51,10 @@ class CatalogTestCase(TestCase):
             cpu="Octa-core 2x2.2 GHz",
         )
 
-    def firmware(self, name, model_class=OfficialFirmware, **extra):
+    def firmware(
+        self, name, model_class: type[BaseFirmware] = OfficialFirmware, **extra
+    ):
+        """Return firmware."""
         values = {
             "original_file_name": name,
             "stored_file_path": f"/firmware/{name}",
@@ -58,7 +66,8 @@ class CatalogTestCase(TestCase):
         return model_class.objects.create(**values)
 
     def publish_guide(self, title="Public guide", status=PostStatus.PUBLISHED):
-        author = get_user_model().objects.create_user(
+        """Publish guide."""
+        author = CustomUser.objects.create_user(
             username=f"guide-{title.lower().replace(' ', '-')}",
             email=f"{title.lower().replace(' ', '-')}@example.test",
         )
@@ -87,7 +96,10 @@ class CatalogTestCase(TestCase):
 
 
 class ReviewBoundaryTests(CatalogTestCase):
+    """Review boundary tests."""
+
     def test_autocomplete_lists_only_reviewed_active_firmware_of_every_category(self):
+        """Autocomplete lists only reviewed active firmware of every category."""
         self.firmware("public-official.zip")
         self.firmware("public-engineering.zip", EngineeringFirmware)
         self.firmware("secret-pending.zip", is_verified=False)
@@ -107,6 +119,7 @@ class ReviewBoundaryTests(CatalogTestCase):
         self.assertEqual(hidden.json()["results"], [])
 
     def test_autocomplete_finds_chipsets_and_tolerates_a_bad_limit(self):
+        """Autocomplete finds chipsets and tolerates a bad limit."""
         response = self.client.get(
             reverse("firmwares:api_search_autocomplete"),
             {"q": "helio", "type": "chipsets", "limit": "not-a-number"},
@@ -121,6 +134,7 @@ class ReviewBoundaryTests(CatalogTestCase):
         )
 
     def test_stats_api_hides_unreviewed_firmware(self):
+        """Stats API hides unreviewed firmware."""
         public = self.firmware("stats-public.zip")
         pending = self.firmware("stats-pending.zip", is_verified=False)
 
@@ -135,6 +149,7 @@ class ReviewBoundaryTests(CatalogTestCase):
         self.assertEqual(missing.status_code, 404)
 
     def test_sitemap_lists_only_public_firmware_including_unclassified(self):
+        """Sitemap lists only public firmware including unclassified."""
         public = self.firmware("map-public.zip")
         unclassified = self.firmware("map-unclassified.zip", UnclassifiedFirmware)
         self.firmware("map-pending.zip", is_verified=False)
@@ -155,6 +170,7 @@ class ReviewBoundaryTests(CatalogTestCase):
         )
 
     def test_firmware_without_a_brand_still_renders_its_detail_page(self):
+        """Firmware without a brand still renders its detail page."""
         firmware = self.firmware("no-brand.zip", brand=None)
 
         response = self.client.get(
@@ -166,7 +182,10 @@ class ReviewBoundaryTests(CatalogTestCase):
 
 
 class RoutingTests(CatalogTestCase):
+    """Routing tests."""
+
     def test_fixed_routes_win_over_the_brand_catch_all(self):
+        """Fixed routes win over the brand catch all."""
         self.assertEqual(resolve("/firmwares/chipsets/").url_name, "chipset_list")
         self.assertEqual(
             resolve(f"/firmwares/chipsets/{self.chipset.slug}/").url_name,
@@ -176,7 +195,16 @@ class RoutingTests(CatalogTestCase):
         self.assertEqual(resolve("/firmwares/guides/").url_name, "flashing_guides")
         self.assertEqual(resolve("/firmwares/catalog-brand/").url_name, "brand_detail")
 
+    def test_tool_and_guide_listings_accept_safe_methods_and_reject_post(self):
+        """Tool and guide listings accept safe methods and reject post."""
+        for name in ("firmwares:flashing_tools", "firmwares:flashing_guides"):
+            with self.subTest(name=name):
+                url = reverse(name)
+                self.assertEqual(self.client.post(url).status_code, 405)
+                self.assertEqual(self.client.head(url).status_code, 200)
+
     def test_brand_slugs_cannot_shadow_fixed_routes(self):
+        """Brand slugs cannot shadow fixed routes."""
         for slug in ("chipsets", "tools", "guides", "search", "api", "browse"):
             with self.subTest(slug=slug):
                 with self.assertRaises(ValidationError):
@@ -186,6 +214,8 @@ class RoutingTests(CatalogTestCase):
 
 
 class BrandPageTests(CatalogTestCase):
+    """Brand page tests."""
+
     def setUp(self):
         super().setUp()
         self.brand.logo_url = "/static/img/brands/catalog-brand.svg"
@@ -205,6 +235,7 @@ class BrandPageTests(CatalogTestCase):
         self.publish_guide("Draft brand guide", PostStatus.DRAFT)
 
     def test_brand_page_shows_logo_categories_chipsets_tools_guides_and_links(self):
+        """Brand page shows logo categories chipsets tools guides and links."""
         response = self.client.get(
             reverse("firmwares:brand_detail", kwargs={"slug": self.brand.slug})
         )
@@ -228,6 +259,7 @@ class BrandPageTests(CatalogTestCase):
         self.assertEqual(response.context["models"][0].firmware_count, 2)
 
     def test_external_logo_urls_are_not_rendered_because_csp_would_block_them(self):
+        """External logo URLs are not rendered because CSP would block them."""
         Brand.objects.filter(pk=self.brand.pk).update(
             logo_url="https://cdn.example.test/logo.svg"
         )
@@ -239,6 +271,7 @@ class BrandPageTests(CatalogTestCase):
         self.assertNotContains(response, "cdn.example.test")
 
     def test_models_are_paginated(self):
+        """Models are paginated."""
         for index in range(30):
             Model.objects.create(
                 brand=self.brand, name=f"Extra {index:02d}", slug=f"extra-{index:02d}"
@@ -254,6 +287,8 @@ class BrandPageTests(CatalogTestCase):
         self.assertContains(first, "Page 1 of 2")
 
     def test_brand_list_query_count_does_not_grow_with_brands(self):
+        """Brand list query count does not grow with brands."""
+
         def count_queries():
             with CaptureQueriesContext(connection) as queries:
                 response = self.client.get(reverse("firmwares:brand_list"))
@@ -276,6 +311,7 @@ class BrandPageTests(CatalogTestCase):
         self.assertEqual(count_queries(), baseline)
 
     def test_brand_detail_query_count_does_not_grow_with_models(self):
+        """Brand detail query count does not grow with models."""
         url = reverse("firmwares:brand_detail", kwargs={"slug": self.brand.slug})
 
         def count_queries():
@@ -297,7 +333,10 @@ class BrandPageTests(CatalogTestCase):
 
 
 class ChipsetPageTests(CatalogTestCase):
+    """Chipset page tests."""
+
     def test_chipset_list_and_detail_pages(self):
+        """Chipset list and detail pages."""
         other_brand = Brand.objects.create(name="Other Chip Brand", slug="other-chip")
         other_model = Model.objects.create(
             brand=other_brand, name="Other", slug="other", chipset="MediaTek Helio G99"
@@ -348,6 +387,7 @@ class ChipsetPageTests(CatalogTestCase):
         )
 
     def test_unisoc_detail_explains_historical_names_and_lists_aliases(self):
+        """Unisoc detail explains historical names and lists aliases."""
         chipset = create_chipset_record(
             vendor="Unisoc",
             name="SC9863A",
@@ -367,6 +407,7 @@ class ChipsetPageTests(CatalogTestCase):
         self.assertContains(response, "RDA Microelectronics SC9863A")
 
     def test_unknown_chipset_is_a_404_and_search_filters_the_list(self):
+        """Unknown chipset is a 404 and search filters the list."""
         create_chipset_record(
             vendor="Qualcomm", name="Snapdragon 680", slug="qualcomm-snapdragon-680"
         )
@@ -384,7 +425,10 @@ class ChipsetPageTests(CatalogTestCase):
 
 
 class BrowseTests(CatalogTestCase):
+    """Browse tests."""
+
     def test_browse_paginates_across_categories_newest_first(self):
+        """Browse paginates across categories newest first."""
         for index in range(13):
             self.firmware(f"page-official-{index:02d}.zip")
         for index in range(12):
@@ -403,6 +447,7 @@ class BrowseTests(CatalogTestCase):
         self.assertEqual(types, {"official", "engineering"})
 
     def test_browse_does_not_load_every_record(self):
+        """Browse does not load every record."""
         for index in range(30):
             self.firmware(f"bounded-{index:02d}.zip")
 
@@ -412,6 +457,7 @@ class BrowseTests(CatalogTestCase):
         self.assertLess(len(queries), 25)
 
     def test_browse_filters_by_chipset_slug_type_and_package_format(self):
+        """Browse filters by chipset slug type and package format."""
         match = self.firmware(
             "filter-match.zip", package_format=FirmwarePackageFormat.FULL_OTA
         )
@@ -440,6 +486,7 @@ class BrowseTests(CatalogTestCase):
         self.assertContains(response, "MediaTek Helio G99")
 
     def test_invalid_type_is_a_404(self):
+        """Invalid type is a 404."""
         self.assertEqual(
             self.client.get(reverse("firmwares:browse"), {"type": "bogus"}).status_code,
             404,
@@ -447,7 +494,10 @@ class BrowseTests(CatalogTestCase):
 
 
 class ModelPageTests(CatalogTestCase):
+    """Model page tests."""
+
     def test_model_page_renders_specifications_chipset_and_grouped_firmware(self):
+        """Model page renders specifications chipset and grouped firmware."""
         self.firmware("model-official.zip")
         self.firmware("model-engineering.zip", EngineeringFirmware)
         self.firmware("model-hidden.zip", is_verified=False)
@@ -473,6 +523,8 @@ class ModelPageTests(CatalogTestCase):
 
 
 class ToolsAndGuidesHubTests(CatalogTestCase):
+    """Tools and guides hub tests."""
+
     def setUp(self):
         super().setUp()
         category = FlashingToolCategory.objects.create(name="Hub", slug="hub")
@@ -485,6 +537,7 @@ class ToolsAndGuidesHubTests(CatalogTestCase):
         self.guide.template.recommended_tools.add(self.tool)
 
     def test_hub_lists_tools_and_only_published_guides(self):
+        """Hub lists tools and only published guides."""
         response = self.client.get(reverse("firmwares:flashing_tools"))
 
         self.assertContains(response, "Hub Tool")
@@ -492,6 +545,7 @@ class ToolsAndGuidesHubTests(CatalogTestCase):
         self.assertNotContains(response, "Draft hub guide")
 
     def test_guides_page_filters_and_hides_drafts(self):
+        """Guides page filters and hides drafts."""
         url = reverse("firmwares:flashing_guides")
 
         listing = self.client.get(url)
@@ -504,6 +558,7 @@ class ToolsAndGuidesHubTests(CatalogTestCase):
         self.assertContains(by_brand, "Live hub guide")
 
     def test_tool_detail_shows_chipsets_and_never_leaks_draft_guides(self):
+        """Tool detail shows chipsets and never leaks draft guides."""
         response = self.client.get(
             reverse("firmwares:flashing_tool_detail", kwargs={"slug": self.tool.slug})
         )

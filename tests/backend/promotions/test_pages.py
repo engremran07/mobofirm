@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from io import StringIO
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
@@ -24,10 +25,12 @@ HX = {"HX-Request": "true"}
 
 
 def offer_url(promotion: Promotion) -> str:
+    """Return offer URL."""
     return reverse("promotions:offer", kwargs={"slug": promotion.slug})
 
 
 def claim_url(promotion: Promotion) -> str:
+    """Claim URL."""
     return reverse("promotions:claim", kwargs={"slug": promotion.slug})
 
 
@@ -37,6 +40,7 @@ def claim_url(promotion: Promotion) -> str:
 def test_the_index_lists_running_and_recently_ended_offers_but_not_drafts(
     make_promotion: Any, client: Client
 ) -> None:
+    """The index lists running and recently ended offers but not drafts."""
     running = make_promotion(name="Running offer")
     ended = make_promotion(name="Finished offer")
     lifecycle.end_now(ended)
@@ -49,6 +53,7 @@ def test_the_index_lists_running_and_recently_ended_offers_but_not_drafts(
 
 
 def test_the_index_is_friendly_when_nothing_runs(client: Client) -> None:
+    """The index is friendly when nothing runs."""
     response = client.get(reverse("promotions:index"))
 
     assert response.status_code == 200
@@ -58,6 +63,7 @@ def test_the_index_is_friendly_when_nothing_runs(client: Client) -> None:
 def test_an_offer_page_shows_terms_effect_and_audience(
     make_promotion: Any, client: Client
 ) -> None:
+    """An offer page shows terms effect and audience."""
     promotion = make_promotion(
         name="Launch bonus",
         description="Extra files for everyone.",
@@ -77,6 +83,7 @@ def test_an_offer_page_shows_terms_effect_and_audience(
 def test_drafts_and_unknown_offers_are_not_public(
     make_promotion: Any, client: Client, user: Any, make_live: bool
 ) -> None:
+    """Drafts and unknown offers are not public."""
     draft = make_promotion(live=make_live)
 
     assert client.get(offer_url(draft)).status_code == 404
@@ -91,6 +98,7 @@ def test_drafts_and_unknown_offers_are_not_public(
 def test_staff_can_preview_a_draft(
     make_promotion: Any, client: Client, staff: Any
 ) -> None:
+    """Staff can preview a draft."""
     draft = make_promotion(live=False)
     client.force_login(staff)
 
@@ -103,6 +111,7 @@ def test_staff_can_preview_a_draft(
 def test_the_offer_page_reflects_the_visitor_state(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """The offer page reflects the visitor state."""
     promotion = make_promotion()
     client.force_login(user)
 
@@ -123,6 +132,7 @@ def test_the_offer_page_reflects_the_visitor_state(
 def test_the_earn_offer_shows_progress_like_two_of_three_approved_uploads(
     make_promotion: Any, premium: Any, client: Client, user: Any, staff: Any
 ) -> None:
+    """The earn offer shows progress like two of three approved uploads."""
     from apps.core.events.bus import event_bus
 
     promotion = make_promotion(
@@ -147,6 +157,7 @@ def test_the_earn_offer_shows_progress_like_two_of_three_approved_uploads(
 def test_not_eligible_and_unverified_visitors_are_told_why(
     make_promotion: Any, client: Client, make_user: Any
 ) -> None:
+    """Not eligible and unverified visitors are told why."""
     sellers_only = make_promotion(audience="sellers")
     open_offer = make_promotion()
     client.force_login(make_user("plain"))
@@ -165,6 +176,7 @@ def test_not_eligible_and_unverified_visitors_are_told_why(
 def test_page_views_count_once_per_visitor_and_banner_clicks_are_tracked(
     make_promotion: Any, client: Client
 ) -> None:
+    """Page views count once per visitor and banner clicks are tracked."""
     from django.core.cache import cache
 
     cache.clear()
@@ -177,10 +189,31 @@ def test_page_views_count_once_per_visitor_and_banner_clicks_are_tracked(
     assert (promotion.page_views, promotion.announcement_clicks) == (1, 1)
 
 
+def test_anonymous_view_deduplication_does_not_store_raw_ip(
+    make_promotion: Any, client: Client
+) -> None:
+    """Anonymous view deduplication does not store raw IP."""
+    promotion = make_promotion()
+    remote_ip = "203.0.113.42"
+
+    with (
+        patch("apps.promotions.views.cache.add", side_effect=[True, False]) as add,
+        patch("apps.promotions.views.record_offer_view") as record_offer_view,
+    ):
+        client.get(offer_url(promotion), REMOTE_ADDR=remote_ip)
+        client.get(offer_url(promotion), REMOTE_ADDR=remote_ip)
+
+    keys = [call.args[0] for call in add.call_args_list]
+    assert keys[0] == keys[1]
+    assert remote_ip not in keys[0]
+    record_offer_view.assert_called_once()
+
+
 # ---------------------------------------------------------------- claim dialog
 
 
 def test_the_claim_dialog_requires_sign_in(make_promotion: Any, client: Client) -> None:
+    """The claim dialog requires sign in."""
     promotion = make_promotion()
 
     page = client.get(claim_url(promotion))
@@ -193,6 +226,7 @@ def test_the_claim_dialog_requires_sign_in(make_promotion: Any, client: Client) 
 def test_the_claim_dialog_explains_the_offer_before_confirming(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """The claim dialog explains the offer before confirming."""
     promotion = make_promotion(terms="One per person", description="Bonus for you.")
     client.force_login(user)
 
@@ -206,6 +240,7 @@ def test_the_claim_dialog_explains_the_offer_before_confirming(
 def test_confirming_claims_the_offer_and_redirects_back(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """Confirming claims the offer and redirects back."""
     promotion = make_promotion()
     client.force_login(user)
 
@@ -220,6 +255,7 @@ def test_confirming_claims_the_offer_and_redirects_back(
 def test_a_claim_without_the_csrf_token_is_rejected(
     make_promotion: Any, user: Any
 ) -> None:
+    """A claim without the CSRF token is rejected."""
     promotion = make_promotion()
     strict = Client(enforce_csrf_checks=True)
     strict.force_login(user)
@@ -233,6 +269,7 @@ def test_a_claim_without_the_csrf_token_is_rejected(
 def test_a_rule_violation_stays_inside_the_dialog(
     make_promotion: Any, client: Client, make_user: Any
 ) -> None:
+    """A rule violation stays inside the dialog."""
     promotion = make_promotion(max_claims_total=1)
     claim(make_user("early"), promotion)
     late = make_user("late")
@@ -248,6 +285,7 @@ def test_a_rule_violation_stays_inside_the_dialog(
 def test_ineligible_visitors_see_a_close_only_dialog(
     make_promotion: Any, client: Client, make_user: Any
 ) -> None:
+    """Ineligible visitors see a close only dialog."""
     promotion = make_promotion(audience="sellers")
     client.force_login(make_user("plain"))
 
@@ -262,6 +300,7 @@ def test_ineligible_visitors_see_a_close_only_dialog(
 def test_claims_belong_to_the_signed_in_account_only(
     make_promotion: Any, user: Any, other: Any
 ) -> None:
+    """Claims belong to the signed in account only."""
     promotion = make_promotion()
     for account in (user, other):
         client = Client()
@@ -277,6 +316,7 @@ def test_claims_belong_to_the_signed_in_account_only(
 def test_an_unpublished_offer_has_no_claim_dialog(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """An unpublished offer has no claim dialog."""
     draft = make_promotion(live=False)
     client.force_login(user)
 
@@ -287,6 +327,7 @@ def test_an_unpublished_offer_has_no_claim_dialog(
 def test_the_earn_reward_can_be_taken_from_the_dialog_when_ready(
     make_promotion: Any, premium: Any, client: Client, user: Any, staff: Any
 ) -> None:
+    """The earn reward can be taken from the dialog when ready."""
     from apps.promotions.models import PromotionStatus
     from apps.shop import services as shop_services
     from apps.shop.models import PackageTier
@@ -323,12 +364,14 @@ def test_the_earn_reward_can_be_taken_from_the_dialog_when_ready(
 
 
 def banner_html(client: Client) -> str:
+    """Return banner HTML."""
     return client.get(reverse("shop:pricing")).content.decode()
 
 
 def test_a_running_promotion_shows_a_site_banner_with_its_call_to_action(
     make_promotion: Any, client: Client
 ) -> None:
+    """A running promotion shows a site banner with its call to action."""
     promotion = make_promotion(headline="Free downloads this week")
 
     html = banner_html(client)
@@ -340,6 +383,7 @@ def test_a_running_promotion_shows_a_site_banner_with_its_call_to_action(
 def test_the_banner_respects_the_audience_and_disappears_when_the_offer_ends(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """The banner respects the audience and disappears when the offer ends."""
     sellers = make_promotion(audience="sellers", headline="Sellers only")
     everyone = make_promotion(headline="For everyone")
 
@@ -356,6 +400,7 @@ def test_the_banner_respects_the_audience_and_disappears_when_the_offer_ends(
 def test_a_signed_in_only_banner_is_hidden_from_visitors(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """A signed in only banner is hidden from visitors."""
     make_promotion(audience="verified_email", headline="Verified members")
 
     assert "Verified members" not in banner_html(client)
@@ -366,6 +411,7 @@ def test_a_signed_in_only_banner_is_hidden_from_visitors(
 def test_claiming_hides_the_banner_for_that_user(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """Claiming hides the banner for that user."""
     promotion = make_promotion(headline="Claim me")
     client.force_login(user)
     assert "Claim me" in banner_html(client)
@@ -378,6 +424,7 @@ def test_claiming_hides_the_banner_for_that_user(
 def test_dismissing_a_banner_hides_it_in_this_browser(
     make_promotion: Any, client: Client
 ) -> None:
+    """Dismissing a banner hides it in this browser."""
     promotion = make_promotion(headline="Dismiss me")
     banner = Promotion.objects.get().announcement
     assert banner is not None
@@ -395,6 +442,7 @@ def test_dismissing_a_banner_hides_it_in_this_browser(
 def test_dismissing_without_javascript_redirects_safely(
     make_promotion: Any, client: Client
 ) -> None:
+    """Dismissing without javascript redirects safely."""
     make_promotion()
     banner = Announcement.objects.get()
     url = reverse("users:dismiss_announcement", kwargs={"pk": banner.pk})
@@ -411,6 +459,7 @@ def test_dismissing_without_javascript_redirects_safely(
 def test_banner_impressions_count_once_per_signed_in_session(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """Banner impressions count once per signed in session."""
     promotion = make_promotion()
     client.force_login(user)
 
@@ -422,6 +471,7 @@ def test_banner_impressions_count_once_per_signed_in_session(
 
 
 def test_the_banner_link_must_be_a_local_path_or_https() -> None:
+    """The banner link must be a local path or HTTPS."""
     from django.core.exceptions import ValidationError
 
     from apps.users.models import validate_announcement_link
@@ -439,6 +489,7 @@ def test_the_banner_link_must_be_a_local_path_or_https() -> None:
 def test_my_contributions_quota_panel_lists_running_offers_and_the_quota_source(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """My contributions quota panel lists running offers and the quota source."""
     promotion = make_promotion(name="Launch bonus", headline="x")
     client.force_login(user)
 
@@ -454,6 +505,7 @@ def test_my_contributions_quota_panel_lists_running_offers_and_the_quota_source(
 def test_ways_to_earn_lists_running_offers(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """Ways to earn lists running offers."""
     make_promotion(name="Earn extra")
     client.force_login(user)
 
@@ -465,6 +517,7 @@ def test_ways_to_earn_lists_running_offers(
 def test_panels_render_nothing_when_the_app_is_disabled(
     make_promotion: Any, client: Client, user: Any
 ) -> None:
+    """Panels render nothing when the app is disabled."""
     make_promotion(name="Hidden when off")
     registry = AppRegistry.get_solo()
     registry.promotions_enabled = False
@@ -485,6 +538,7 @@ def test_panels_render_nothing_when_the_app_is_disabled(
 def test_the_search_provider_lists_only_running_public_offers(
     make_promotion: Any,
 ) -> None:
+    """The search provider lists only running public offers."""
     make_promotion(name="Summer launch bonus")
     make_promotion(name="Winter launch draft", live=False)
 
@@ -495,6 +549,7 @@ def test_the_search_provider_lists_only_running_public_offers(
 
 
 def test_an_ad_campaign_follows_the_offer_it_promotes(make_promotion: Any) -> None:
+    """An ad campaign follows the offer it promotes."""
     promotion = make_promotion()
     campaign = Campaign.objects.create(name="Promote it", promotion=promotion)
 
@@ -510,6 +565,7 @@ def test_an_ad_campaign_follows_the_offer_it_promotes(make_promotion: Any) -> No
 
 
 def test_the_dashboard_counts_running_campaigns(make_promotion: Any) -> None:
+    """The dashboard counts running campaigns."""
     from apps.core.admin_dashboard import build_kpis, compute_metrics
 
     make_promotion()
@@ -522,7 +578,9 @@ def test_the_dashboard_counts_running_campaigns(make_promotion: Any) -> None:
 # ---------------------------------------------------------------- seed command
 
 
-def test_the_seed_command_creates_disabled_drafts_and_is_idempotent(db: Any) -> None:
+@pytest.mark.usefixtures("db")
+def test_the_seed_command_creates_disabled_drafts_and_is_idempotent() -> None:
+    """The seed command creates disabled drafts and is idempotent."""
     out = StringIO()
 
     call_command("seed_launch_offers", stdout=out)
@@ -541,6 +599,7 @@ def test_the_seed_command_creates_disabled_drafts_and_is_idempotent(db: Any) -> 
 def test_the_earn_seed_targets_the_best_public_package_when_one_exists(
     premium: Any,
 ) -> None:
+    """The earn seed targets the best public package when one exists."""
     call_command("seed_launch_offers", stdout=StringIO())
 
     earn = Promotion.objects.get(slug="contribute-unlock-premium")

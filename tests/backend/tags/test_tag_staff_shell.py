@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -10,13 +9,16 @@ from django.urls import reverse
 from apps.blog.models import Post, PostStatus
 from apps.tags.models import Tag
 from apps.tags.models_keyword import KeywordProvider, KeywordSuggestion
+from apps.users.models import CustomUser
 
 PUBLIC_SHELL_MARKERS = ("site-container", "site-header", "build/site.")
 
 
 class TagStaffPageShellTests(TestCase):
+    """Tag staff page shell tests."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.staff = user_model.objects.create_user(
             username="ts-staff", email="ts-staff@example.test", is_staff=True
         )
@@ -44,6 +46,7 @@ class TagStaffPageShellTests(TestCase):
         self.client.force_login(self.staff)
 
     def pages(self) -> dict[str, str]:
+        """Return pages."""
         return {
             "Tag management": reverse("tags:manage"),
             "Review similar tags": reverse("tags:duplicates_review"),
@@ -55,6 +58,7 @@ class TagStaffPageShellTests(TestCase):
         }
 
     def test_every_staff_page_renders_in_the_admin_shell(self):
+        """Every staff page renders in the admin shell."""
         for title, url in self.pages().items():
             with self.subTest(page=title):
                 response = self.client.get(url)
@@ -70,12 +74,14 @@ class TagStaffPageShellTests(TestCase):
                     self.assertNotIn(marker, html)
 
     def test_manage_page_carries_the_dialog_slot_and_decision_forms(self):
+        """Manage page carries the dialog slot and decision forms."""
         response = self.client.get(reverse("tags:manage"))
         self.assertContains(response, 'id="console-dialog"')
         self.assertContains(response, "csrfmiddlewaretoken")
         self.assertContains(response, "Odd idea")
 
     def test_dialog_fallback_page_is_an_admin_page_with_the_same_form(self):
+        """Dialog fallback page is an admin page with the same form."""
         url = reverse("tags:reject_dialog", kwargs={"tag_id": self.suggestion.pk})
 
         response = self.client.get(url)
@@ -87,9 +93,10 @@ class TagStaffPageShellTests(TestCase):
         self.assertNotContains(response, "site-container")
 
     def test_staff_pages_are_denied_without_the_permission(self):
+        """Staff pages are denied without the permission."""
         member = Client()
         member.force_login(
-            get_user_model().objects.create_user(
+            CustomUser.objects.create_user(
                 username="ts-member", email="ts-member@example.test", is_staff=True
             )
         )

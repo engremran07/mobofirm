@@ -37,10 +37,21 @@
   .c-badge__dot { display: inline-block; }
 
   // Standalone status dot: <span class="c-status-dot" style-free; colour via c-status-dot--success|warning|danger>
-  .c-status-dot { display: inline-block; color: var(--mf-text-muted); }
+  .c-status-dot {
+    display: inline-block;
+    color: var(--mf-text-muted);
+  }
   .c-status-dot--success { color: var(--mf-success); }
   .c-status-dot--warning { color: var(--mf-warning); }
   .c-status-dot--danger { color: var(--mf-danger); }
 
-  .c-badge--sm { padding-inline: 0.5rem; font-size: 0.6875rem; }
+  .c-badge--sm {
+    padding-inline: 0.5rem;
+    font-size: 0.6875rem;
+  }
+
+  .c-badge--neutral {
+    --badge-ink: var(--mf-text-muted);
+    --badge-bg: var(--mf-neutral-soft);
+  }
 }

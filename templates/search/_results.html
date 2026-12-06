@@ -1,61 +1,75 @@
 {# Context: query, groups, total, did_you_mean, kind_filters, selected. Swapped into #search-results by HTMX. #}
 {% load search_tags %}
-<nav class="filter-bar search-filters" aria-label="Filter results by type">
-  <a class="chip-ui{% if not selected %} is-active{% endif %}"{% if not selected %} aria-current="true"{% endif %} href="{% url 'search:results' %}?q={{ query|urlencode }}">All</a>
-  {% for item in kind_filters %}
-    <a class="chip-ui{% if item.kind in selected %} is-active{% endif %}"{% if item.kind in selected %} aria-current="true"{% endif %} href="{% url 'search:results' %}?q={{ query|urlencode }}&amp;kinds={{ item.kind }}">{{ item.label }}</a>
-  {% endfor %}
+<nav class="filter-bar" aria-label="Filter results by type">
+    <a class="chip-ui{% if not selected %} is-active{% endif %}"{% if not selected %} aria-current="true"{% endif %}
+       href="{% url 'search:results' %}?q={{ query|urlencode }}">All</a>
+    {% for item in kind_filters %}
+        <a class="chip-ui{% if item.kind in selected %} is-active{% endif %}"{% if item.kind in selected %} aria-current="true"{% endif %}
+           href="{% url 'search:results' %}?q={{ query|urlencode }}&amp;kinds={{ item.kind }}">{{ item.label }}</a>
+    {% endfor %}
 </nav>
-{% if query %}{% include "components/did_you_mean.html" %}{% endif %}
+{% if query %}
+    {% include "components/did_you_mean.html" %}
+{% endif %}
 {% if not query %}
-  <div class="empty-ui search-empty">
-    <span class="empty-ui__icon"><i data-lucide="search" aria-hidden="true"></i></span>
-    <p class="empty-ui__title">What are you looking for?</p>
-    <p class="mb-0">Enter a device, brand, chipset, tool, firmware build, article, tag or page to search.</p>
-    <button type="button" class="btn btn-link btn-sm" data-recent-toggle="off" hidden>Turn off recent searches</button>
-  </div>
-  {% popular_blocks heading="Popular right now" %}
+    <div class="empty-ui">
+        <span class="empty-ui__icon"><i data-lucide="search" aria-hidden="true"></i></span>
+        <p class="empty-ui__title">What are you looking for?</p>
+        <p class="mb-0">Enter a device, brand, chipset, tool, firmware build, article, tag or page to search.</p>
+        <button type="button"
+                class="btn btn-link btn-sm"
+                data-recent-toggle="off"
+                hidden>Turn off recent searches</button>
+    </div>
+    {% popular_blocks heading="Popular right now" %}
 {% elif not groups %}
-  <div class="empty-ui search-empty" role="status">
-    <span class="empty-ui__icon"><i data-lucide="search-x" aria-hidden="true"></i></span>
-    <p class="empty-ui__title">No results</p>
-    <p class="mb-0">Nothing matched. Try fewer words, a model code or a brand name.</p>
-  </div>
-  {% popular_blocks heading="Popular right now" %}
+    <div class="empty-ui" role="status">
+        <span class="empty-ui__icon"><i data-lucide="search-x" aria-hidden="true"></i></span>
+        <p class="empty-ui__title">No results</p>
+        <p class="mb-0">Nothing matched. Try fewer words, a model code or a brand name.</p>
+    </div>
+    {% popular_blocks heading="Popular right now" %}
 {% else %}
-  <p class="search-summary" role="status"><strong>{{ total }}</strong> result{{ total|pluralize }} for “{{ query }}”.</p>
-  {% for group in groups %}
-    <section class="search-group" aria-labelledby="search-group-{{ group.kind }}">
-      <h2 id="search-group-{{ group.kind }}" class="search-group__title">
-        <span class="search-group__icon" aria-hidden="true"><i data-lucide="{{ group.icon }}"></i></span>{{ group.label_plural }}
-        <span class="search-group__count">{{ group.hits|length }}</span>
-      </h2>
-      <ul class="search-hits">
-        {% for hit in group.hits %}
-          <li class="search-hit">
-            {% if hit.url %}
-              <a class="search-hit__link" href="{{ hit.url }}"><span class="search-hit__title">{{ hit.title }}</span>{% if hit.subtitle %}<span class="search-hit__sub">{{ hit.subtitle }}</span>{% endif %}<i class="icon search-hit__go" data-lucide="arrow-right" aria-hidden="true"></i></a>
-            {% else %}
-              <span class="search-hit__link"><span class="search-hit__title">{{ hit.title }}</span>{% if hit.subtitle %}<span class="search-hit__sub">{{ hit.subtitle }}</span>{% endif %}</span>
+    <p class="search-summary"
+       role="status"><strong>{{ total }}</strong> result{{ total|pluralize }} for “{{ query }}”.</p>
+    {% for group in groups %}
+        <section class="search-group" aria-labelledby="search-group-{{ group.kind }}">
+            <h2 id="search-group-{{ group.kind }}" class="search-group__title">
+                <span class="search-group__icon"
+                      aria-hidden="true"><i data-lucide="{{ group.icon }}"></i></span>{{ group.label_plural }}
+                <span class="search-group__count">{{ group.hits|length }}</span>
+            </h2>
+            <ul class="search-hits">
+                {% for hit in group.hits %}
+                    <li class="search-hit">
+                        {% if hit.url %}
+                            <a class="search-hit__link" href="{{ hit.url }}"><span class="search-hit__title">{{ hit.title }}</span>{% if hit.subtitle %}<span class="search-hit__sub">{{ hit.subtitle }}</span>{% endif %}<i class="icon search-hit__go"
+                                                                                                                                                                                                                             data-lucide="arrow-right"
+                                                                                                                                                                                                                             aria-hidden="true"></i></a>
+                        {% else %}
+                            <span class="search-hit__link"><span class="search-hit__title">{{ hit.title }}</span>{% if hit.subtitle %}<span class="search-hit__sub">{{ hit.subtitle }}</span>{% endif %}</span>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if selected|length != 1 and group.hits|length >= 10 %}
+                <a class="btn btn-ghost btn-sm search-group__more"
+                   href="{% url 'search:results' %}?q={{ query|urlencode }}&amp;kinds={{ group.kind }}">Show more {{ group.label_plural|lower }} <i data-lucide="arrow-right" aria-hidden="true"></i></a>
             {% endif %}
-          </li>
-        {% endfor %}
-      </ul>
-      {% if selected|length != 1 and group.hits|length >= 10 %}
-        <a class="btn btn-ghost btn-sm search-group__more" href="{% url 'search:results' %}?q={{ query|urlencode }}&amp;kinds={{ group.kind }}">Show more {{ group.label_plural|lower }} <i data-lucide="arrow-right" aria-hidden="true"></i></a>
-      {% endif %}
-    </section>
-  {% endfor %}
+        </section>
+    {% endfor %}
 {% endif %}
 {% if query %}
-  <section id="request-missing" class="search-request" aria-labelledby="request-missing-title">
-    <h2 id="request-missing-title" class="search-request__title">Can’t find it?</h2>
-    <div class="search-request__grid">
-      {% include "components/request_cta.html" with kind="brand" query=query %}
-      {% include "components/request_cta.html" with kind="model" query=query %}
-      {% include "components/request_cta.html" with kind="variant" query=query %}
-      {% include "components/request_cta.html" with kind="chipset" query=query %}
-      {% include "components/request_cta.html" with kind="firmware" query=query %}
-    </div>
-  </section>
+    <section id="request-missing"
+             class="search-request"
+             aria-labelledby="request-missing-title">
+        <h2 id="request-missing-title" class="search-request__title">Can’t find it?</h2>
+        <div class="search-request__grid">
+            {% include "components/request_cta.html" with kind="brand" query=query %}
+            {% include "components/request_cta.html" with kind="model" query=query %}
+            {% include "components/request_cta.html" with kind="variant" query=query %}
+            {% include "components/request_cta.html" with kind="chipset" query=query %}
+            {% include "components/request_cta.html" with kind="firmware" query=query %}
+        </div>
+    </section>
 {% endif %}

@@ -1,3 +1,5 @@
+"""Tests for site settings integration."""
+
 from __future__ import annotations
 
 from django.test import TestCase, override_settings
@@ -9,8 +11,11 @@ from apps.users.services.email_verification import generate_verification_code
 
 
 class SeoDefaultsTests(TestCase):
+    """SEO defaults tests."""
+
     @override_settings(SITE_URL="https://example.org")
     def test_share_image_and_twitter_handle_come_from_the_site_settings(self):
+        """Share image and twitter handle come from the site settings."""
         row = SiteSettings.get_solo()
         row.twitter_handle = "mobofirm"
         row.save()
@@ -28,6 +33,7 @@ class SeoDefaultsTests(TestCase):
 
     @override_settings(SITE_NAME="Env Brand", SITE_URL="https://example.org")
     def test_the_site_name_follows_the_runtime_value(self):
+        """The site name follows the runtime value."""
         row = SiteSettings.get_solo()
         row.site_name = "Runtime Brand"
         row.save()
@@ -39,7 +45,10 @@ class SeoDefaultsTests(TestCase):
 
 
 class UsersIntegrationTests(TestCase):
+    """Users integration tests."""
+
     def test_verification_code_shape_follows_the_settings(self):
+        """Verification code shape follows the settings."""
         row = SiteSettings.get_solo()
         row.email_verification_code_length = 8
         row.email_verification_code_type = SiteSettings.CodeType.NUMERIC
@@ -52,6 +61,7 @@ class UsersIntegrationTests(TestCase):
 
     @override_settings(REQUIRE_PROFILE_COMPLETION=True)
     def test_profile_completion_inherits_then_can_be_disabled(self):
+        """Profile completion inherits then can be disabled."""
         self.assertTrue(get_site_settings().require_profile_completion)
         row = SiteSettings.get_solo()
         row.require_profile_completion = False
@@ -61,7 +71,10 @@ class UsersIntegrationTests(TestCase):
 
 
 class FirmwareDownloadPolicyTests(TestCase):
+    """Firmware download policy tests."""
+
     def test_the_download_service_reads_the_accessor(self):
+        """The download service reads the accessor."""
         from apps.firmwares import download_service
 
         row = SiteSettings.get_solo()
@@ -73,7 +86,10 @@ class FirmwareDownloadPolicyTests(TestCase):
 
 
 class SingleAuthorityTests(TestCase):
+    """Single authority tests."""
+
     def test_no_other_app_defines_a_second_site_settings_model(self):
+        """No other app defines a second site settings model."""
         from django.apps import apps
 
         names = [
@@ -85,6 +101,7 @@ class SingleAuthorityTests(TestCase):
         self.assertEqual(names, ["site_settings.SiteSettings"])
 
     def test_the_duplicate_app_registry_is_not_in_site_settings(self):
+        """The duplicate app registry is not in site settings."""
         from django.apps import apps
 
         models = {m.__name__ for m in apps.get_app_config("site_settings").get_models()}

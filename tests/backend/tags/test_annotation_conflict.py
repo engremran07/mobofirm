@@ -1,9 +1,11 @@
-from django.contrib.auth import get_user_model
+"""Tests for annotation conflict."""
+
 from django.test import TestCase
 
 from apps.tags.services.tagging_service import TaggingService
+from apps.users.models import CustomUser
 
-User = get_user_model()
+User = CustomUser
 
 
 class AnnotationConflictTest(TestCase):
@@ -17,6 +19,7 @@ class AnnotationConflictTest(TestCase):
 
     def test_get_popular_tags_updates_usage_count_and_no_annotation_conflict(self):
         # Create objects and tag them
+        """Get popular tags updates usage count and no annotation conflict."""
         from apps.blog.models import Post
 
         p1 = Post.objects.create(title="A1", slug="a1", body="x", author=self.user)

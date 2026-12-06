@@ -4,8 +4,22 @@
 // Surfaces. `.surface-card` is the legacy card used across every page; it is upgraded
 // in place. `.card-ui` is the new composable card family (see docs/05-frontend/design-system.md).
 .surface-card {
-  --_radius: var(--mf-radius-lg);
-  @include shared.card-surface(var(--_radius));
+  --card-radius: var(--mf-radius-lg);
+
+  @include shared.card-surface(var(--card-radius));
+}
+
+.card-ui {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-lg);
+  background: var(--mf-surface);
+  box-shadow: var(--mf-elev-1);
+  color: var(--mf-text);
 }
 
 :root[data-bs-theme="dark"] .surface-card,
@@ -25,19 +39,6 @@ a.card-ui,
 .card-ui--interactive {
   color: inherit;
   text-decoration: none;
-}
-
-.card-ui {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--mf-border);
-  border-radius: var(--mf-radius-lg);
-  background: var(--mf-surface);
-  box-shadow: var(--mf-elev-1);
-  color: var(--mf-text);
 }
 
 // Whole-card link without nesting interactive content inside an anchor.

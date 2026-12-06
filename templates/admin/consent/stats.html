@@ -1,26 +1,28 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_body %}
-{% if not policy %}
-  {% staff_empty title=_("No consent policy yet") %}{% translate "No consent policy has been published yet." %}{% endstaff_empty %}
+    {% if not policy %}
+        {% staff_empty title=_("No consent policy yet") %}{% translate "No consent policy has been published yet." %}{% endstaff_empty %}
 {% else %}
-  {% staff_grid %}
-    {% with version=policy.version|stringformat:"s" %}{% staff_stat label=_("Active policy") value="v"|add:version hint=policy.title %}{% endwith %}
+    {% staff_grid %}
+    {% with version=policy.version|stringformat:"s" %}
+        {% staff_stat label=_("Active policy") value="v"|add:version hint=policy.title %}
+    {% endwith %}
     {% staff_stat label=_("Visitors who decided") value=visitors hint=_("latest choice per anonymous visitor, active version") %}
     {% staff_card title=_("Last 30 days") cell=True %}
-      <p class="mb-0">{% for name, count in last_30_days.items %}{{ name }}: {{ count }}{% if not forloop.last %} &middot; {% endif %}{% empty %}{% translate "No decisions yet." %}{% endfor %}</p>
-    {% endstaff_card %}
-  {% endstaff_grid %}
-  {% staff_section title=_("Opt-in rate by category") ident="consent-stat-cats" %}
-    {% staff_card %}
-      {% staff_list %}
-        {% for row in by_category %}
-          {% staff_item %}<span class="fw-medium">{{ row.name }}</span><span class="text-body-secondary">{{ row.granted }} / {{ visitors }} ({{ row.percent }}%)</span>{% endstaff_item %}
-        {% empty %}
-          {% staff_item %}<span class="text-body-secondary">{% translate "No optional categories." %}</span>{% endstaff_item %}
-        {% endfor %}
-      {% endstaff_list %}
-    {% endstaff_card %}
-  {% endstaff_section %}
+    <p class="mb-0">{% for name, count in last_30_days.items %}{{ name }}: {{ count }}{% if not forloop.last %} · {% endif %}{% empty %}{% translate "No decisions yet." %}{% endfor %}</p>
+{% endstaff_card %}
+{% endstaff_grid %}
+{% staff_section title=_("Opt-in rate by category") ident="consent-stat-cats" %}
+{% staff_card %}
+{% staff_list %}
+{% for row in by_category %}
+    {% staff_item %}<span class="fw-medium">{{ row.name }}</span><span class="text-body-secondary">{{ row.granted }} / {{ visitors }} ({{ row.percent }}%)</span>{% endstaff_item %}
+{% empty %}
+{% staff_item %}<span class="text-body-secondary">{% translate "No optional categories." %}</span>{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+{% endstaff_card %}
+{% endstaff_section %}
 {% endif %}
 {% endblock %}

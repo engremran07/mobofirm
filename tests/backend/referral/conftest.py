@@ -18,11 +18,15 @@ PASSWORD = "Pass-12345!"
 
 @pytest.fixture(autouse=True)
 def economy_rows(db) -> None:
+    """Provide economy rows."""
+    del db  # requested for its side effect
     sync_registry()
 
 
-@pytest.fixture
-def make_user(django_user_model) -> Callable[..., Any]:
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, verified: bool = True) -> Any:
         return django_user_model.objects.create_user(
             username=username,
@@ -34,13 +38,15 @@ def make_user(django_user_model) -> Callable[..., Any]:
     return build
 
 
-@pytest.fixture
-def referrer(make_user) -> Any:
+@pytest.fixture(name="referrer")
+def fixture_referrer(make_user) -> Any:
+    """Provide referrer."""
     return make_user("referrer")
 
 
 @pytest.fixture
 def staff_client(django_user_model) -> Client:
+    """Provide staff client."""
     staff = django_user_model.objects.create_superuser(
         username="referral_staff", email="referral_staff@example.com"
     )
@@ -49,8 +55,10 @@ def staff_client(django_user_model) -> Client:
     return client
 
 
-@pytest.fixture
-def make_request() -> Callable[..., Any]:
+@pytest.fixture(name="make_request")
+def fixture_make_request() -> Callable[..., Any]:
+    """Provide a request factory."""
+
     def build(ip: str = "203.0.113.7", path: str = "/") -> Any:
         request = RequestFactory().get(path, REMOTE_ADDR=ip)
         request.session = SessionStore()

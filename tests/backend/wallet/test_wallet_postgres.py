@@ -64,15 +64,18 @@ def parallel(jobs: list[Callable[[], Any]]) -> list[Any]:
 
 
 def fund(user: Any, amount: int, key: str = "fund") -> None:
+    """Return fund."""
     services.credit(user, amount, reason=LedgerReason.TOPUP, key=key)
 
 
 def raw_sql(sql: str, params: list[Any] | None = None) -> None:
+    """Return raw SQL."""
     with connection.cursor() as cursor:
         cursor.execute(sql, params)
 
 
 def test_parallel_debits_never_overdraw_the_wallet(user: Any) -> None:
+    """Parallel debits never overdraw the wallet."""
     fund(user, 100)
 
     outcomes = parallel(
@@ -90,6 +93,7 @@ def test_parallel_debits_never_overdraw_the_wallet(user: Any) -> None:
 
 
 def test_one_delivered_many_times_at_once_books_a_single_entry(user: Any) -> None:
+    """One delivered many times at once books a single entry."""
     outcomes = parallel(
         [
             partial(
@@ -112,6 +116,7 @@ def test_one_delivered_many_times_at_once_books_a_single_entry(user: Any) -> Non
 def test_one_key_raced_by_two_wallets_has_exactly_one_winner(
     user: Any, other: Any
 ) -> None:
+    """One key raced by two wallets has exactly one winner."""
     outcomes = parallel(
         [
             partial(
@@ -128,6 +133,7 @@ def test_one_key_raced_by_two_wallets_has_exactly_one_winner(
 
 
 def test_releases_in_opposite_directions_do_not_deadlock(user: Any, other: Any) -> None:
+    """Releases in opposite directions do not deadlock."""
     fund(user, 1000)
     fund(other, 1000, key="fund:other")
     services.sync_registry()
@@ -169,6 +175,7 @@ def test_releases_in_opposite_directions_do_not_deadlock(user: Any, other: Any) 
 def test_an_object_pays_one_recipient_even_when_everyone_asks_at_once(
     make_user: Any, rule: RewardRule
 ) -> None:
+    """An object pays one recipient even when everyone asks at once."""
     assert rule.per_object_once
     members = [make_user(f"racer{n}") for n in range(6)]
 
@@ -192,6 +199,7 @@ def test_an_object_pays_one_recipient_even_when_everyone_asks_at_once(
 def test_a_daily_cap_holds_when_one_user_earns_from_several_requests(
     user: Any, rule: RewardRule
 ) -> None:
+    """A daily cap holds when one user earns from several requests."""
     rule.daily_cap = 10
     rule.per_object_once = False
     rule.save()
@@ -205,6 +213,7 @@ def test_a_daily_cap_holds_when_one_user_earns_from_several_requests(
 
 
 def test_the_trigger_refuses_changes_to_money_columns_and_deletes(user: Any) -> None:
+    """The trigger refuses changes to money columns and deletes."""
     entry = services.credit(user, 5, reason=LedgerReason.TOPUP, key="trg:1")
 
     for sql in (
@@ -223,6 +232,7 @@ def test_the_trigger_refuses_changes_to_money_columns_and_deletes(user: Any) -> 
 
 
 def test_the_note_changes_only_inside_the_erasure_window(user: Any, staff: Any) -> None:
+    """The note changes only inside the erasure window."""
     services.adjust(
         user, 5, actor=staff, reason_text="Paid to a@b.example", key="trg:2"
     )
@@ -238,6 +248,7 @@ def test_the_note_changes_only_inside_the_erasure_window(user: Any, staff: Any) 
 
 
 def test_the_actor_can_be_cleared_but_never_reassigned(user: Any, staff: Any) -> None:
+    """The actor can be cleared but never reassigned."""
     services.adjust(user, 5, actor=staff, reason_text="Goodwill", key="trg:3")
 
     with pytest.raises(IntegrityError, match="actor"), transaction.atomic():
@@ -251,6 +262,7 @@ def test_the_actor_can_be_cleared_but_never_reassigned(user: Any, staff: Any) ->
 def test_account_erasure_passes_through_the_trigger_and_keeps_every_amount(
     user: Any, staff: Any
 ) -> None:
+    """Account erasure passes through the trigger and keeps every amount."""
     services.adjust(
         user, 5, actor=staff, reason_text="Paid to a@b.example", key="trg:4"
     )
@@ -269,6 +281,7 @@ def test_account_erasure_passes_through_the_trigger_and_keeps_every_amount(
 
 
 def test_reconcile_and_repair_work_against_a_real_drift(user: Any, staff: Any) -> None:
+    """Reconcile and repair work against a real drift."""
     fund(user, 100)
     wallet = Wallet.objects.get(user=user)
     with ledger_posting():
@@ -284,6 +297,7 @@ def test_reconcile_and_repair_work_against_a_real_drift(user: Any, staff: Any) -
 
 
 def test_the_guard_migration_is_reversible_and_reinstallable(user: Any) -> None:
+    """The guard migration is reversible and reinstallable."""
     migration = import_module("apps.wallet.migrations.0003_ledger_integrity")
     services.credit(user, 5, reason=LedgerReason.TOPUP, key="trg:5")
 

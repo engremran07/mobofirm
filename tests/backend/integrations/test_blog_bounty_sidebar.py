@@ -20,6 +20,7 @@ pytestmark = pytest.mark.django_db
 def test_public_blog_and_contribute_pages_only_show_open_public_guide_bounties(
     client, django_user_model
 ):
+    """Public blog and contribute pages only show open public guide bounties."""
     now = timezone.now()
     poster = django_user_model.objects.create_user(
         username="guide-bounty-poster",

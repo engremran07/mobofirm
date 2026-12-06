@@ -1,2 +1,6 @@
 {% load i18n staff_ui %}
-{% staff_tabs label=_("Distribution sections") %}{% for tab in tabs %}{% staff_tab tab.url tab.label tab.active %}{% endfor %}{% endstaff_tabs %}
+{% staff_tabs label=_("Distribution sections") %}
+{% for tab in tabs %}
+    {% staff_tab tab.url tab.label tab.active %}
+{% endfor %}
+{% endstaff_tabs %}

@@ -20,6 +20,7 @@ from tests.frontend.catalog_browser_support import (
 
 @pytest.mark.django_db(transaction=True)
 def test_brand_correction_submission_and_status_are_responsive(live_server):
+    """Submit a brand correction and verify its pending status across widths."""
     catalog = seed_catalog()
     user = make_user("catalog-browser-author")
     cookies = login_cookie(user)

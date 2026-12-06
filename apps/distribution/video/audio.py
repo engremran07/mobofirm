@@ -176,7 +176,7 @@ def _speak(engine: str, text: str, path: Path) -> bool:
             )
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return run.returncode == 0 and path.exists() and path.stat().st_size > 64
+    return not run.returncode and path.exists() and path.stat().st_size > 64
 
 
 def synthesize_voice(beats: Sequence[tuple[str, str]], folder: Path) -> list[Voice]:
@@ -214,7 +214,7 @@ def _run(command: list[str], timeout: float) -> subprocess.CompletedProcess[byte
         raise MasterError("Audio mastering timed out.") from error
     except OSError as error:
         raise MasterError(f"ffmpeg could not run: {error}") from error
-    if run.returncode != 0:
+    if run.returncode:
         raise MasterError(run.stderr.decode(errors="replace")[-300:])
     return run
 

@@ -20,8 +20,9 @@ from django.db import DatabaseError
 from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_safe
 
+from apps.core.permissions import user_has_perm
 from apps.core.utils.managers import default_manager
 
 from .models_social import SocialPostingAccount, SocialProviderConfig
@@ -63,7 +64,7 @@ def _deny(request: HttpRequest, model: type[Model], action: str) -> JsonResponse
     admin pages (``users.view_socialproviderconfig`` and so on).
     """
     opts = model._meta
-    if request.user.has_perm(f"{opts.app_label}.{action}_{opts.model_name}"):
+    if user_has_perm(request.user, f"{opts.app_label}.{action}_{opts.model_name}"):
         return None
     return JsonResponse({"error": "Permission denied"}, status=403)
 
@@ -275,7 +276,7 @@ def social_provider_detail(request: HttpRequest, provider_id: str) -> JsonRespon
                 }
             )
 
-        elif request.method == "PUT":
+        if request.method == "PUT":
             data = json.loads(request.body) if request.body else {}
 
             if data.get("client_id"):
@@ -317,7 +318,7 @@ def social_provider_detail(request: HttpRequest, provider_id: str) -> JsonRespon
                 }
             )
 
-        elif request.method == "DELETE":
+        if request.method == "DELETE":
             if not getattr(request.user, "is_superuser", False):
                 return JsonResponse(
                     {"error": "Superuser required to delete providers"}, status=403
@@ -611,7 +612,7 @@ def social_posting_detail(request: HttpRequest, account_id: str) -> JsonResponse
                 }
             )
 
-        elif request.method == "PUT":
+        if request.method == "PUT":
             data = json.loads(request.body) if request.body else {}
 
             # Update credentials based on auth type
@@ -680,7 +681,7 @@ def social_posting_detail(request: HttpRequest, account_id: str) -> JsonResponse
                 }
             )
 
-        elif request.method == "DELETE":
+        if request.method == "DELETE":
             if not getattr(request.user, "is_superuser", False):
                 return JsonResponse(
                     {"error": "Superuser required to delete accounts"}, status=403
@@ -776,6 +777,7 @@ def social_posting_send_test(request: HttpRequest, account_id: str) -> JsonRespo
 # ==============================================================================
 
 
+@require_safe
 def social_providers_info(request: HttpRequest) -> JsonResponse:
     """
     Get public information about available social providers.

@@ -141,18 +141,33 @@ def _site_nodes(
 
 
 def resolve(
-    request: HttpRequest, context: Mapping[str, Any] | None = None
+    request: HttpRequest,
+    context: Mapping[str, Any] | None = None,
+    *,
+    settings_row: SEOSettings | None = None,
+    metadata_by_ref: Mapping[tuple[str, str], Metadata | None] | None = None,
 ) -> ResolvedSEO:
     cached = _cache.get(request)
     if cached is not None:
         return cached
-    resolved = _resolve(request, context or {})
+    resolved = _resolve(
+        request,
+        context or {},
+        settings_row=settings_row,
+        metadata_by_ref=metadata_by_ref,
+    )
     _cache[request] = resolved
     return resolved
 
 
-def _resolve(request: HttpRequest, context: Mapping[str, Any]) -> ResolvedSEO:
-    row = SEOSettings.get_solo()
+def _resolve(
+    request: HttpRequest,
+    context: Mapping[str, Any],
+    *,
+    settings_row: SEOSettings | None = None,
+    metadata_by_ref: Mapping[tuple[str, str], Metadata | None] | None = None,
+) -> ResolvedSEO:
+    row = settings_row if settings_row is not None else SEOSettings.get_solo()
     site = get_site_settings()
     site_name = row.site_name or site.site_name
     match = request.resolver_match
@@ -189,7 +204,11 @@ def _resolve(request: HttpRequest, context: Mapping[str, Any]) -> ResolvedSEO:
     description_source = sources.get("description", "object")
     social_title = social_description = social_image = robots_override = ""
 
-    override = override_for(page.object_ref or route_ref(request.path))
+    override_ref = page.object_ref or route_ref(request.path)
+    if metadata_by_ref is not None and override_ref in metadata_by_ref:
+        override = metadata_by_ref[override_ref]
+    else:
+        override = override_for(override_ref)
     if override is not None:
         if override.meta_title:
             title, full_title, title_source = override.meta_title, True, "override"

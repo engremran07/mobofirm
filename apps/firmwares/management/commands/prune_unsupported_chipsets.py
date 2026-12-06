@@ -10,7 +10,7 @@ from apps.firmwares.chipsets import SUPPORTED_CHIPSET_VENDORS
 
 class Command(BaseCommand):
     help = (
-        "List chipset rows whose vendor is not a smartphone or tablet SoC vendor "
+        "List chipset rows whose vendor or part is outside the phone/tablet catalog "
         "(allowed: " + ", ".join(SUPPORTED_CHIPSET_VENDORS) + ") together with the "
         "models, variants, firmware, tools and posts that reference them. Dry run "
         "by default; --apply deletes only the rows nothing references."
@@ -30,10 +30,10 @@ class Command(BaseCommand):
         self.stdout.write(f"== Unsupported chipsets ({mode})")
         self.stdout.write("Allowed vendors: " + ", ".join(SUPPORTED_CHIPSET_VENDORS))
         if not usages:
-            self.stdout.write("No chipset rows outside the allow-list.")
+            self.stdout.write("No chipset rows outside the supported catalog.")
             return
         vendors = sorted({usage.chipset.vendor.name or "(none)" for usage in usages})
-        self.stdout.write("Vendors outside the allow-list: " + ", ".join(vendors))
+        self.stdout.write("Vendors with unsupported parts: " + ", ".join(vendors))
         for usage in usages:
             chipset = usage.chipset
             if usage.is_referenced:

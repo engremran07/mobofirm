@@ -16,6 +16,7 @@ import {
   FileArchive,
   FileSearch,
   FilePenLine,
+  FilePlus2,
   FileText,
   Filter,
   Flag,
@@ -108,6 +109,7 @@ import {
   ArrowUpRight,
   Coins,
   LayoutDashboard,
+  UserX,
   createIcons,
 } from "lucide";
 
@@ -118,6 +120,7 @@ const iconSet = {
   ArrowUpRight,
   Coins,
   LayoutDashboard,
+  UserX,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -135,6 +138,7 @@ const iconSet = {
   FileArchive,
   FileSearch,
   FilePenLine,
+  FilePlus2,
   FileText,
   Filter,
   Flag,

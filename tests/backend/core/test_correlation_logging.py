@@ -29,11 +29,13 @@ logger = logging.getLogger("tests.core.correlation")
 
 
 def run_middleware(view, **headers):
+    """Run middleware."""
     request = RequestFactory().get("/", **headers)
     return request, CorrelationIdMiddleware(view)(request)
 
 
 def test_the_id_is_bound_for_the_whole_request_and_released_after(caplog):
+    """The ID is bound for the whole request and released after."""
     seen: dict[str, object] = {}
 
     def view(request):
@@ -46,7 +48,7 @@ def test_the_id_is_bound_for_the_whole_request_and_released_after(caplog):
         request, response = run_middleware(view, HTTP_X_REQUEST_ID="abc-12345")
 
     assert seen == {"bound": "abc-12345", "scope": True}
-    assert request.correlation_id == "abc-12345"
+    assert vars(request)["correlation_id"] == "abc-12345"
     assert response["X-Request-ID"] == "abc-12345"
     assert [r.correlation_id for r in caplog.records] == ["abc-12345"]
     assert get_correlation_id() == ""
@@ -54,16 +56,22 @@ def test_the_id_is_bound_for_the_whole_request_and_released_after(caplog):
 
 
 def test_an_unsafe_inbound_id_is_replaced_by_a_generated_one():
+    """An unsafe inbound ID is replaced by a generated one."""
     request, response = run_middleware(
         lambda _request: HttpResponse("ok"), HTTP_X_REQUEST_ID="bad id\r\nINJECT"
     )
 
-    assert "INJECT" not in request.correlation_id
-    assert normalize_correlation_id(request.correlation_id) == request.correlation_id
-    assert response["X-Request-ID"] == request.correlation_id
+    assert "INJECT" not in vars(request)["correlation_id"]
+    assert (
+        normalize_correlation_id(vars(request)["correlation_id"])
+        == vars(request)["correlation_id"]
+    )
+    assert response["X-Request-ID"] == vars(request)["correlation_id"]
 
 
 def test_the_context_is_released_even_when_the_view_raises():
+    """The context is released even when the view raises."""
+
     def view(_request):
         raise RuntimeError("boom")
 
@@ -75,6 +83,7 @@ def test_the_context_is_released_even_when_the_view_raises():
 
 
 def test_records_outside_a_request_show_a_placeholder(caplog):
+    """Records outside a request show a placeholder."""
     with caplog.at_level(logging.WARNING, logger=logger.name):
         logger.warning("no request here")
 
@@ -82,6 +91,7 @@ def test_records_outside_a_request_show_a_placeholder(caplog):
 
 
 def test_installing_the_record_factory_twice_does_not_stack_wrappers():
+    """Installing the record factory twice does not stack wrappers."""
     install_log_record_factory()
     first = logging.getLogRecordFactory()
 
@@ -91,9 +101,12 @@ def test_installing_the_record_factory_twice_does_not_stack_wrappers():
 
 
 def test_json_lines_carry_the_id_the_event_payload_and_no_stray_extras():
+    """JSON lines carry the ID the event payload and no stray extras."""
     handler_records: list[str] = []
 
     class Capture(logging.Handler):
+        """Capture used by these tests."""
+
         def emit(self, record):
             handler_records.append(self.format(record))
 
@@ -126,6 +139,7 @@ def test_json_lines_carry_the_id_the_event_payload_and_no_stray_extras():
 
 
 def test_the_current_id_is_copied_into_celery_message_headers():
+    """The current ID is copied into celery message headers."""
     headers: dict[str, str] = {}
     token = bind_correlation_id("req-abcdef12")
     try:
@@ -137,6 +151,7 @@ def test_the_current_id_is_copied_into_celery_message_headers():
 
 
 def test_nothing_is_added_to_headers_outside_a_request():
+    """Nothing is added to headers outside a request."""
     headers: dict[str, str] = {}
 
     celery_context.inject_correlation_header(headers=headers)
@@ -146,10 +161,12 @@ def test_nothing_is_added_to_headers_outside_a_request():
 
 
 def task_with_header(value):
+    """Return task with header."""
     return SimpleNamespace(request=SimpleNamespace(x_request_id=value))
 
 
 def test_a_worker_binds_the_id_the_task_was_queued_with_then_restores():
+    """A worker binds the ID the task was queued with then restores."""
     task = task_with_header("req-abcdef12")
 
     celery_context.bind_task_correlation(task_id="11111111-aaaa", task=task)
@@ -161,6 +178,7 @@ def test_a_worker_binds_the_id_the_task_was_queued_with_then_restores():
 
 
 def test_a_task_without_a_valid_header_falls_back_to_its_task_id():
+    """A task without a valid header falls back to its task ID."""
     for value in (None, "bad id\nINJECT"):
         celery_context.bind_task_correlation(
             task_id="22222222-bbbb", task=task_with_header(value)
@@ -173,6 +191,7 @@ def test_a_task_without_a_valid_header_falls_back_to_its_task_id():
 
 
 def test_eager_execution_inside_a_request_keeps_the_request_id():
+    """Eager execution inside a request keeps the request ID."""
     token = bind_correlation_id("req-abcdef12")
     try:
         celery_context.bind_task_correlation(
@@ -189,6 +208,7 @@ def test_eager_execution_inside_a_request_keeps_the_request_id():
 
 
 def test_the_receivers_are_connected_to_celery_signals_exactly_once():
+    """The receivers are connected to celery signals exactly once."""
     celery_context.connect()
     celery_context.connect()
 

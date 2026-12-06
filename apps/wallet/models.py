@@ -113,7 +113,7 @@ class WalletSettings(SingletonModel):
         help_text="Handling fee withheld from the cash value of a payout.",
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Credits & pricing"
         verbose_name_plural = "Credits & pricing"
         constraints: ClassVar[list[models.BaseConstraint]] = [
@@ -171,6 +171,7 @@ class Wallet(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="wallet"
     )
+    user_id: int
     balance = models.PositiveBigIntegerField(default=0)
     held = models.PositiveBigIntegerField(default=0)
     is_frozen = models.BooleanField(default=False)
@@ -256,6 +257,16 @@ class AppendOnlyQuerySet(AppendOnlyMixin, QuerySet["LedgerEntry"]):
             return QuerySet.update(self, **fields)
 
 
+class LedgerEntryManager(models.Manager["LedgerEntry"]):
+    """Ledger manager whose querysets keep the append-only guards and ``redact``."""
+
+    def get_queryset(self) -> AppendOnlyQuerySet:
+        return AppendOnlyQuerySet(self.model, using=self._db)
+
+    def filter(self, *args: Any, **kwargs: Any) -> AppendOnlyQuerySet:
+        return self.get_queryset().filter(*args, **kwargs)
+
+
 class LedgerEntry(models.Model):
     """One immutable balance change with the running balance after it."""
 
@@ -266,6 +277,7 @@ class LedgerEntry(models.Model):
     wallet = models.ForeignKey(
         Wallet, on_delete=models.PROTECT, related_name="ledger_entries"
     )
+    wallet_id: int
     direction = models.CharField(max_length=6, choices=Direction.choices)
     reason = models.CharField(max_length=20, choices=LedgerReason.choices)
     event_key = models.CharField(
@@ -289,12 +301,13 @@ class LedgerEntry(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    actor_id: int | None
     snapshot = models.JSONField(
         default=dict, blank=True, help_text="Rule, price and modifier details."
     )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
-    objects = AppendOnlyQuerySet.as_manager()
+    objects = LedgerEntryManager()
 
     class Meta:
         verbose_name = "Ledger entry"
@@ -420,6 +433,7 @@ class RewardRefusal(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
     )
+    user_id: int
     event_key = models.CharField(max_length=80, db_index=True)
     key = models.CharField(max_length=200)
     reason = models.CharField(max_length=40, db_index=True)
@@ -451,6 +465,7 @@ class EscrowHold(models.Model):
     wallet = models.ForeignKey(
         Wallet, on_delete=models.PROTECT, related_name="escrow_holds"
     )
+    wallet_id: int
     credits = models.PositiveBigIntegerField()
     key = models.CharField(max_length=150, unique=True)
     reason = models.CharField(max_length=255, blank=True, default="")
@@ -488,6 +503,7 @@ class TopUpRequest(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    user_id: int
     credits = models.PositiveBigIntegerField()
     price = models.DecimalField(max_digits=12, decimal_places=2)
     currency_label = models.CharField(max_length=8)
@@ -509,6 +525,7 @@ class TopUpRequest(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    resolved_by_id: int | None
     created_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 
@@ -550,6 +567,7 @@ class PayoutRequest(models.Model):
     wallet = models.ForeignKey(
         Wallet, on_delete=models.PROTECT, related_name="payout_requests"
     )
+    wallet_id: int
     credits = models.PositiveBigIntegerField()
     payout_amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency_label = models.CharField(max_length=8)
@@ -568,6 +586,7 @@ class PayoutRequest(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    reviewed_by_id: int | None
     reviewed_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -605,6 +624,7 @@ class WalletRepair(models.Model):
     """
 
     wallet = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="repairs")
+    wallet_id: int
     previous_balance = models.PositiveBigIntegerField()
     repaired_balance = models.PositiveBigIntegerField()
     previous_held = models.PositiveBigIntegerField()
@@ -620,6 +640,7 @@ class WalletRepair(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    actor_id: int | None
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = WalletRepairQuerySet.as_manager()

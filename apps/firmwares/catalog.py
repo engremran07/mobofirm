@@ -47,7 +47,9 @@ for _key, _cls in PUBLIC_FIRMWARE_TYPES:
     FIRMWARE_TYPES[_cls.__name__.lower()] = _cls
     FIRMWARE_TYPE_DISPLAY[_cls.__name__.lower()] = FIRMWARE_TYPE_DISPLAY[_key]
 
-TYPE_KEY_BY_CLASS = {cls: key for key, cls in PUBLIC_FIRMWARE_TYPES}
+TYPE_KEY_BY_CLASS: dict[type[BaseFirmware], str] = {
+    cls: key for key, cls in PUBLIC_FIRMWARE_TYPES
+}
 
 
 def get_firmware_model(firmware_type: str) -> type[BaseFirmware] | None:

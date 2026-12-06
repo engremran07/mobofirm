@@ -34,6 +34,7 @@ def _client(user) -> Client:
 
 @pytest.fixture(name="staff_member")
 def staff_member_fixture(django_user_model):
+    """Provide staff member."""
     return django_user_model.objects.create_user(
         username="mfa-staff",
         email="mfa-staff@example.test",
@@ -44,6 +45,7 @@ def staff_member_fixture(django_user_model):
 
 @pytest.mark.parametrize("flags", [{"is_staff": True}, {"is_superuser": True}])
 def test_privileged_users_without_a_device_are_sent_to_setup(django_user_model, flags):
+    """Privileged users without a device are sent to setup."""
     user = django_user_model.objects.create_user(
         username="mfa-privileged",
         email="mfa-privileged@example.test",
@@ -58,6 +60,7 @@ def test_privileged_users_without_a_device_are_sent_to_setup(django_user_model, 
 
 
 def test_an_enrolled_staff_user_must_verify_the_session_first(staff_member):
+    """An enrolled staff user must verify the session first."""
     _enrol(staff_member)
     client = _client(staff_member)
 
@@ -73,6 +76,7 @@ def test_an_enrolled_staff_user_must_verify_the_session_first(staff_member):
 
 
 def test_the_requirement_does_not_apply_to_ordinary_members(django_user_model):
+    """The requirement does not apply to ordinary members."""
     member = django_user_model.objects.create_user(
         username="mfa-member",
         email="mfa-member@example.test",

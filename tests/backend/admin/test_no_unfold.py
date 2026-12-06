@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from django.conf import settings
 
 from tests.backend.admin.theme_guard import REMOVED_THEME
 
@@ -51,12 +52,14 @@ def _files() -> list[Path]:
 
 
 def test_scan_covers_the_expected_trees():
+    """Scan covers the expected trees."""
     scanned = {path.relative_to(ROOT).parts[0] for path in _files()}
 
     assert {"apps", "app", "templates", "tests", "pyproject.toml"} <= scanned
 
 
 def test_unfold_does_not_appear_anywhere_in_first_party_sources():
+    """Unfold does not appear anywhere in first party sources."""
     offenders = {
         path.relative_to(ROOT).as_posix(): sorted(
             {
@@ -75,6 +78,7 @@ def test_unfold_does_not_appear_anywhere_in_first_party_sources():
 
 
 def test_unfold_files_and_directories_are_gone():
+    """Unfold files and directories are gone."""
     leftovers = [
         path.relative_to(ROOT).as_posix()
         for base in (ROOT / "apps", ROOT / "app", ROOT / "templates", ROOT / "tests")
@@ -88,14 +92,14 @@ def test_unfold_files_and_directories_are_gone():
 
 
 def test_unfold_package_is_not_installed_as_a_django_app():
-    from django.conf import settings
-
+    """Unfold package is not installed as a django app."""
     assert not [app for app in settings.INSTALLED_APPS if REMOVED_THEME in app.lower()]
     assert not hasattr(settings, REMOVED_THEME.upper())
 
 
 @pytest.mark.parametrize("name", ["package-lock.json"])
 def test_lockfile_has_no_unfold_entry(name):
+    """Lockfile has no unfold entry."""
     text = (ROOT / name).read_text(encoding="utf-8")
 
     assert not PATTERN.search(text)

@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from django.urls import reverse
 
+from apps.core import pwa
 from tests.backend import design_tokens as tokens
 from tests.backend.admin.theme_guard import mentions_removed_theme
 
@@ -62,6 +63,9 @@ CONTRAST_PAIRS = [
     ("warning", "surface", TEXT_AA),
     ("info", "page", TEXT_AA),
     ("info", "surface", TEXT_AA),
+    ("tier-free", "tier-free-soft", TEXT_AA),
+    ("tier-featured", "tier-featured-soft", TEXT_AA),
+    ("tier-paid", "tier-paid-soft", TEXT_AA),
     ("sidebar-text", "sidebar-bg", TEXT_AA),
     ("sidebar-heading", "sidebar-bg", TEXT_AA),
     ("focus", "page", NON_TEXT_AA),
@@ -69,21 +73,42 @@ CONTRAST_PAIRS = [
     ("border-strong", "surface", NON_TEXT_AA),
     ("border-strong", "surface-raised", NON_TEXT_AA),
 ]
-# Status ink on its own soft tint (badge/alert/toast): token mixed into the raised surface.
+CONTRAST_PAIRS.extend(
+    (accent, surface, TEXT_AA)
+    for accent in ("accent-warm", "accent-cool")
+    for surface in ("page", "surface", "surface-raised", "surface-soft")
+)
+# Status ink on its own soft tint (badge/alert/toast): token mixed into the raised
+# surface.
 SOFT_TINT = {"accent": 11, "success": 12, "warning": 13, "danger": 11, "info": 11}
 
 # Colour literals allowed outside the token files. Each entry is data that cannot use a
 # CSS custom property, with the reason. Keep this list short; never add UI chrome here.
 LITERAL_ALLOWLIST = {
-    "apps/core/pwa.py": "web-app manifest colours are JSON, not CSS (kept equal to the tokens)",
+    "apps/core/pwa.py": (
+        "web-app manifest colours are JSON, not CSS (kept equal to the tokens)"
+    ),
     "apps/users/services/mfa_qr.py": "QR modules must be pure black on white to scan",
     "apps/site_settings/validators.py": "an example hex in a validation message",
-    "apps/devices/templatetags/device_tags.py": "generated brand-logo SVG artwork palette",
-    "apps/devices/management/commands/generate_brand_logos.py": "brand-logo artwork palette",
-    "apps/firmwares/management/commands/download_brand_logos.py": "brand-logo artwork palette",
-    "apps/distribution/video/plan.py": "share-video artwork palette (frames are rendered off-screen to MP4, not UI chrome)",
-    "apps/distribution/video/runtime.css": "share-video frame stylesheet (off-screen renderer, fixed dark artwork)",
-    "apps/distribution/video/runtime.js": "share-video frame renderer (SVG artwork drawn off-screen)",
+    "apps/devices/templatetags/device_tags.py": (
+        "generated brand-logo SVG artwork palette"
+    ),
+    "apps/devices/management/commands/generate_brand_logos.py": (
+        "brand-logo artwork palette"
+    ),
+    "apps/firmwares/management/commands/download_brand_logos.py": (
+        "brand-logo artwork palette"
+    ),
+    "apps/distribution/video/plan.py": (
+        "share-video artwork palette (frames are rendered off-screen to MP4, "
+        "not UI chrome)"
+    ),
+    "apps/distribution/video/runtime.css": (
+        "share-video frame stylesheet (off-screen renderer, fixed dark artwork)"
+    ),
+    "apps/distribution/video/runtime.js": (
+        "share-video frame renderer (SVG artwork drawn off-screen)"
+    ),
 }
 STYLE_SUFFIXES = {".scss", ".css"}
 SCRIPT_SUFFIXES = {".js", ".html", ".htm", ".py", ".svg", ".xsl", ".xml", ".txt"}
@@ -119,6 +144,7 @@ def _literals(path: Path) -> list[str]:
 
 
 def test_no_colour_literal_exists_outside_the_token_files():
+    """No colour literal exists outside the token files."""
     offenders = [
         hit
         for path in _first_party_files()
@@ -133,6 +159,7 @@ def test_no_colour_literal_exists_outside_the_token_files():
 
 
 def test_literal_allowlist_entries_are_real_and_still_needed():
+    """Literal allowlist entries are real and still needed."""
     for relative, reason in LITERAL_ALLOWLIST.items():
         path = ROOT / relative
         assert reason.strip()
@@ -145,8 +172,7 @@ def test_literal_allowlist_entries_are_real_and_still_needed():
 
 
 def test_pwa_manifest_defaults_stay_equal_to_the_tokens():
-    from apps.core import pwa
-
+    """PWA manifest defaults stay equal to the tokens."""
     light = tokens.themes()["light"]
     assert pwa.DEFAULT_THEME_COLOR.lower() == light["accent"]
     assert pwa.DEFAULT_BACKGROUND_COLOR.lower() == light["page"]
@@ -154,6 +180,7 @@ def test_pwa_manifest_defaults_stay_equal_to_the_tokens():
 
 @pytest.mark.parametrize("mode", ["light", "dark"])
 def test_palette_parses_and_uses_six_digit_hex(mode):
+    """Palette parses and uses six digit hex."""
     palette = tokens.themes()[mode]
 
     assert len(palette) >= 25
@@ -161,15 +188,19 @@ def test_palette_parses_and_uses_six_digit_hex(mode):
 
 
 def test_light_and_dark_define_the_same_token_set():
+    """Light and dark define the same token set."""
     palettes = tokens.themes()
 
     assert set(palettes["light"]) == set(palettes["dark"])
     for variant in ("light-high", "dark-high"):
-        assert set(palettes[variant]) == set(palettes[variant.split("-")[0]])
+        assert set(palettes[variant]) == set(
+            palettes[variant.split("-", maxsplit=1)[0]]
+        )
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])
 def test_brand_accent_anchors_match_the_contract(mode):
+    """Brand accent anchors match the contract."""
     palette = tokens.themes()[mode]
     for name, expected in BRAND[mode].items():
         assert palette[name] == expected
@@ -177,8 +208,10 @@ def test_brand_accent_anchors_match_the_contract(mode):
 
 @pytest.mark.parametrize("mode", ["light", "dark", "light-high", "dark-high"])
 def test_token_pairs_meet_wcag_aa_contrast(mode):
+    """Token pairs meet wcag aa contrast."""
     palette = tokens.themes()[mode]
-    # High contrast must clear AA as well; the sidebar chrome is not themed separately there.
+    # High contrast must clear AA as well; the sidebar chrome is not themed separately
+    # there.
     failures = {
         f"{fg} on {bg}": round(tokens.contrast(palette[fg], palette[bg]), 2)
         for fg, bg, minimum in CONTRAST_PAIRS
@@ -190,6 +223,7 @@ def test_token_pairs_meet_wcag_aa_contrast(mode):
 
 @pytest.mark.parametrize("mode", ["light", "dark"])
 def test_status_ink_is_legible_on_its_soft_tint(mode):
+    """Status ink is legible on its soft tint."""
     palette = tokens.themes()[mode]
     failures = {}
     for name, percent in SOFT_TINT.items():
@@ -198,10 +232,11 @@ def test_status_ink_is_legible_on_its_soft_tint(mode):
         if ratio < TEXT_AA:
             failures[f"{name} on its soft tint"] = round(ratio, 2)
 
-    assert failures == {}, f"{mode} soft-tint contrast failures: {failures}"
+    assert not failures, f"{mode} soft-tint contrast failures: {failures}"
 
 
 def test_both_bundles_consume_the_shared_token_emitters():
+    """Both bundles consume the shared token emitters."""
     for source in (tokens.PUBLIC_TOKENS, tokens.CONSOLE_TOKENS):
         text = source.read_text(encoding="utf-8")
         assert "shared/tokens/emit" in text, (
@@ -213,7 +248,17 @@ def test_both_bundles_consume_the_shared_token_emitters():
         )
 
 
+def test_oklch_emission_is_progressive_and_uses_the_tested_palette():
+    """Oklch emission is progressive and uses the tested palette."""
+    emit = tokens.EMIT.read_text(encoding="utf-8")
+
+    assert "@supports (color: oklch(0% 0 0))" in emit
+    assert "color.to-space($value, oklch)" in emit
+    assert "@mixin palette($colours, $extra" in emit
+
+
 def test_token_emitter_defines_light_dark_and_system_themes():
+    """Token emitter defines light dark and system themes."""
     emit = tokens.EMIT.read_text(encoding="utf-8")
 
     for needle in (
@@ -236,6 +281,7 @@ def test_token_emitter_defines_light_dark_and_system_themes():
 
 
 def test_console_bootstrap_seam_takes_its_colours_from_the_palette():
+    """Console bootstrap seam takes its colours from the palette."""
     seam = (
         ROOT / "frontend" / "src" / "admin" / "styles" / "_bootstrap.scss"
     ).read_text(encoding="utf-8")
@@ -245,6 +291,7 @@ def test_console_bootstrap_seam_takes_its_colours_from_the_palette():
 
 
 def test_console_theme_script_shares_the_public_storage_key():
+    """Console theme script shares the public storage key."""
     public = PUBLIC_THEME_JS.read_text(encoding="utf-8")
     assert f'STORAGE_KEY = "{STORAGE_KEY}"' in public
 
@@ -257,6 +304,7 @@ def test_console_theme_script_shares_the_public_storage_key():
 
 @pytest.fixture(name="admin_page")
 def admin_page_fixture(django_user_model, client):
+    """Provide admin page."""
     user = django_user_model.objects.create_superuser(
         username="theme-contract", email="theme-contract@example.test"
     )
@@ -265,6 +313,7 @@ def admin_page_fixture(django_user_model, client):
 
 
 def test_console_pages_load_the_console_bundle_not_a_third_party_theme(admin_page):
+    """Console pages load the console bundle not a third party theme."""
     html = admin_page.content.decode()
 
     assert admin_page.status_code == 200
@@ -274,6 +323,7 @@ def test_console_pages_load_the_console_bundle_not_a_third_party_theme(admin_pag
 
 
 def test_header_renders_the_theme_switcher_for_all_three_modes(admin_page):
+    """Header renders the theme switcher for all three modes."""
     html = admin_page.content.decode()
 
     for choice in ("light", "dark", "auto"):
@@ -284,6 +334,7 @@ def test_header_renders_the_theme_switcher_for_all_three_modes(admin_page):
 
 
 def test_theme_assets_are_same_origin_files_with_no_inline_script(admin_page):
+    """Theme assets are same origin files with no inline script."""
     html = admin_page.content.decode()
 
     assert INLINE_SCRIPT.findall(html) == []
@@ -297,9 +348,10 @@ def test_theme_assets_are_same_origin_files_with_no_inline_script(admin_page):
 
 
 def test_first_paint_script_runs_before_the_console_module(admin_page):
+    """First paint script runs before the console module."""
     html = admin_page.content.decode()
 
-    init = html.index("build/theme-init")
+    init = html.index("theme-init-")
     module = html.index("build/admin/assets/console-main")
     assert init < module
     init_tag = html[html.rfind("<script", 0, init) : html.index(">", init)]
@@ -308,6 +360,7 @@ def test_first_paint_script_runs_before_the_console_module(admin_page):
 
 
 def test_vite_builds_the_console_entries_with_a_manifest():
+    """Vite builds the console entries with a manifest."""
     config = (ROOT / "vite.config.js").read_text(encoding="utf-8")
 
     assert "frontend/src/admin/main.js" in config

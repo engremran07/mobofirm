@@ -1,12 +1,22 @@
 # Dialog audit (Wave 10)
 
-Owner requirement: "the popup window is not complete". This audit lists every dialog kind in the ecosystem, the checklist each must meet, what the shared shell now guarantees, and what each app-specific body still has to migrate.
+Owner requirement: "the popup window is not complete". This audit lists every
+dialog kind in the ecosystem, the checklist each must meet, what the shared
+shell now guarantees, and what each app-specific body still has to migrate.
 
 ## Checklist (the definition of a complete dialog)
 
-title + close button · description · scrollable body with edge shadows · sticky footer actions (secondary / primary / danger) · size variants (sm, md, lg, xl; bottom sheet on phones) · focus trap and focus restore · ESC and backdrop rules · loading state on submit · server error display · success feedback (toast) · nested safety · scroll lock without layout shift · reduced motion · dark mode · long-text wrapping · labelled form fields.
+title + close button · description · scrollable body with edge shadows · sticky
+footer actions (secondary / primary / danger) · size variants (sm, md, lg, xl;
+bottom sheet on phones) · focus trap and focus restore · ESC and backdrop rules
+· loading state on submit · server error display · success feedback (toast) ·
+nested safety · scroll lock without layout shift · reduced motion · dark mode ·
+long-text wrapping · labelled form fields.
 
-## Shell guarantees (`components/dialog.html`, `components/_dialog.scss`, `modules/dialogs.js`, `apps/core/dialogs.py`)
+## Shell guarantees
+
+The shell is implemented by `components/dialog.html`,
+`components/_dialog.scss`, `modules/dialogs.js` and `apps/core/dialogs.py`.
 
 | Requirement | How the shell meets it |
 | --- | --- |
@@ -39,4 +49,10 @@ title + close button · description · scrollable body with edge shadows · stic
 
 ## Verification (Playwright, `tests/frontend/test_dialogs_browser.py`)
 
-Lifecycle/focus/server validation; done event without reload; confirmations replacing native dialogs; unsaved guard; responsive/dark/reduced motion; no-JS page; long content with sticky footer, scroll lock and no layout shift; size variants; loading state, success toast and focus restore; confirm over a dialog (nested); hand-written dialogs; bottom sheet for the inline, HTMX and JavaScript kinds at 360 px. The palette is covered by `tests/frontend/test_design_system_browser.py`.
+Lifecycle/focus/server validation; done event without reload; confirmations
+replacing native dialogs; unsaved guard; responsive/dark/reduced motion; no-JS
+page; long content with sticky footer, scroll lock and no layout shift; size
+variants; loading state, success toast and focus restore; confirm over a dialog
+(nested); hand-written dialogs; bottom sheet for the inline, HTMX and JavaScript
+kinds at 360 px. The palette is covered by
+`tests/frontend/test_design_system_browser.py`.

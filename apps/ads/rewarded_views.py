@@ -117,6 +117,7 @@ def _back_url(request: HttpRequest, config: RewardedAdConfig) -> str:
 @login_required(login_url="users:account_login")
 @require_GET
 def rewarded_page(request: HttpRequest, config_id: int) -> HttpResponse:
+    """Render the eligibility and watch page for a rewarded-ad configuration."""
     config = get_object_or_404(
         RewardedAdConfig.objects.select_related("placement"),
         pk=config_id,
@@ -144,6 +145,7 @@ def rewarded_page(request: HttpRequest, config_id: int) -> HttpResponse:
 @csrf_protect
 @require_POST
 def rewarded_start(request: HttpRequest, config_id: int) -> JsonResponse:
+    """Start an eligible watch and return its server-issued token."""
     config = get_object_or_404(
         RewardedAdConfig.objects.select_related("placement"),
         pk=config_id,
@@ -170,6 +172,7 @@ def rewarded_start(request: HttpRequest, config_id: int) -> JsonResponse:
 @csrf_protect
 @require_POST
 def rewarded_heartbeat(request: HttpRequest) -> JsonResponse:
+    """Record a watch heartbeat and return server-measured progress."""
     claimed_raw = request.POST.get("claimed")
     claimed: float | None = None
     if claimed_raw not in (None, ""):
@@ -193,6 +196,7 @@ def rewarded_heartbeat(request: HttpRequest) -> JsonResponse:
 @csrf_protect
 @require_POST
 def rewarded_complete(request: HttpRequest) -> JsonResponse:
+    """Complete a rewarded-ad watch and report its granted reward."""
     try:
         result = rewarded.complete(request.user, _token(request))
     except rewarded.RewardedAdError as error:

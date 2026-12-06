@@ -17,11 +17,11 @@ import re
 from pathlib import Path
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.template.loader import render_to_string
 from django.utils import timezone
 from playwright.sync_api import Page
 
+from apps.users.models import CustomUser
 from tests.backend import design_tokens as tokens
 from tests.frontend.browser_support import (
     chromium,
@@ -47,11 +47,22 @@ READ_COLOURS = """(selector) => {
     const el = document.querySelector(selector);
     if (!el) return null;
     const style = getComputedStyle(el);
-    return {color: style.color, background: style.backgroundColor, border: style.borderTopColor, radius: parseFloat(style.borderTopLeftRadius)};
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', {willReadFrequently: true});
+    const toRgba = color => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+        return `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
+    };
+    return {color: toRgba(style.color), background: toRgba(style.backgroundColor), border: toRgba(style.borderTopColor), radius: parseFloat(style.borderTopLeftRadius)};
 }"""
 
 
 def _hex(value: str) -> str:
+    if value.startswith("#"):
+        return value
     channels = [int(part) for part in re.findall(r"\d+", value)[:3]]
     red, green, blue = channels
     return f"#{red:02x}{green:02x}{blue:02x}"
@@ -89,7 +100,7 @@ def _check(
 
 def _console_server(live_server, username: str) -> ConsoleServer:
     serialize_requests(live_server)
-    model = get_user_model()
+    model = CustomUser
     user = model.objects.create_superuser(
         username=username,
         email=f"{username}@example.test",
@@ -185,7 +196,7 @@ def test_console_colours_come_from_the_token_set(live_server, tmp_path_factory):
                 finally:
                     failures.extend(probe.end())
                     context.close()
-    assert failures == []
+    assert not failures
 
 
 def test_public_site_colours_come_from_the_same_token_set(
@@ -204,6 +215,7 @@ def test_public_site_colours_come_from_the_same_token_set(
                 page = context.new_page()
                 errors: list[str] = []
                 record_page_errors(page, errors)
+                path = ""
                 try:
                     for path, checks in (
                         (
@@ -252,7 +264,7 @@ def test_public_site_colours_come_from_the_same_token_set(
                 finally:
                     failures.extend(f"{path}: {error}" for error in errors)
                     context.close()
-    assert failures == []
+    assert not failures
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -302,7 +314,7 @@ def test_admin_404_page_fits_the_viewport_and_has_no_inline_styles(live_server, 
         assert page.locator("h1").count() == 1
         dimensions = overflow(page)
         assert dimensions["document"] <= dimensions["viewport"] + 1, dimensions
-        assert page.locator("[style]").count() == 0, (
+        assert not page.locator("[style]").count(), (
             "strict CSP: no inline style attributes"
         )
         context.close()
@@ -338,7 +350,9 @@ def test_menu_is_keyboard_operable(live_server):
             == "menuitem"
         )
         page.keyboard.press("ArrowDown")
-        assert page.locator("[data-ui-popover][data-open] [data-active]").count() == 1
+        open_panel = page.locator("[data-ui-panel][data-ui-open]")
+        assert open_panel.count() == 1
+        assert open_panel.locator("[data-active]").count() == 1
         page.keyboard.press("End")
         page.keyboard.press("Home")
         page.keyboard.press("Escape")
@@ -348,7 +362,7 @@ def test_menu_is_keyboard_operable(live_server):
         )
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems
 
 
 def test_switch_radio_group_and_select_are_keyboard_operable(live_server):
@@ -407,16 +421,20 @@ def test_switch_radio_group_and_select_are_keyboard_operable(live_server):
         select = page.locator(".c-bulkbar [data-ui-select]")
         button = select.locator("[data-ui-trigger]")
         button.focus()
+        assert button.get_attribute("aria-label") == "Action"
+        assert button.get_attribute("aria-controls") == select.locator(
+            "[role=listbox]"
+        ).get_attribute("id")
         page.keyboard.press("Enter")
         assert button.get_attribute("aria-expanded") == "true"
         page.keyboard.press("ArrowDown")
         page.keyboard.press("Enter")
         assert button.get_attribute("aria-expanded") == "false"
-        assert select.locator("select").input_value() != ""
+        assert select.locator("select").input_value()
         assert page.locator(".c-bulkbar button[type=submit]").is_enabled()
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems
 
 
 def test_native_dialog_traps_focus_and_restores_it(live_server):
@@ -450,13 +468,13 @@ def test_native_dialog_traps_focus_and_restores_it(live_server):
                 "() => document.activeElement === document.body || !!document.activeElement.closest('#unity-dialog')"
             ), "focus escaped the dialog"
         page.keyboard.press("Escape")
-        assert page.locator("#unity-dialog[open]").count() == 0
+        assert not page.locator("#unity-dialog[open]").count()
         assert page.evaluate("() => document.activeElement.id") == "opener", (
             "focus returns to the opener"
         )
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems
 
 
 def test_combobox_exposes_the_shared_data_attributes_from_the_keyboard(live_server):
@@ -482,7 +500,7 @@ def test_combobox_exposes_the_shared_data_attributes_from_the_keyboard(live_serv
         assert root.get_attribute("data-open") is None
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -513,11 +531,72 @@ def test_shared_button_card_and_form_control_use_the_same_tokens(live_server, th
             palette["page"],
         }
         assert control["radius"] > 0 and button["radius"] > 0
+
+        taxonomy_markup = "".join(
+            f'<button class="btn btn-secondary" data-intent="{intent}" '
+            f'data-hierarchy="{hierarchy}">{intent} {hierarchy}</button>'
+            for intent in (
+                "primary",
+                "positive",
+                "caution",
+                "destructive",
+                "informational",
+                "neutral",
+                "minimal",
+            )
+            for hierarchy in ("solid", "soft", "outline", "ghost", "link")
+        )
+        page.locator("main").evaluate(
+            "(element, html) => element.insertAdjacentHTML('beforeend', html)",
+            f'<div id="button-taxonomy">{taxonomy_markup}</div>',
+        )
+        taxonomy_buttons = page.locator("#button-taxonomy .btn").evaluate_all(
+            """elements => elements.map(element => {
+                const style = getComputedStyle(element);
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d', {willReadFrequently: true});
+                const toRgba = color => {
+                    context.clearRect(0, 0, 1, 1);
+                    context.fillStyle = color;
+                    context.fillRect(0, 0, 1, 1);
+                    const [red, green, blue, alpha] =
+                        context.getImageData(0, 0, 1, 1).data;
+                    return `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
+                };
+                return {
+                    intent: element.dataset.intent,
+                    hierarchy: element.dataset.hierarchy,
+                    color: toRgba(style.color),
+                    background: toRgba(style.backgroundColor)
+                };
+            })"""
+        )
+        assert len(taxonomy_buttons) == 35
+        for taxonomy_button in taxonomy_buttons:
+            background = taxonomy_button["background"]
+            if background in {"transparent", "rgba(0, 0, 0, 0)"}:
+                background = palette["page"]
+            assert (
+                tokens.contrast(_hex(taxonomy_button["color"]), _hex(background)) >= 4.5
+            ), taxonomy_button
+
         # The shared status-tone mixin: badges and alerts take ink from the same status tokens.
         badge = page.evaluate(
-            "() => { const el = document.createElement('span'); el.className = 'c-badge c-badge--danger'; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; }"
+            """() => {
+                const el = document.createElement('span');
+                el.className = 'c-badge c-badge--danger';
+                document.body.append(el);
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d', {willReadFrequently: true});
+                context.fillStyle = getComputedStyle(el).color;
+                context.fillRect(0, 0, 1, 1);
+                const [red, green, blue, alpha] =
+                    context.getImageData(0, 0, 1, 1).data;
+                el.remove();
+                return `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
+            }"""
         )
         assert _hex(badge) == palette["danger"]
         failures.extend(probe.end())
         context.close()
-    assert failures == []
+    assert not failures

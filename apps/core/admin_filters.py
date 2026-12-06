@@ -139,9 +139,10 @@ class _TextFilterMixin:
         return text or None
 
     def get_facet_counts(
-        self, _pk_attname: str, _filtered_qs: QuerySet
+        self, pk_attname: str, filtered_qs: QuerySet
     ) -> dict[str, Any]:
         """Free-text filters have no per-choice counts to show."""
+        del pk_attname, filtered_qs
         return {}
 
     def choices(self, changelist: ChangeList) -> Iterator[Any]:
@@ -155,7 +156,10 @@ class _TextFilterMixin:
 
 
 class FieldTextFilter(_TextFilterMixin, admin.FieldListFilter):
-    """Case-insensitive "contains" search on one field: ``("title", FieldTextFilter)``."""
+    """Case-insensitive ``contains`` search on one field.
+
+    Example: ``("title", FieldTextFilter)``.
+    """
 
     template = "console/filters/field_text.html"
 
@@ -231,7 +235,7 @@ class _RangeFilter(admin.FieldListFilter):
         return [self.name_from, self.name_to]
 
     def parse_bound(self, raw: str, *, upper: bool) -> Any:
-        """Convert one bound to a value for ``gte`` (lower) / ``lte`` or ``lt`` (upper)."""
+        """Parse a bound for ``gte``, ``lte``, or ``lt`` lookups."""
         raise NotImplementedError
 
     def upper_lookup(self, _raw: str) -> str:
@@ -250,9 +254,10 @@ class _RangeFilter(admin.FieldListFilter):
         return queryset.filter(**filters) if filters else queryset
 
     def get_facet_counts(
-        self, _pk_attname: str, _filtered_qs: QuerySet
+        self, pk_attname: str, filtered_qs: QuerySet
     ) -> dict[str, Any]:
         """Bounds are free-form, so there are no per-choice counts to show."""
+        del pk_attname, filtered_qs
         return {}
 
     def choices(self, changelist: ChangeList) -> Iterator[Any]:

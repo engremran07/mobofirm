@@ -119,7 +119,8 @@ def ad_article_body(context: template.Context, html: Any) -> SafeString:
     The (already sanitised, possibly cached) article HTML is left untouched: slots are
     spliced in per request, after every K-th/N-th text paragraph, never inside lists,
     tables, figures, quotes or code and never next to a heading. Without a live
-    ``in_article`` placement, consent or an ad-eligible visitor the body is returned as is.
+    ``in_article`` placement, consent or an ad-eligible visitor, the body is
+    returned as is.
     """
     body = str(html)
     request = context.get("request")
@@ -211,14 +212,20 @@ def ad_tile(
 
     Usage inside the tile loop, right after the tile::
 
-        {% for brand in brands %}{% include "…/brand_tile.html" %}{% ad_tile forloop.counter brands|length tile="card-ui--tile card-ui--brand-tile" page="firmwares/brand_list.html" %}{% endfor %}
+        {% for brand in brands %}
+          {% include "…/brand_tile.html" %}
+          {% ad_tile forloop.counter brands|length
+              tile="card-ui--tile card-ui--brand-tile"
+              page="firmwares/brand_list.html" %}
+        {% endfor %}
 
-    ``tile`` repeats the sibling's modifier classes (so the ad has exactly the same size,
-    radius and elevation); ``layout`` is ``tile`` (logo row), ``card`` (body + footer) or
-    ``tag`` (a ``<li>``); ``page`` is the page template the placement is keyed on, so a
-    full page and its HTMX fragment resolve alike. Which positions get an ad is detected
-    from the count of tiles (``AdPlacement.auto_*``): never fewer than the minimum, never
-    the last tile of the page, never above the placement's maximum.
+    ``tile`` repeats the sibling's modifier classes (so the ad has exactly the same
+    size, radius and elevation); ``layout`` is ``tile`` (logo row), ``card`` (body +
+    footer) or ``tag`` (a ``<li>``); ``page`` is the page template the placement is
+    keyed on, so a full page and its HTMX fragment resolve alike. Which positions get
+    an ad is detected from the count of tiles (``AdPlacement.auto_*``): never fewer
+    than the minimum, never the last tile of the page, never above the placement's
+    maximum.
     """
     request = context.get("request")
     if not isinstance(request, HttpRequest):
@@ -300,7 +307,8 @@ def _render_placeholder(slot_code: str, name: str, css_class: str) -> str:
     """Themed, stylesheet-hidden placeholder for an unfilled code-addressed slot."""
     escaped_code = escape(slot_code)
     return (
-        f'<aside class="ad-placeholder ad-placeholder--{escaped_code} {escape(css_class)}" '
+        f'<aside class="ad-placeholder ad-placeholder--{escaped_code} '
+        f'{escape(css_class)}" '
         f'data-slot="{escaped_code}" '
         f'aria-label="Advertisement: {escape(name)}">'
         f'<span class="ad-placeholder__disclosure">Advertisement</span>'

@@ -75,6 +75,7 @@ STAFF_PAGES: dict[str, PageUrl] = {
 
 @pytest.fixture(name="superuser_client")
 def superuser_client_fixture(django_user_model) -> Client:
+    """Provide superuser client."""
     user = django_user_model.objects.create_superuser(
         username="console-pages-root", email="console-pages-root@example.test"
     )
@@ -85,6 +86,7 @@ def superuser_client_fixture(django_user_model) -> Client:
 
 @pytest.fixture(name="bare_staff_client")
 def bare_staff_client_fixture(django_user_model) -> Client:
+    """Provide bare staff client."""
     user = django_user_model.objects.create_user(
         username="console-pages-bare",
         email="console-pages-bare@example.test",
@@ -101,6 +103,7 @@ def _html(response: Any) -> str:
 
 @pytest.mark.parametrize("page", STAFF_PAGES)
 def test_staff_page_renders_in_the_console_shell(superuser_client, page):
+    """Staff page renders in the console shell."""
     response = superuser_client.get(STAFF_PAGES[page]())
 
     assert response.status_code == 200
@@ -115,6 +118,7 @@ def test_staff_page_renders_in_the_console_shell(superuser_client, page):
     [page for page in STAFF_PAGES if page not in {"seo-issues", "seo-issue-detail"}],
 )
 def test_staff_page_over_htmx_is_the_content_only_fragment(superuser_client, page):
+    """Staff page over HTMX is the content only fragment."""
     response = superuser_client.get(STAFF_PAGES[page](), HTTP_HX_REQUEST="true")
 
     html = _html(response)
@@ -126,6 +130,7 @@ def test_staff_page_over_htmx_is_the_content_only_fragment(superuser_client, pag
 @pytest.mark.django_db
 @pytest.mark.parametrize("page", STAFF_PAGES)
 def test_staff_page_sends_anonymous_visitors_to_sign_in(page):
+    """Staff page sends anonymous visitors to sign in."""
     response = Client().get(STAFF_PAGES[page]())
 
     assert response.status_code == 302
@@ -149,6 +154,7 @@ WRITE_ENDPOINTS = {
 
 @pytest.mark.parametrize("page", PERMISSION_GATED)
 def test_staff_page_refuses_staff_without_the_model_permission(bare_staff_client, page):
+    """Staff page refuses staff without the model permission."""
     response = bare_staff_client.get(STAFF_PAGES[page]())
 
     assert response.status_code == 403
@@ -158,6 +164,7 @@ def test_staff_page_refuses_staff_without_the_model_permission(bare_staff_client
 def test_read_only_staff_page_never_offers_a_write_to_staff_without_permission(
     bare_staff_client, page
 ):
+    """Read only staff page never offers a write to staff without permission."""
     response = bare_staff_client.get(STAFF_PAGES[page]())
 
     assert response.status_code in {200, 403}
@@ -169,6 +176,7 @@ def test_read_only_staff_page_never_offers_a_write_to_staff_without_permission(
 
 @pytest.mark.parametrize("endpoint", WRITE_ENDPOINTS)
 def test_staff_page_writes_are_refused_without_permission(bare_staff_client, endpoint):
+    """Staff page writes are refused without permission."""
     response = bare_staff_client.post(reverse(WRITE_ENDPOINTS[endpoint]))
 
     assert response.status_code == 403
@@ -176,6 +184,7 @@ def test_staff_page_writes_are_refused_without_permission(bare_staff_client, end
 
 
 def test_seo_settings_are_read_only_without_the_change_permission(bare_staff_client):
+    """SEO settings are read only without the change permission."""
     response = bare_staff_client.get(reverse("seo:settings"))
 
     html = _html(response)

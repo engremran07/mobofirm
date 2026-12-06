@@ -46,7 +46,11 @@ export const popoverRoot = rootOf;
 export const popoverPanel = panelOf;
 
 function setActive(root, item) {
-  for (const other of root.querySelectorAll("[data-active]")) other.removeAttribute("data-active");
+  const activeItems = new Set([
+    ...root.querySelectorAll("[data-active]"),
+    ...(panelOf(root)?.querySelectorAll("[data-active]") ?? []),
+  ]);
+  for (const other of activeItems) other.removeAttribute("data-active");
   item?.setAttribute("data-active", "");
 }
 

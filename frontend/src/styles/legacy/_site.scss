@@ -79,6 +79,14 @@ a.surface-card:hover,
   box-shadow: var(--mf-shadow);
 }
 
+.site-footer a {
+  color: var(--mf-text-muted);
+}
+
+.site-footer a:hover {
+  color: var(--mf-text);
+}
+
 .surface-card a:not(.btn) {
   color: inherit;
   text-decoration: none;
@@ -135,6 +143,7 @@ a.surface-card:hover,
   --bs-btn-active-color: var(--mf-accent-ink);
   --bs-btn-active-bg: var(--mf-accent-strong);
   --bs-btn-active-border-color: var(--mf-accent-strong);
+
   font-weight: 700;
 }
 
@@ -145,7 +154,7 @@ a.surface-card:hover,
   color: var(--mf-text);
 }
 
-.site-main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.site-main input:not([type="checkbox"], [type="radio"], [type="hidden"]),
 .site-main select,
 .site-main textarea {
   max-width: 100%;
@@ -280,14 +289,6 @@ a.surface-card:hover,
   color: var(--mf-text-muted);
 }
 
-.site-footer a {
-  color: var(--mf-text-muted);
-}
-
-.site-footer a:hover {
-  color: var(--mf-text);
-}
-
 .skip-link {
   position: absolute;
   z-index: 1000;
@@ -304,7 +305,7 @@ a.surface-card:hover,
   transform: translateY(0);
 }
 
-@media (max-width: 767.98px) {
+@media (width <= 767.98px) {
   .site-container {
     width: min(calc(100% - 1.25rem), var(--mf-content-width));
   }
@@ -314,7 +315,7 @@ a.surface-card:hover,
   }
 }
 
-@media (max-width: 991.98px) {
+@media (width <= 991.98px) {
   .js .mobile-nav-panel {
     position: absolute;
     inset: calc(100% + 1px) 0 auto;
@@ -440,7 +441,7 @@ a.surface-card:hover,
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 575.98px) {
+@media (width <= 575.98px) {
   .device-registration-dialog__actions {
     display: grid;
   }
@@ -471,6 +472,7 @@ html:not(.js) .device-registration-dialog[open] {
 .breadcrumbs .breadcrumb {
   --bs-breadcrumb-divider-color: var(--mf-text-muted);
   --bs-breadcrumb-item-active-color: var(--mf-text-muted);
+
   font-size: 0.9rem;
 }
 
@@ -523,21 +525,6 @@ html:not(.js) .device-registration-dialog[open] {
 
 #global-feedback:empty {
   display: none;
-}
-
-/* ---- Header search ---- */
-.site-header-search {
-  max-width: 30rem;
-}
-
-.site-search .input-group-text {
-  border-color: var(--mf-border);
-  background: var(--mf-surface);
-  color: var(--mf-text-muted);
-}
-
-.site-search .form-control {
-  min-width: 0;
 }
 
 /* ---- Tables, dialogs, pagination ---- */

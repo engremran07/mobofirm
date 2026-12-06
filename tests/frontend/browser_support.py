@@ -7,7 +7,6 @@ from contextlib import contextmanager
 
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.utils import timezone
 from playwright.sync_api import (
@@ -22,6 +21,8 @@ from playwright.sync_api import (
     sync_playwright,
 )
 from playwright.sync_api import Error as PlaywrightError
+
+from apps.users.models import CustomUser
 
 WIDTHS = (360, 768, 1365)
 PASSWORD = "Pass-12345!"
@@ -121,7 +122,7 @@ def overflow(page: Page) -> dict[str, int]:
 
 
 def make_user(username: str, *, staff: bool = False, verified: bool = True):
-    return get_user_model().objects.create_user(
+    return CustomUser.objects.create_user(
         username=username,
         email=f"{username}@example.com",
         password=PASSWORD,

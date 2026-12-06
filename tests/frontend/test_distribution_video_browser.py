@@ -1,10 +1,8 @@
-"""Browser check of the staff Videos page: clean at 360 and 1280 px in light and dark, with the
-rendering-tools report, a ready video with its player and the live region."""
+"""Exercise the staff Videos page in the browser at narrow and desktop sizes."""
 
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.urls import reverse
@@ -12,6 +10,7 @@ from django.utils import timezone
 from playwright.sync_api import expect
 
 from apps.distribution.models import VideoJob
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie
 from tests.frontend.console_browser_support import (
     ConsoleServer,
@@ -29,7 +28,7 @@ JPEG = (
 
 
 def _server(live_server) -> ConsoleServer:
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="video-admin",
         email="video-admin@example.test",
         email_verified_at=timezone.now(),
@@ -43,7 +42,7 @@ def _server(live_server) -> ConsoleServer:
             template="firmware-release",
             idempotency_key=f"browser-{index}",
             status=status,
-            params={"auto": index == 0},
+            params={"auto": not index},
             video_name=f"distribution/videos/{token}/video.mp4"
             if status in {"ready", "approved"}
             else "",
@@ -65,6 +64,7 @@ def _server(live_server) -> ConsoleServer:
 
 
 def test_videos_page_is_clean_at_every_width_in_light_and_dark(live_server):
+    """Keep the page free of browser and layout problems in both themes."""
     server = _server(live_server)
     path = reverse("admin:distribution_channel_videos")
     with chromium() as browser:
@@ -80,6 +80,7 @@ def test_videos_page_is_clean_at_every_width_in_light_and_dark(live_server):
 
 
 def test_videos_page_filters_and_keyboard_flow(live_server):
+    """Verify filtering, safe diagnostics, and keyboard approval."""
     server = _server(live_server)
     path = reverse("admin:distribution_channel_videos")
     problems: list[str] = []

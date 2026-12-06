@@ -1,9 +1,10 @@
+"""Tests for firmwares."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 from django.utils import timezone
 
@@ -15,11 +16,14 @@ from apps.firmwares.download_service import (
     validate_download_token,
 )
 from apps.firmwares.models import DownloadToken, HotlinkBlock, OfficialFirmware
+from apps.users.models import CustomUser
 
 
 class DownloadServiceTests(TestCase):
+    """Download service tests."""
+
     def setUp(self) -> None:
-        user_manager = get_user_model().objects
+        user_manager = CustomUser.objects
         self.user = user_manager.create_user(
             username="download_user",
             email="download@example.com",
@@ -29,6 +33,7 @@ class DownloadServiceTests(TestCase):
         self.firmware = OfficialFirmware.objects.create(
             original_file_name="test_fw.zip",
             stored_file_path="/firmwares/test_fw.zip",
+            file_size=1,
             uploader=self.user,
         )
 
@@ -39,6 +44,7 @@ class DownloadServiceTests(TestCase):
         return request
 
     def test_create_download_token_sets_active_status_and_ip(self) -> None:
+        """Create download token sets active status and IP."""
         token = create_download_token(self.firmware, self._request())
 
         self.assertEqual(token.status, DownloadToken.Status.ACTIVE)
@@ -46,6 +52,7 @@ class DownloadServiceTests(TestCase):
         self.assertEqual(token.user, self.user)
 
     def test_validate_download_token_marks_expired_tokens(self) -> None:
+        """Validate download token marks expired tokens."""
         token = DownloadToken.objects.create(
             firmware=self.firmware,
             user=self.user,
@@ -63,6 +70,7 @@ class DownloadServiceTests(TestCase):
         self.assertEqual(token.status, DownloadToken.Status.EXPIRED)
 
     def test_complete_ad_gate_sets_completion_and_logs_event(self) -> None:
+        """Complete ad gate sets completion and logs event."""
         with patch(
             "apps.firmwares.download_service._get_download_config",
             return_value={
@@ -78,8 +86,12 @@ class DownloadServiceTests(TestCase):
             },
         ):
             token = create_download_token(self.firmware, self._request())
+            now = timezone.now()
             DownloadToken.objects.filter(pk=token.pk).update(
-                created_at=timezone.now() - timedelta(seconds=30)
+                created_at=now - timedelta(seconds=30),
+                countdown_paused_at=None,
+                countdown_paused_milliseconds=0,
+                countdown_heartbeat_at=now,
             )
             token.refresh_from_db()
             self.assertTrue(complete_ad_gate(token))
@@ -91,6 +103,7 @@ class DownloadServiceTests(TestCase):
         self.assertEqual(token.ad_logs.count(), 1)
 
     def test_complete_ad_gate_rejects_early_completion(self) -> None:
+        """Complete ad gate rejects early completion."""
         with patch(
             "apps.firmwares.download_service._get_download_config",
             return_value={
@@ -115,6 +128,7 @@ class DownloadServiceTests(TestCase):
         self.assertFalse(token.sessions.exists())
 
     def test_check_download_allowed_enforces_daily_limit(self) -> None:
+        """Check download allowed enforces daily limit."""
         DownloadToken.objects.create(
             firmware=self.firmware,
             user=self.user,
@@ -146,6 +160,7 @@ class DownloadServiceTests(TestCase):
         self.assertIn("Daily download limit", reason)
 
     def test_check_hotlink_blocks_known_external_domain(self) -> None:
+        """Check hotlink blocks known external domain."""
         HotlinkBlock.objects.create(domain="evil.example", is_active=True)
         request = self._request()
         request.META["HTTP_REFERER"] = "https://evil.example/steal"

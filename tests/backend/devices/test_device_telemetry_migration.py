@@ -1,3 +1,5 @@
+"""Tests for device telemetry migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -9,6 +11,8 @@ from django.test import TransactionTestCase
 
 
 class DeviceTelemetryMigrationTests(TransactionTestCase):
+    """Device telemetry migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("devices", "0009_deterministic_risk_policy"),
     )
@@ -20,6 +24,7 @@ class DeviceTelemetryMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -29,6 +34,7 @@ class DeviceTelemetryMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_policies_are_preserved_while_fingerprint_telemetry_is_removed(self):
+        """Policies are preserved while fingerprint telemetry is removed."""
         old_apps = self.migrate(self.migrate_from)
         old_policy_model = old_apps.get_model("devices", "AppPolicy")
         policy = old_policy_model.objects.create(

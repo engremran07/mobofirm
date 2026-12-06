@@ -1,4 +1,5 @@
-"""Account erasure against the real wallet contract (``erasure_blockers`` / ``anonymise_user``).
+"""Account erasure against the real wallet contract (``erasure_blockers`` /
+``anonymise_user``).
 
 ``users`` orchestrates; the wallet owns its ledger and scrubs only the personal text
 around it. No mocks of the contract: the call goes through ``AppService``.
@@ -8,7 +9,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
@@ -31,6 +31,7 @@ from apps.devices.models import (
     DeviceSlotRequest,
     DeviceSlotReset,
 )
+from apps.users.models import CustomUser
 from apps.users.models_erasure import AccountErasure
 from apps.users.services import erasure
 from apps.wallet import services
@@ -38,12 +39,15 @@ from apps.wallet.models import LedgerEntry, LedgerReason, PayoutRequest, Wallet
 
 
 def make_user(name: str, **fields):
-    return get_user_model().objects.create_user(
+    """Make user."""
+    return CustomUser.objects.create_user(
         username=name, email=f"{name}@example.test", password="Pass-12345!", **fields
     )
 
 
 class WalletErasureContractTests(TestCase):
+    """Wallet erasure contract tests."""
+
     def setUp(self):
         self.user = make_user("erased-holder")
         self.operator = make_user("erasure-operator", is_staff=True, is_superuser=True)
@@ -57,6 +61,7 @@ class WalletErasureContractTests(TestCase):
         )
 
     def ledger(self) -> list[tuple]:
+        """Return ledger."""
         return list(
             LedgerEntry.objects.filter(wallet__user=self.user)
             .order_by("id")
@@ -64,6 +69,7 @@ class WalletErasureContractTests(TestCase):
         )
 
     def test_the_wallet_scrubs_personal_text_and_every_balance_stays(self):
+        """The wallet scrubs personal text and every balance stays."""
         before = self.ledger()
         balance = services.balance_snapshot(self.user).total
 
@@ -83,11 +89,10 @@ class WalletErasureContractTests(TestCase):
             LedgerEntry.objects.filter(wallet__user=self.user).exclude(note="").exists()
         )
         self.assertTrue(Wallet.objects.filter(user=self.user).exists())
-        self.assertIsNotNone(
-            get_user_model().objects.get(pk=self.user.pk).anonymized_at
-        )
+        self.assertIsNotNone(CustomUser.objects.get(pk=self.user.pk).anonymized_at)
 
     def test_an_open_payout_blocks_the_erasure_until_it_is_settled(self):
+        """An open payout blocks the erasure until it is settled."""
         payout = services.request_payout(
             self.user, 600, method="paypal", destination="holder@example.test"
         )
@@ -98,7 +103,7 @@ class WalletErasureContractTests(TestCase):
             )
 
         self.assertIn("wallet", raised.exception.blockers)
-        self.assertIsNone(get_user_model().objects.get(pk=self.user.pk).anonymized_at)
+        self.assertIsNone(CustomUser.objects.get(pk=self.user.pk).anonymized_at)
         self.assertEqual(
             PayoutRequest.objects.get(pk=payout.pk).destination, "holder@example.test"
         )
@@ -115,6 +120,8 @@ class WalletErasureContractTests(TestCase):
 
 
 class AdsErasureContractTests(TestCase):
+    """Ads erasure contract tests."""
+
     def setUp(self):
         self.user = make_user("ads-erased")
         self.operator = make_user(
@@ -122,6 +129,7 @@ class AdsErasureContractTests(TestCase):
         )
 
     def test_ads_detaches_history_and_invalidates_active_reward_sessions(self):
+        """Ads detaches history and invalidates active reward sessions."""
         click = AffiliateClick.objects.create(
             user=self.user, page_url="https://example.test/article"
         )
@@ -179,6 +187,8 @@ class AdsErasureContractTests(TestCase):
 
 
 class DeviceErasureContractTests(TestCase):
+    """Device erasure contract tests."""
+
     def setUp(self):
         self.user = make_user("devices-erased")
         self.operator = make_user(
@@ -186,6 +196,7 @@ class DeviceErasureContractTests(TestCase):
         )
 
     def test_device_erasure_revokes_credentials_and_preserves_audit_balances(self):
+        """Device erasure revokes credentials and preserves audit balances."""
         device = Device.objects.create(
             user=self.user,
             browser_key_hash="a" * 64,

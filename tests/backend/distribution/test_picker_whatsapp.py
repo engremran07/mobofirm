@@ -22,6 +22,7 @@ PICKER = "admin:distribution_channel_platforms"
 
 
 def ctx_for(channel, fetcher, **job):
+    """Return ctx for."""
     stored = services.stored_values(channel)
     secrets = [stored.get(f.name, "") for f in channel.adapter.secret_fields()]
     row = ShareJob(
@@ -39,6 +40,7 @@ def ctx_for(channel, fetcher, **job):
 
 
 def sections(response):
+    """Return sections."""
     return [s.category.key for s in response.context["sections"]]
 
 
@@ -46,6 +48,7 @@ def sections(response):
 
 
 def test_catalogue_covers_every_registered_platform_exactly():
+    """Catalogue covers every registered platform exactly."""
     assert set(catalog.INFO) == set(channels.adapters())
     for info in catalog.INFO.values():
         assert info.categories and all(
@@ -55,6 +58,7 @@ def test_catalogue_covers_every_registered_platform_exactly():
 
 
 def test_picker_groups_platforms_by_purpose(admin_client):
+    """Picker groups platforms by purpose."""
     response = admin_client.get(reverse(PICKER))
     assert sections(response) == [
         "social",
@@ -81,6 +85,7 @@ def test_picker_groups_platforms_by_purpose(admin_client):
 
 
 def test_whatsapp_is_offered_twice_with_honest_labels(admin_client):
+    """Whatsapp is offered twice with honest labels."""
     body = admin_client.get(reverse(PICKER)).content.decode()
     assert "WhatsApp (Cloud API)" in body and "WhatsApp Channel (assisted)" in body
     assert "Assisted: posted by hand" in body
@@ -88,6 +93,7 @@ def test_whatsapp_is_offered_twice_with_honest_labels(admin_client):
 
 
 def test_category_and_search_filters(admin_client):
+    """Category and search filters."""
     only = admin_client.get(reverse(PICKER), {"cat": "fediverse"})
     assert sections(only) == ["fediverse"]
     found = admin_client.get(reverse(PICKER), {"q": "whats"})
@@ -99,11 +105,12 @@ def test_category_and_search_filters(admin_client):
 
 
 def test_htmx_search_swaps_only_the_results_region(admin_client):
+    """HTMX search swaps only the results region."""
     response = admin_client.get(
         reverse(PICKER),
         {"q": "telegram"},
         HTTP_HX_REQUEST="true",
-        HTTP_HX_TARGET="dist-picker-results",
+        HTTP_HX_TARGET="div#dist-picker-results",
     )
     body = response.content.decode()
     assert 'id="dist-picker-results"' in body and "<html" not in body
@@ -111,6 +118,7 @@ def test_htmx_search_swaps_only_the_results_region(admin_client):
 
 
 def test_connected_platforms_get_their_own_section(admin_client, make_channel):
+    """Connected platforms get their own section."""
     make_channel("telegram", name="News TG")
     response = admin_client.get(reverse(PICKER))
     assert [c.kind for c in response.context["connected"]] == ["telegram"]
@@ -119,6 +127,7 @@ def test_connected_platforms_get_their_own_section(admin_client, make_channel):
 
 
 def test_setup_guide_is_a_dialog_over_htmx_and_a_page_otherwise(admin_client):
+    """Setup guide is a dialog over HTMX and a page otherwise."""
     url = reverse("admin:distribution_channel_requirements", args=["whatsapp"])
     dialog = admin_client.get(url, HTTP_HX_REQUEST="true").content.decode()
     assert "data-console-dialog-content" in dialog and "<html" not in dialog
@@ -135,6 +144,7 @@ def test_setup_guide_is_a_dialog_over_htmx_and_a_page_otherwise(admin_client):
 
 
 def test_picker_and_guide_need_the_add_permission(staff_client):
+    """Picker and guide need the add permission."""
     url = reverse("admin:distribution_channel_requirements", args=["telegram"])
     viewer = staff_client("view_channel")
     assert viewer.get(reverse(PICKER)).status_code == 403
@@ -168,6 +178,7 @@ ADD_BASE = {
 
 
 def test_add_form_is_a_five_step_flow(admin_client):
+    """Add form is a five step flow."""
     body = admin_client.get(
         f"{reverse('admin:distribution_channel_add')}?kind=whatsapp_channel"
     ).content.decode()
@@ -184,6 +195,7 @@ def test_add_form_is_a_five_step_flow(admin_client):
 
 @pytest.mark.parametrize("htmx", [False, True])
 def test_saving_a_new_channel_lands_on_the_test_step(admin_client, htmx):
+    """Saving a new channel lands on the test step."""
     extra = {"HTTP_HX_REQUEST": "true"} if htmx else {}
     response = admin_client.post(
         f"{reverse('admin:distribution_channel_add')}?kind=whatsapp_channel",
@@ -199,6 +211,7 @@ def test_saving_a_new_channel_lands_on_the_test_step(admin_client, htmx):
 
 
 def test_assisted_channel_rejects_a_foreign_link(admin_client):
+    """Assisted channel rejects a foreign link."""
     response = admin_client.post(
         f"{reverse('admin:distribution_channel_add')}?kind=whatsapp_channel",
         {
@@ -215,6 +228,7 @@ def test_assisted_channel_rejects_a_foreign_link(admin_client):
 
 
 def test_assisted_channel_hands_off_and_is_never_reported_sent(make_channel, net):
+    """Assisted channel hands off and is never reported sent."""
     channel = make_channel("whatsapp_channel")
     job = ShareJob.objects.create(
         channel=channel,
@@ -236,6 +250,7 @@ def test_assisted_channel_hands_off_and_is_never_reported_sent(make_channel, net
 
 
 def test_mark_posted_is_idempotent_and_counts_as_success(make_channel):
+    """Mark posted is idempotent and counts as success."""
     channel = make_channel("whatsapp_channel")
     job = ShareJob.objects.create(
         channel=channel,
@@ -257,6 +272,7 @@ def test_mark_posted_is_idempotent_and_counts_as_success(make_channel):
 def test_handoff_page_and_posted_action_follow_permissions(
     admin_client, staff_client, make_channel
 ):
+    """Handoff page and posted action follow permissions."""
     channel = make_channel("whatsapp_channel")
     job = ShareJob.objects.create(
         channel=channel,
@@ -285,6 +301,7 @@ def test_handoff_page_and_posted_action_follow_permissions(
 
 
 def test_test_post_on_an_assisted_channel_is_prepared_not_sent(make_channel, net):
+    """Test post on an assisted channel is prepared not sent."""
     channel = make_channel("whatsapp_channel")
     job = services.send_test(channel, fetcher=net.Fetcher())
     assert job.status == ShareJob.Status.HANDOFF
@@ -294,12 +311,14 @@ def test_test_post_on_an_assisted_channel_is_prepared_not_sent(make_channel, net
 
 
 def test_numbers_are_normalised_and_deduplicated():
+    """Numbers are normalised and deduplicated."""
     assert whatsapp.normalise_numbers("+1 555 123 4567, 15551234567; bad") == [
         "+15551234567"
     ]
 
 
 def test_opted_out_numbers_are_never_messaged_even_while_listed(make_channel, net):
+    """Opted out numbers are never messaged even while listed."""
     channel = make_channel("whatsapp")
     person = whatsapp.audience(channel, ["+15551234567"])[0]
     whatsapp.opt_out(person, "replied STOP")
@@ -310,6 +329,7 @@ def test_opted_out_numbers_are_never_messaged_even_while_listed(make_channel, ne
 
 
 def test_everyone_opted_out_is_a_terminal_config_failure(make_channel, net):
+    """Everyone opted out is a terminal config failure."""
     channel = make_channel("whatsapp", values={"recipients": "+15551234567"})
     whatsapp.opt_out(whatsapp.audience(channel, ["+15551234567"])[0], "replied STOP")
     outcome = channel.adapter.publish(ctx_for(channel, net.Fetcher()))
@@ -317,6 +337,7 @@ def test_everyone_opted_out_is_a_terminal_config_failure(make_channel, net):
 
 
 def test_free_text_only_inside_the_24_hour_window(make_channel, net):
+    """Free text only inside the 24 hour window."""
     channel = make_channel("whatsapp")
     inside, outside = whatsapp.audience(channel, ["+15551234567", "+4915112345678"])
     inside.last_inbound_at = timezone.now() - timedelta(hours=2)
@@ -334,6 +355,7 @@ def test_free_text_only_inside_the_24_hour_window(make_channel, net):
 
 
 def test_a_refusal_for_one_person_does_not_block_the_rest(make_channel, net):
+    """A refusal for one person does not block the rest."""
     channel = make_channel("whatsapp")
     refusal = net.ok(
         {"error": {"code": 131050, "message": "user stopped marketing messages"}}, 400
@@ -351,6 +373,7 @@ def test_a_refusal_for_one_person_does_not_block_the_rest(make_channel, net):
 
 
 def test_every_recipient_refused_fails_the_job(make_channel, net):
+    """Every recipient refused fails the job."""
     channel = make_channel("whatsapp")
     bad = net.ok({"error": {"code": 131026, "message": "undeliverable"}}, 400)
     outcome = channel.adapter.publish(ctx_for(channel, net.Fetcher(bad, bad)))
@@ -361,16 +384,19 @@ def test_every_recipient_refused_fails_the_job(make_channel, net):
 
 
 def signed(secret, payload):
+    """Return signed."""
     body = json.dumps(payload).encode()
     digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return body, f"sha256={digest}"
 
 
 def hook(channel):
+    """Return hook."""
     return reverse("distribution:whatsapp_webhook", args=[channel.pk])
 
 
 def event(**value):
+    """Return event."""
     meta = {"phone_number_id": "777"}
     return {"entry": [{"changes": [{"value": {"metadata": meta, **value}}]}]}
 
@@ -385,6 +411,7 @@ def _wa_channel(make_channel):
 
 
 def test_webhook_handshake_needs_the_verify_token(client, wa):
+    """Webhook handshake needs the verify token."""
     ok = client.get(
         hook(wa),
         {
@@ -402,6 +429,7 @@ def test_webhook_handshake_needs_the_verify_token(client, wa):
 
 
 def test_webhook_rejects_unsigned_or_wrongly_signed_events(client, wa):
+    """Webhook rejects unsigned or wrongly signed events."""
     body, _good = signed("app-secret-1", event())
     assert (
         client.post(hook(wa), body, content_type="application/json").status_code == 403
@@ -419,6 +447,7 @@ def test_webhook_rejects_unsigned_or_wrongly_signed_events(client, wa):
 
 
 def test_webhook_is_closed_without_an_app_secret(client, make_channel):
+    """Webhook is closed without an app secret."""
     channel = make_channel("whatsapp", name="plain")
     assert (
         client.post(hook(channel), b"{}", content_type="application/json").status_code
@@ -428,6 +457,7 @@ def test_webhook_is_closed_without_an_app_secret(client, make_channel):
 
 
 def test_webhook_for_a_non_whatsapp_channel_is_unknown(client, make_channel):
+    """Webhook for a non whatsapp channel is unknown."""
     assert (
         client.post(
             hook(make_channel("telegram")), b"{}", content_type="application/json"
@@ -437,6 +467,7 @@ def test_webhook_for_a_non_whatsapp_channel_is_unknown(client, make_channel):
 
 
 def test_stop_reply_opts_out_and_start_opts_back_in(client, wa):
+    """Stop reply opts out and start opts back in."""
     stop = event(messages=[{"from": "15551234567", "text": {"body": " STOP "}}])
     body, sig = signed("app-secret-1", stop)
     assert (
@@ -460,6 +491,7 @@ def test_stop_reply_opts_out_and_start_opts_back_in(client, wa):
 
 
 def test_status_events_update_delivery_and_platform_opt_out(client, wa):
+    """Status events update delivery and platform opt out."""
     delivered = event(statuses=[{"recipient_id": "15551234567", "status": "delivered"}])
     body, sig = signed("app-secret-1", delivered)
     client.post(
@@ -486,6 +518,7 @@ def test_status_events_update_delivery_and_platform_opt_out(client, wa):
 
 
 def test_unknown_numbers_and_foreign_phone_ids_are_ignored(wa):
+    """Unknown numbers and foreign phone IDs are ignored."""
     unknown = event(messages=[{"from": "19998887777", "text": {"body": "STOP"}}])
     assert whatsapp.handle_payload(wa, unknown) == 0
     foreign = {

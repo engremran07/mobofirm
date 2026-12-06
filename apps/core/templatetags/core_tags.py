@@ -23,7 +23,7 @@ def query_string(context: dict, **kwargs: object) -> str:
         return ""
     params = request.GET.copy()
     for key, value in kwargs.items():
-        if value is None or value == "":
+        if value in (None, ""):
             params.pop(key, None)
         else:
             params[str(key)] = str(value)

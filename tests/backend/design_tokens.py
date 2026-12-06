@@ -1,8 +1,8 @@
 """Shared parsing and colour maths for the design-token tests.
 
-The single source of truth for every colour is ``frontend/src/shared/tokens/_palette.scss``;
-these helpers read its ``$light`` / ``$dark`` / high-contrast maps so tests never carry
-their own copy of a palette.
+The single source of truth for every colour is
+``frontend/src/shared/tokens/_palette.scss``; these helpers read its ``$light`` /
+``$dark`` / high-contrast maps so tests never carry their own copy of a palette.
 """
 
 from __future__ import annotations

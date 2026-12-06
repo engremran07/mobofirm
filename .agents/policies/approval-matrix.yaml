@@ -34,6 +34,12 @@ approvals:
       - id: legacy_rich_text_editor
         stack: summernote_0.9.1_jquery_3.7.1
         note: lazy public-build chunk, never a global; documented in docs/05-frontend/editor.md
+      - id: precision_utility_visual_refresh
+        direction: token_first_oklch_and_responsive_bento
+        note: Product owner approved the visual direction and the English-only launch, no public command palette, and staff uploads limited to owner-provided or licensed imagery. Final visual calibration remains open; this does not approve unrelated product scope or network fonts.
+      - id: frontend_quality_tools
+        stack: axe_core_playwright_stylelint_djlint
+        note: Product owner approved these quality tools for implementation and CI.
   dependency_addition:
     owner: engineering_owner
     agent_action: justify_and_propose

@@ -1,4 +1,4 @@
-"""Ads context processor — injects AdsSettings + enabled networks into every template."""
+"""Provide ads settings and enabled networks to templates."""
 
 from __future__ import annotations
 

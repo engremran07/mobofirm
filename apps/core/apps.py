@@ -1,3 +1,5 @@
+"""Django app configuration and startup hooks for the core domain."""
+
 from django.apps import AppConfig
 from django.utils.module_loading import autodiscover_modules
 

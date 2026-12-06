@@ -47,6 +47,14 @@
   }
 
   .c-empty--compact { padding-block: var(--mf-space-5); }
-  .c-empty--compact .c-empty__icon { inline-size: 2.5rem; block-size: 2.5rem; }
-  .c-empty--error .c-empty__icon { color: var(--mf-danger); background: var(--mf-danger-soft); }
+
+  .c-empty--compact .c-empty__icon {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+  }
+
+  .c-empty--error .c-empty__icon {
+    color: var(--mf-danger);
+    background: var(--mf-danger-soft);
+  }
 }

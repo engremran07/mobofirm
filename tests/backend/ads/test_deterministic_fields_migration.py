@@ -1,3 +1,5 @@
+"""Tests for deterministic fields migration."""
+
 from __future__ import annotations
 
 from decimal import Decimal
@@ -9,6 +11,8 @@ from django.test import TransactionTestCase
 
 
 class DeterministicAdsFieldsMigrationTests(TransactionTestCase):
+    """Deterministic ads fields migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("ads", "0015_alter_adplacement_zone"),
     )
@@ -17,6 +21,7 @@ class DeterministicAdsFieldsMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -26,6 +31,7 @@ class DeterministicAdsFieldsMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_renamed_product_and_scan_fields_preserve_existing_data(self):
+        """Renamed product and scan fields preserve existing data."""
         old_apps = self.migrate(self.migrate_from)
         provider_model = old_apps.get_model("ads", "AffiliateProvider")
         product_model = old_apps.get_model("ads", "AffiliateProduct")

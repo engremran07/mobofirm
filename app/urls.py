@@ -6,12 +6,16 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
+from apps.core import pwa_views
 from apps.firmwares.public_views import library_hub
 from apps.users.views import password_reset_entry
 
 from . import health, views
 
 urlpatterns = [
+    path("manifest.webmanifest", pwa_views.manifest, name="pwa_manifest"),
+    path("offline/", pwa_views.offline, name="pwa_offline"),
+    path("sw.js", pwa_views.worker, name="pwa_worker"),
     path("", library_hub, name="home"),
     path("admin/", admin.site.urls),
     path(

@@ -24,7 +24,7 @@ def app_names() -> list[str]:
 def iter_imports(source: Path):
     tree = ast.parse(source.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
             yield node.lineno, node.module
         elif isinstance(node, ast.Import):
             for alias in node.names:

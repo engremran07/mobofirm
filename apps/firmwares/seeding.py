@@ -9,6 +9,7 @@ articles are produced by the same code that runs in production.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import replace
@@ -16,6 +17,7 @@ from datetime import date
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.core.management.base import CommandError
+from django.db import transaction
 from django.db.models import Q
 from django.utils.text import slugify
 
@@ -26,6 +28,7 @@ from .guide_service import generate_guide_for_brand_model
 from .models import (
     Brand,
     Chipset,
+    DeviceDriver,
     FlashingGuideTemplate,
     FlashingTool,
     FlashingToolCategory,
@@ -33,6 +36,7 @@ from .models import (
     Model,
     OfficialFirmware,
     Variant,
+    is_verified_file_size,
 )
 from .seed_data import (
     APPLE_BRAND,
@@ -40,6 +44,7 @@ from .seed_data import (
     CHIPSETS,
     CHIPSETS_BY_KEY,
     GUIDES,
+    OEM_USB_DRIVER_SEEDS,
     PLATFORM_COVERAGE_KEYS,
     TOOL_CATEGORIES,
     TOOLS,
@@ -58,6 +63,10 @@ from .sources import allowed_external_hosts
 from .tool_categories import SyncReport, sync_reference_categories
 
 EXTERNAL_HOST = "downloads.example.invalid"
+MIB = 1024 * 1024
+# Inclusive MiB range of the local-test sizes the owner approved for local catalogue
+# data without a publisher size (also used by ``seed_missing_firmware_sizes``).
+LOCAL_TEST_SIZE_MIB = (64, 4096)
 OFFICIAL_CATEGORY = "official"
 _UNSAFE_FILE_CHARS = re.compile(r"[^A-Za-z0-9._+-]+")
 
@@ -134,7 +143,7 @@ def chipset_text(key: str) -> str:
 
 
 def os_text(seed: ModelSeed) -> str:
-    if seed.android == 0:
+    if not seed.android:
         # Not an Android device (Apple): the label alone names the OS.
         return seed.os_label
     if seed.os_label:
@@ -381,6 +390,26 @@ def firmware_plans(
     return plans[0], plans[1]
 
 
+def plan_file_size(plan: FirmwarePlan) -> int:
+    """The plan's publisher-verified size, else its deterministic local-test size.
+
+    Catalogue seeding runs only against a confirmed local database and lists files on
+    the reserved ``downloads.example.invalid`` host. A synthetic plan has no publisher
+    size, so it gets a size in the owner-approved local-test range, derived from its
+    file name so reruns and verification see the same value. No checksum is invented.
+    """
+    size = plan.file_size_bytes
+    if size is None:
+        low, high = LOCAL_TEST_SIZE_MIB
+        digest = hashlib.sha256(plan.file_name.encode("utf-8")).digest()
+        return (low + int.from_bytes(digest[:8], "big") % (high - low + 1)) * MIB
+    if not is_verified_file_size(size):
+        raise CommandError(
+            f"Cannot seed {plan.file_name}: its publisher file size is invalid."
+        )
+    return size
+
+
 def seed_firmware(
     brands: Sequence[BrandSeed],
     *,
@@ -392,6 +421,10 @@ def seed_firmware(
         raise CommandError(
             f"{EXTERNAL_HOST} must be listed in FIRMWARE_EXTERNAL_URL_ALLOWED_HOSTS."
         )
+    for brand_seed in brands:
+        for seed in brand_seed.models:
+            for plan in firmware_plans(brand_seed, seed):
+                plan_file_size(plan)
     report = SeedReport()
     for brand_seed in brands:
         brand = Brand.objects.get(slug=brand_seed.slug)
@@ -420,6 +453,7 @@ def seed_firmware(
                     uploaded_variant=variant,
                     package_format=plan.package_format,
                     extra_info=f"External download reference for {device}.",
+                    file_size=plan_file_size(plan),
                 )
                 approve_pending_firmware(
                     pending,
@@ -441,8 +475,45 @@ def variant_chipset_key(seed: ModelSeed) -> str:
     return variant_seeds(seed)[0].chipset or seed.chipset
 
 
+def seed_driver_sources(*, brand_slugs: set[str] | None = None) -> SeedReport:
+    """Create missing OEM driver-source rows without changing existing records."""
+    report = SeedReport()
+    brands = {brand.slug: brand for brand in Brand.objects.all()}
+    with transaction.atomic():
+        for driver_seed in OEM_USB_DRIVER_SEEDS:
+            for brand_slug in driver_seed.brands:
+                if brand_slugs is not None and brand_slug not in brand_slugs:
+                    continue
+                brand = brands.get(brand_slug)
+                if brand is None:
+                    continue
+                slug = (
+                    driver_seed.slug
+                    if len(driver_seed.brands) == 1
+                    else f"{driver_seed.slug}-{brand.slug}"
+                )
+                driver = DeviceDriver.objects.filter(slug=slug).first()
+                created = driver is None
+                if created:
+                    driver = DeviceDriver(
+                        slug=slug,
+                        name=driver_seed.name,
+                        provider_name=brand.name,
+                        source_type=driver_seed.source_type,
+                        brand=brand,
+                        platform=driver_seed.platform,
+                        description=driver_seed.description,
+                        source_url=driver_seed.source_url,
+                        is_active=True,
+                    )
+                    driver.full_clean()
+                    driver.save()
+                report.record("driver sources", created=created)
+    return report
+
+
 def seed_tools() -> SeedReport:
-    """Create tool categories, tools and their brand and chipset links."""
+    """Create flashing tools and separately scoped driver source metadata."""
     report = SeedReport()
     _record_categories(report, sync_reference_categories())
     categories: dict[str, FlashingToolCategory] = {}
@@ -494,6 +565,25 @@ def seed_tools() -> SeedReport:
         ]
         tool.chipsets.add(*linked)
         report.record("tools", created=created)
+
+    report.merge(seed_driver_sources())
+
+    for legacy_tool in FlashingTool.objects.filter(
+        category__slug="oem-usb-drivers", is_active=True
+    ).prefetch_related("supported_brands"):
+        brands_for_tool = list(legacy_tool.supported_brands.all())
+        has_replacements = bool(brands_for_tool) and all(
+            DeviceDriver.objects.filter(
+                source_url=legacy_tool.official_url,
+                brand=brand,
+                is_active=True,
+            ).exists()
+            for brand in brands_for_tool
+        )
+        if has_replacements:
+            legacy_tool.is_active = False
+            legacy_tool.save(update_fields=("is_active", "updated_at"))
+            report.record("legacy driver tools retired", created=False)
     return report
 
 

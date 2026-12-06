@@ -1,121 +1,190 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  <form method="post" action="{% url 'ads:run_scan' %}">
-    {% csrf_token %}
-    {% if scan_count %}{% staff_button _("Scan templates again") tone="primary" %}{% else %}{% staff_button _("Scan templates") tone="primary" %}{% endif %}
-  </form>
-  <form method="post" action="{% url 'ads:test_profile' %}">
-    {% csrf_token %}
-    <input type="hidden" name="state" value="{% if profile %}off{% else %}on{% endif %}">
-    {% if profile %}{% staff_button _("Test profile: on (switch off)") %}{% else %}{% staff_button _("Test profile: off (switch on)") %}{% endif %}
-  </form>
+    <form method="post" action="{% url 'ads:run_scan' %}">
+        {% csrf_token %}
+        {% if scan_count %}
+            {% staff_button _("Scan templates again") tone="primary" %}
+        {% else %}
+            {% staff_button _("Scan templates") tone="primary" %}
+        {% endif %}
+    </form>
+    <form method="post" action="{% url 'ads:test_profile' %}">
+        {% csrf_token %}
+        <input type="hidden"
+               name="state"
+               value="{% if profile %}off{% else %}on{% endif %}">
+        {% if profile %}
+            {% staff_button _("Test profile: on (switch off)") %}
+        {% else %}
+            {% staff_button _("Test profile: off (switch on)") %}
+        {% endif %}
+    </form>
 {% endblock %}
-{% block page_nav %}{% include "ads/_nav.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "ads/_nav.html" %}
+{% endblock %}
 {% block page_body %}
-{% staff_notice %}{% translate "Pages declare ad zones (header, sidebar, in content, after content, between items, footer). Placing an ad here creates data only: the template is never edited. A new placement starts switched off; assign a creative to it, then switch it on. Visitors see a labelled “Advertisement” only when ads are on, they allowed advertising cookies and the zone has an eligible creative." %}{% endstaff_notice %}
-
+    {% staff_notice %}{% translate "Pages declare ad zones (header, sidebar, in content, after content, between items, footer). Placing an ad here creates data only: the template is never edited. A new placement starts switched off; assign a creative to it, then switch it on. Visitors see a labelled “Advertisement” only when ads are on, they allowed advertising cookies and the zone has an eligible creative." %}{% endstaff_notice %}
 {% staff_section title=_("Site-wide zones") ident="site-wide-title" intro=_("Declared by the shared layout. A site-wide placement fills the zone on every public page that has none of its own (sign-in, account, error and consent pages are never used).") %}
-  {% staff_table label=_("Site-wide zones") %}
-    <thead><tr><th scope="col">{% translate "Zone" %}</th><th scope="col">{% translate "Default size" %}</th><th scope="col">{% translate "Placement" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
-    <tbody>
-      {% for zone, placement in site_wide %}
+{% staff_table label=_("Site-wide zones") %}
+<thead>
+    <tr>
+        <th scope="col">{% translate "Zone" %}</th>
+        <th scope="col">{% translate "Default size" %}</th>
+        <th scope="col">{% translate "Placement" %}</th>
+        <th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>
+    </tr>
+</thead>
+<tbody>
+    {% for zone, placement in site_wide %}
         <tr>
-          <th scope="row">{{ zone.label }}<br><small class="text-body-secondary fw-normal">{{ zone.description }}</small></th>
-          <td>{{ zone.default_size }}</td>
-          <td>
-            {% if placement %}
-              <a href="{% url 'admin:ads_adplacement_change' placement.pk %}">{{ placement.name }}</a>
-              {% if placement.is_enabled %}{% staff_badge _("On") "success" %}{% else %}{% staff_badge _("Off") "warning" %}{% endif %}
-            {% else %}<small class="text-body-secondary">{% translate "Not placed" %}</small>{% endif %}
-          </td>
-          <td>
-            {% staff_row %}
-              {% if placement %}
-                <form method="post" action="{% url 'ads:toggle_placement' placement.pk %}">{% csrf_token %}{% if placement.is_enabled %}{% staff_button _("Switch off") name="action" value="disable" size="sm" %}{% else %}{% staff_button _("Switch on") name="action" value="enable" size="sm" %}{% endif %}</form>
-                {% url 'ads:remove_placement' placement.pk as remove_url %}
-                {% staff_button _("Remove") dialog_url=remove_url tone="danger" size="sm" %}
-              {% else %}
-                {% url 'ads:place_ad' as place_url %}
-                {% staff_button _("Place ad here") dialog_url=place_url|add:"?zone="|add:zone.code size="sm" %}
-              {% endif %}
-            {% endstaff_row %}
-          </td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  {% endstaff_table %}
+            <th scope="row">
+                {{ zone.label }}
+                <br>
+                <small class="text-body-secondary fw-normal">{{ zone.description }}</small>
+            </th>
+            <td>{{ zone.default_size }}</td>
+            <td>
+                {% if placement %}
+                    <a href="{% url 'admin:ads_adplacement_change' placement.pk %}">{{ placement.name }}</a>
+                    {% if placement.is_enabled %}
+                        {% staff_badge _("On") "success" %}
+                    {% else %}
+                        {% staff_badge _("Off") "warning" %}
+                    {% endif %}
+                {% else %}
+                    <small class="text-body-secondary">{% translate "Not placed" %}</small>
+                {% endif %}
+            </td>
+            <td>
+                {% staff_row %}
+                {% if placement %}
+                    <form method="post" action="{% url 'ads:toggle_placement' placement.pk %}">
+                        {% csrf_token %}
+                        {% if placement.is_enabled %}
+                            {% staff_button _("Switch off") name="action" value="disable" size="sm" %}
+                        {% else %}
+                            {% staff_button _("Switch on") name="action" value="enable" size="sm" %}
+                        {% endif %}
+                    </form>
+                    {% url 'ads:remove_placement' placement.pk as remove_url %}
+                    {% staff_button _("Remove") dialog_url=remove_url tone="danger" size="sm" %}
+                {% else %}
+                    {% url 'ads:place_ad' as place_url %}
+                    {% staff_button _("Place ad here") dialog_url=place_url|add:"?zone="|add:zone.code size="sm" %}
+                {% endif %}
+    {% endstaff_row %}
+</td>
+</tr>
+{% endfor %}
+</tbody>
+{% endstaff_table %}
 {% endstaff_section %}
-
 {% staff_section title=_("Scanned templates") ident="templates-title" %}
-  <form method="get" role="search" aria-label="{% translate 'Filter templates' %}" class="c-fbar c-fbar--form">
+<form method="get"
+      role="search"
+      aria-label="{% translate 'Filter templates' %}"
+      class="c-fbar c-fbar--form">
     {% staff_input ident="ads-q" name="q" label=_("Template path") value=query placeholder=_("Template path") maxlength=120 hide_label=True %}
     {% staff_select ident="ads-type" name="type" label=_("Template type") hide_label=True %}
-      <option value="">{% translate "All types" %}</option>{% for value, label in types %}<option value="{{ value }}"{% if value == type_filter %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    <option value="">{% translate "All types" %}</option>{% for value, label in types %}<option value="{{ value }}"{% if value == type_filter %} selected{% endif %}>{{ label }}</option>{% endfor %}
     {% endstaff_select %}
     {% staff_select ident="ads-state" name="state" label=_("State") hide_label=True %}
-      <option value="">{% translate "Any state" %}</option>
-      <option value="open"{% if state_filter == "open" %} selected{% endif %}>{% translate "Has a free zone" %}</option>
-      <option value="placed"{% if state_filter == "placed" %} selected{% endif %}>{% translate "Has a placement" %}</option>
-      <option value="blocked"{% if state_filter == "blocked" %} selected{% endif %}>{% translate "Excluded from ads" %}</option>
+    <option value="">{% translate "Any state" %}</option>
+    <option value="open"{% if state_filter == "open" %} selected{% endif %}>{% translate "Has a free zone" %}</option>
+    <option value="placed"{% if state_filter == "placed" %} selected{% endif %}>{% translate "Has a placement" %}</option>
+    <option value="blocked"{% if state_filter == "blocked" %} selected{% endif %}>{% translate "Excluded from ads" %}</option>
     {% endstaff_select %}
     {% staff_button _("Filter") %}
-  </form>
-
-  {% if rows %}
+</form>
+{% if rows %}
     {% staff_table label=_("Scanned templates") %}
-      <thead><tr><th scope="col">{% translate "Template" %}</th><th scope="col">{% translate "Zones it declares" %}</th><th scope="col">{% translate "Placements" %}</th><th scope="col">{% translate "Best candidate" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
-      <tbody>
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Template" %}</th>
+            <th scope="col">{% translate "Zones it declares" %}</th>
+            <th scope="col">{% translate "Placements" %}</th>
+            <th scope="col">{% translate "Best candidate" %}</th>
+            <th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>
+        </tr>
+    </thead>
+    <tbody>
         {% for row in rows %}
-          <tr>
-            <th scope="row">
-              <code>{{ row.path }}</code><br>
-              {% staff_badge row.type_label %}
-              {% blocktranslate with traffic=row.traffic|capfirst asvar traffic_label %}{{ traffic }} traffic{% endblocktranslate %}
-              {% if row.traffic == "high" %}{% staff_badge traffic_label "info" %}{% else %}{% staff_badge traffic_label %}{% endif %}
-              <small class="text-body-secondary fw-normal">{% translate "score" %} {{ row.score|floatformat:0 }}</small>
-              {% if row.excluded %}{% staff_badge _("Excluded") "danger" %}{% endif %}
-            </th>
-            <td>{% for zone in row.declared %}<span title="{{ zone.description }}">{% staff_badge zone.label "info" %}</span> {% empty %}<small class="text-body-secondary">{% translate "None: the page declares no ad zone" %}</small>{% endfor %}</td>
-            <td>
-              {% for placement in row.placements %}
-                {% staff_row %}
-                  <a href="{% url 'admin:ads_adplacement_change' placement.pk %}">{{ placement.get_zone_display|default:placement.name }}</a>
-                  {% if placement.is_enabled %}{% staff_badge _("On") "success" %}{% else %}{% staff_badge _("Off") "warning" %}{% endif %}
-                  <form method="post" action="{% url 'ads:toggle_placement' placement.pk %}">{% csrf_token %}{% if placement.is_enabled %}{% staff_button _("Off") name="action" value="disable" size="sm" %}{% else %}{% staff_button _("On") name="action" value="enable" size="sm" %}{% endif %}</form>
-                  {% url 'ads:remove_placement' placement.pk as remove_url %}
-                  {% staff_button _("Remove") dialog_url=remove_url tone="danger" size="sm" %}
-                {% endstaff_row %}
-              {% empty %}<small class="text-body-secondary">{% translate "None" %}</small>{% endfor %}
-            </td>
-            <td>
-              {% with top=row.suggestions.0 %}
-                {% if top %}<strong>{{ top.code }}</strong> <small class="text-body-secondary">({{ top.confidence|floatformat:0 }}%{% if top.zone %}, {% translate "zone" %} {{ top.zone }}{% endif %})</small><br><small class="text-body-secondary">{{ top.rationale|truncatechars:110 }}</small>{% else %}<small class="text-body-secondary">{{ row.rationale|default:_("No suggestion") }}</small>{% endif %}
-              {% endwith %}
-              {% if row.pending %}<br><a href="{% url 'ads:discoveries' %}?q={{ row.path|urlencode }}">{% blocktranslate count counter=row.pending %}{{ counter }} pending suggestion{% plural %}{{ counter }} pending suggestions{% endblocktranslate %}</a>{% endif %}
-            </td>
-            <td>
-              {% staff_row %}
-                {% if row.free_zones and not row.excluded %}
-                  {% url 'ads:place_ad' as place_url %}{% with encoded_path=row.path|urlencode %}
-                  {% staff_button _("Place ad here") dialog_url=place_url|add:"?template="|add:encoded_path tone="primary" size="sm" %}{% endwith %}
-                {% endif %}
-                {% if row.preview %}
-                  {% staff_button _("Preview with test ads") href=row.preview target="_blank" size="sm" %}
-                {% elif row.declared %}
-                  <small class="text-body-secondary">{% translate "Needs an item: switch the test profile on and open any page that uses it." %}</small>
-                {% endif %}
-              {% endstaff_row %}
-            </td>
-          </tr>
+            <tr>
+                <th scope="row">
+                    <code>{{ row.path }}</code>
+                    <br>
+                    {% staff_badge row.type_label %}
+                    {% blocktranslate with traffic=row.traffic|capfirst asvar traffic_label %}{{ traffic }} traffic{% endblocktranslate %}
+                    {% if row.traffic == "high" %}
+                        {% staff_badge traffic_label "info" %}
+                    {% else %}
+                        {% staff_badge traffic_label %}
+                    {% endif %}
+                    <small class="text-body-secondary fw-normal">{% translate "score" %} {{ row.score|floatformat:0 }}</small>
+                    {% if row.excluded %}
+                        {% staff_badge _("Excluded") "danger" %}
+                    {% endif %}
+                </th>
+                <td>
+                    {% for zone in row.declared %}
+                        <span title="{{ zone.description }}">{% staff_badge zone.label "info" %}</span> {% empty %}<small class="text-body-secondary">{% translate "None: the page declares no ad zone" %}</small>
+                    {% endfor %}
+                </td>
+                <td>
+                    {% for placement in row.placements %}
+                        {% staff_row %}
+                        <a href="{% url 'admin:ads_adplacement_change' placement.pk %}">{{ placement.get_zone_display|default:placement.name }}</a>
+                        {% if placement.is_enabled %}
+                            {% staff_badge _("On") "success" %}
+                        {% else %}
+                            {% staff_badge _("Off") "warning" %}
+                        {% endif %}
+                        <form method="post" action="{% url 'ads:toggle_placement' placement.pk %}">
+                            {% csrf_token %}
+                            {% if placement.is_enabled %}
+                                {% staff_button _("Off") name="action" value="disable" size="sm" %}
+                            {% else %}
+                                {% staff_button _("On") name="action" value="enable" size="sm" %}
+                            {% endif %}
+                        </form>
+                        {% url 'ads:remove_placement' placement.pk as remove_url %}
+                        {% staff_button _("Remove") dialog_url=remove_url tone="danger" size="sm" %}
+                    {% endstaff_row %}
+        {% empty %}<small class="text-body-secondary">{% translate "None" %}</small>
         {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-    {% staff_pager page label=_("Pages") %}
-  {% elif scan_count %}
-    {% staff_empty %}{% translate "No scanned template matches these filters." %}{% endstaff_empty %}
-  {% else %}
-    {% staff_empty title=_("No templates scanned yet") %}{% translate "Use “Scan templates” to list every public template and its ad candidates." %}{% endstaff_empty %}
-  {% endif %}
+    </td>
+    <td>
+        {% with top=row.suggestions.0 %}
+            {% if top %}<strong>{{ top.code }}</strong> <small class="text-body-secondary">({{ top.confidence|floatformat:0 }}%{% if top.zone %}, {% translate "zone" %} {{ top.zone }}{% endif %})</small><br><small class="text-body-secondary">{{ top.rationale|truncatechars:110 }}</small>{% else %}<small class="text-body-secondary">{{ row.rationale|default:_("No suggestion") }}</small>{% endif %}
+        {% endwith %}
+        {% if row.pending %}<br><a href="{% url 'ads:discoveries' %}?q={{ row.path|urlencode }}">{% blocktranslate count counter=row.pending %}{{ counter }} pending suggestion{% plural %}{{ counter }} pending suggestions{% endblocktranslate %}</a>{% endif %}
+    </td>
+    <td>
+        {% staff_row %}
+        {% if row.free_zones and not row.excluded %}
+            {% url 'ads:place_ad' as place_url %}
+            {% with encoded_path=row.path|urlencode %}
+                {% staff_button _("Place ad here") dialog_url=place_url|add:"?template="|add:encoded_path tone="primary" size="sm" %}
+            {% endwith %}
+        {% endif %}
+        {% if row.preview %}
+            {% staff_button _("Preview with test ads") href=row.preview target="_blank" size="sm" %}
+        {% elif row.declared %}
+            <small class="text-body-secondary">{% translate "Needs an item: switch the test profile on and open any page that uses it." %}</small>
+        {% endif %}
+{% endstaff_row %}
+</td>
+</tr>
+{% endfor %}
+</tbody>
+{% endstaff_table %}
+{% staff_pager page label=_("Pages") %}
+{% elif scan_count %}
+{% staff_empty %}{% translate "No scanned template matches these filters." %}{% endstaff_empty %}
+{% else %}
+{% staff_empty title=_("No templates scanned yet") %}{% translate "Use “Scan templates” to list every public template and its ad candidates." %}{% endstaff_empty %}
+{% endif %}
 {% endstaff_section %}
 {% endblock %}

@@ -219,7 +219,7 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     ] = []  # keep empty to simplify superuser creation prompts
     objects = CustomUserManager()
 
-    class Meta:
+    class Meta(AbstractBaseUser.Meta, PermissionsMixin.Meta):
         ordering: ClassVar[list[str]] = ["-date_joined"]
         verbose_name = "User"
         verbose_name_plural = "Users"
@@ -254,7 +254,7 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         self.clean()
 
         if not self.pk and not self.username and self.email:
-            base = self.email.split("@")[0][:120]
+            base = self.email.split("@", maxsplit=1)[0][:120]
             slug = slugify(base) or f"user{secrets.token_hex(3)}"
             if CustomUser.objects.filter(username=slug).exists():
                 slug = f"{slug[:10]}{secrets.token_hex(2)}"
@@ -267,7 +267,7 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     # ============================================================
     def get_full_name(self) -> str:
         """Return the full name or username as fallback."""
-        return self.full_name or self.username or self.email.split("@")[0]
+        return self.full_name or self.username or self.email.split("@", maxsplit=1)[0]
 
     @property
     def public_display_name(self) -> str:
@@ -338,6 +338,8 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
 # --------------------------------------------------------------------------
 class Notification(models.Model):
     """Multi-channel user notifications with audit timestamps."""
+
+    id: int
 
     PRIORITY_CHOICES = (
         ("info", "Info"),
@@ -563,7 +565,7 @@ class UsersSettings(SingletonModel):
         help_text="List of user model fields that should trigger a profile-completion prompt.",
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Users Settings"
 
     def __str__(self) -> str:
@@ -592,6 +594,7 @@ class SecurityQuestion(models.Model):
         on_delete=models.CASCADE,
         related_name="security_question",
     )
+    user_id: int
     question_key = models.CharField(
         max_length=50, choices=QUESTION_CHOICES, default="first_pet"
     )
@@ -641,6 +644,10 @@ class MFADevice(models.Model):
     device_type = models.CharField(
         max_length=16, choices=DEVICE_TYPE_CHOICES, default="totp"
     )
+    if TYPE_CHECKING:
+
+        def get_device_type_display(self) -> str: ...
+
     name = models.CharField(max_length=64, default="Authenticator App")
 
     # Encrypted TOTP secret (base32 encoded)
@@ -892,12 +899,10 @@ class NotificationPreferences(models.Model):
         if self.quiet_hours_start < self.quiet_hours_end:
             # Normal range (e.g., 22:00 - 23:59)
             return self.quiet_hours_start <= current_time <= self.quiet_hours_end
-        else:
-            # Overnight range (e.g., 22:00 - 08:00)
-            return (
-                current_time >= self.quiet_hours_start
-                or current_time <= self.quiet_hours_end
-            )
+        return (
+            current_time >= self.quiet_hours_start
+            or current_time <= self.quiet_hours_end
+        )
 
     def should_send_email(self, notification_type: str) -> bool:
         """Check if email should be sent for this notification type."""

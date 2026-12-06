@@ -16,13 +16,17 @@ pytestmark = pytest.mark.django_db
 
 
 def tier(**fields) -> PackageTier:
+    """Return tier."""
     base = {"name": "T", "slug": "t", "price": Decimal(5), "duration_days": 30}
     base.update(fields)
     return PackageTier(**base)
 
 
 class TestFieldsAndRules:
+    """Fields and rules tests."""
+
     def test_defaults_are_off_and_documented(self):
+        """Defaults are off and documented."""
         package = PackageTier()
 
         assert package.unlock_by_ads_free is False and package.unlock_ads_free == 3
@@ -44,6 +48,7 @@ class TestFieldsAndRules:
 
     @pytest.mark.parametrize("field", ["unlock_ads_free", "unlock_ads_featured"])
     def test_at_least_one_ad_is_required(self, field):
+        """At least one ad is required."""
         package = tier(limit_files=5, **{field: 0})
 
         with pytest.raises(ValidationError) as error:
@@ -52,6 +57,7 @@ class TestFieldsAndRules:
         assert field in error.value.message_dict
 
     def test_a_package_with_featured_cannot_unlock_featured_by_ads(self):
+        """A package with featured cannot unlock featured by ads."""
         package = tier(
             limit_files=5, applies_to_featured=True, unlock_by_ads_featured=True
         )
@@ -62,6 +68,7 @@ class TestFieldsAndRules:
         assert "unlock_by_ads_featured" in error.value.message_dict
 
     def test_ad_free_packages_never_offer_unlocks(self):
+        """Ad free packages never offer unlocks."""
         package = tier(
             limit_files=5,
             ad_free=True,
@@ -74,6 +81,7 @@ class TestFieldsAndRules:
         assert package.ads_text == "No ads"
 
     def test_the_human_text_reads_plainly(self):
+        """The human text reads plainly."""
         package = tier(
             limit_files=5,
             unlock_by_ads_free=True,
@@ -93,18 +101,21 @@ class TestFieldsAndRules:
 
 
 class TestBuilder:
+    """Builder tests."""
+
     def test_the_builder_has_an_ads_and_unlocks_tab(self):
-        names = [str(name) for name, _ in PackageTierAdmin.fieldsets]
-        tab = dict(PackageTierAdmin.fieldsets)[
-            next(
-                n for n in dict(PackageTierAdmin.fieldsets) if str(n) == "Ads & unlocks"
-            )
+        """The builder has an ads and unlocks tab."""
+        tier_fieldsets = PackageTierAdmin.fieldsets
+        assert tier_fieldsets is not None
+        names = [str(name) for name, _ in tier_fieldsets]
+        tab = dict(tier_fieldsets)[
+            next(n for n in dict(tier_fieldsets) if str(n) == "Ads & unlocks")
         ]
 
         assert names.index("Ads & unlocks") == len(names) - 2
         flat = [
             f
-            for row in tab["fields"]
+            for row in tab.get("fields", ())
             for f in (row if isinstance(row, tuple) else (row,))
         ]
         assert flat == [
@@ -117,6 +128,7 @@ class TestBuilder:
         ]
 
     def test_the_preview_describes_ads_and_unlocks(self, client, django_user_model):
+        """The preview describes ads and unlocks."""
         staff = django_user_model.objects.create_superuser(
             username="builder", email="builder@example.com", password="Pass-12345!"
         )
@@ -139,6 +151,7 @@ class TestBuilder:
     def test_the_ticket_list_is_read_only_and_filterable(
         self, client, django_user_model
     ):
+        """The ticket list is read only and filterable."""
         from django.contrib import admin
 
         from apps.shop.unlock_models import AdUnlockTicket
@@ -165,8 +178,11 @@ class TestBuilder:
 
 
 class TestPricingPage:
+    """Pricing page tests."""
+
     @pytest.fixture
     def ladder(self):
+        """Provide ladder."""
         free = PackageTier.objects.create(
             name="Free",
             slug="free",
@@ -207,7 +223,9 @@ class TestPricingPage:
         )
         return free, silver, platinum
 
-    def test_the_cards_describe_ads_and_unlocks(self, client, ladder):
+    @pytest.mark.usefixtures("ladder")
+    def test_the_cards_describe_ads_and_unlocks(self, client):
+        """The cards describe ads and unlocks."""
         page = client.get(reverse("shop:pricing")).content.decode()
 
         assert "Over your limit: watch 3 ads to unlock a free file" in page
@@ -218,6 +236,7 @@ class TestPricingPage:
         assert page.count("data-plan-unlock") == 2
 
     def test_the_comparison_table_has_the_ad_rows(self, client, ladder):
+        """The comparison table has the ad rows."""
         from apps.shop.views import comparison_rows
 
         rows = dict(comparison_rows(list(ladder)))

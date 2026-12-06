@@ -1,3 +1,5 @@
+"""Resolve client addresses without trusting unapproved proxy headers."""
+
 from __future__ import annotations
 
 import ipaddress

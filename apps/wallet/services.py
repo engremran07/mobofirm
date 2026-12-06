@@ -303,12 +303,12 @@ def _assert_same(
     reason: str | None = None,
 ) -> None:
     """A replayed key must describe the entry it already created."""
-    if (
-        existing.wallet_id != wallet.pk
-        or existing.direction != direction
-        or (amount is not None and existing.amount != amount)
-        or (reason is not None and existing.reason != reason)
-    ):
+    identity_mismatch = (
+        existing.wallet_id != wallet.pk or existing.direction != direction
+    )
+    amount_mismatch = amount is not None and existing.amount != amount
+    reason_mismatch = reason is not None and existing.reason != reason
+    if identity_mismatch or amount_mismatch or reason_mismatch:
         raise IdempotencyConflict(
             f"Key {existing.key!r} was already used for a different ledger entry."
         )
@@ -469,7 +469,7 @@ def adjust(
     if (
         isinstance(credit_amount, bool)
         or not isinstance(credit_amount, int)
-        or credit_amount == 0
+        or not credit_amount
     ):
         raise InvalidAmount("An adjustment needs a non-zero whole number of credits.")
     with transaction.atomic():
@@ -511,6 +511,7 @@ def set_frozen(
 # --------------------------------------------------------------------------- rewards
 
 
+@transaction.atomic
 def sync_registry() -> None:
     """Create missing rule and price rows from registered defaults (no overwrite)."""
     for event in registry.reward_events().values():

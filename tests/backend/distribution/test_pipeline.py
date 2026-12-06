@@ -21,6 +21,7 @@ SITE = "https://mobofirm.example"
 
 
 def test_new_channels_are_off_and_post_nothing(make_content):
+    """New channels are off and post nothing."""
     channel = Channel.objects.create(name="draft", kind="webhook")
     assert channel.enabled is False
     assert channel.state == "off"
@@ -29,6 +30,7 @@ def test_new_channels_are_off_and_post_nothing(make_content):
 
 
 def test_enqueue_is_idempotent_per_channel_and_object(make_channel, make_content):
+    """Enqueue is idempotent per channel and object."""
     first, second = make_channel("webhook"), make_channel("telegram")
     jobs = services.enqueue(make_content())
     assert {j.channel_id for j in jobs} == {first.pk, second.pk}
@@ -38,6 +40,7 @@ def test_enqueue_is_idempotent_per_channel_and_object(make_channel, make_content
 
 
 def test_topics_completeness_and_flag_are_respected(make_channel, make_content, net):
+    """Topics completeness and flag are respected."""
     firmware_only = make_channel("webhook", share_blog_posts=False)
     blog_only = make_channel("telegram", share_firmware=False)
     incomplete = Channel.objects.create(name="no-url", kind="webhook", enabled=True)
@@ -54,6 +57,7 @@ def test_topics_completeness_and_flag_are_respected(make_channel, make_content, 
 
 
 def test_daily_limit_records_a_visible_skip(make_channel, make_content):
+    """Daily limit records a visible skip."""
     channel = make_channel("webhook", daily_limit=1)
     assert len(services.enqueue(make_content())) == 1
     assert services.enqueue(make_content(ref="official:two")) == []
@@ -63,12 +67,15 @@ def test_daily_limit_records_a_visible_skip(make_channel, make_content):
     assert ShareLog.objects.filter(channel=channel, level="warning").exists()
 
 
-def test_the_platform_ceiling_caps_the_daily_limit(make_channel, make_content):
+@pytest.mark.usefixtures("make_content")
+def test_the_platform_ceiling_caps_the_daily_limit(make_channel):
+    """The platform ceiling caps the daily limit."""
     channel = make_channel("reddit", daily_limit=50)
     assert services.effective_daily_limit(channel) == 5
 
 
 def test_delay_postpones_the_first_attempt(make_channel, make_content, net):
+    """Delay postpones the first attempt."""
     make_channel("webhook", delay_minutes=30)
     now = timezone.now()
     assert len(services.enqueue(make_content(), now=now)) == 1
@@ -80,6 +87,7 @@ def test_delay_postpones_the_first_attempt(make_channel, make_content, net):
 
 
 def test_templates_accept_only_known_placeholders_and_require_the_link():
+    """Templates accept only known placeholders and require the link."""
     validate_template("Hi {title} {url} {site}")
     with pytest.raises(ValidationError, match="Unknown"):
         validate_template("{title} {url} {password}")
@@ -88,6 +96,7 @@ def test_templates_accept_only_known_placeholders_and_require_the_link():
 
 
 def test_long_titles_are_trimmed_but_the_link_survives(make_channel, make_content):
+    """Long titles are trimmed but the link survives."""
     channel = make_channel("x")
     text = services.render_text(channel, make_content(title="Acme " * 100))
     adapter = channels.get_adapter("x")
@@ -100,6 +109,7 @@ def test_long_titles_are_trimmed_but_the_link_survives(make_channel, make_conten
 def test_successful_delivery_marks_sent_with_the_external_id(
     make_channel, make_content, net
 ):
+    """Successful delivery marks sent with the external ID."""
     make_channel("telegram")
     services.enqueue(make_content())
     fetcher = net.Fetcher(net.ok({"ok": True, "result": {"message_id": 77}}))
@@ -116,6 +126,7 @@ def test_successful_delivery_marks_sent_with_the_external_id(
 def test_transient_failures_retry_with_backoff_then_give_up(
     make_channel, make_content, net
 ):
+    """Transient failures retry with backoff then give up."""
     channel = make_channel("webhook", max_attempts=3)
     services.enqueue(make_content())
     start = timezone.now()
@@ -138,6 +149,7 @@ def test_transient_failures_retry_with_backoff_then_give_up(
 
 
 def test_rate_limit_responses_honour_retry_after(make_channel, make_content, net):
+    """Rate limit responses honour retry after."""
     make_channel("webhook")
     services.enqueue(make_content())
     now = timezone.now()
@@ -151,6 +163,7 @@ def test_rate_limit_responses_honour_retry_after(make_channel, make_content, net
 def test_client_errors_are_terminal_immediately(
     status, make_channel, make_content, net
 ):
+    """Client errors are terminal immediately."""
     make_channel("webhook")
     services.enqueue(make_content())
     assert services.process_due_jobs(fetcher=net.Fetcher(net.reply(status))).failed == 1
@@ -158,6 +171,7 @@ def test_client_errors_are_terminal_immediately(
 
 
 def test_the_platform_reason_is_kept_without_secrets(make_channel, make_content, net):
+    """The platform reason is kept without secrets."""
     make_channel("telegram")
     services.enqueue(make_content())
     body = {"error": {"message": "Invalid token 123:BOT-TOKEN for page"}}
@@ -171,6 +185,7 @@ def test_the_platform_reason_is_kept_without_secrets(make_channel, make_content,
 def test_blocked_destinations_and_bad_config_never_leak_secrets(
     make_channel, make_content, net
 ):
+    """Blocked destinations and bad config never leak secrets."""
     channel = make_channel("telegram")
     services.enqueue(make_content())
     fetcher = net.Fetcher(BlockedDestination("host 123:BOT-TOKEN resolves to 10.0.0.1"))
@@ -188,6 +203,7 @@ def test_blocked_destinations_and_bad_config_never_leak_secrets(
 def test_the_real_safefetcher_refuses_private_webhook_targets(
     make_channel, make_content
 ):
+    """The real safefetcher refuses private webhook targets."""
     make_channel("webhook", values={"endpoint_url": "https://127.0.0.1/hook"})
     services.enqueue(make_content())
     summary = services.process_due_jobs(fetcher=SafeFetcher())
@@ -196,6 +212,7 @@ def test_the_real_safefetcher_refuses_private_webhook_targets(
 
 
 def test_default_fetcher_is_the_seo_safefetcher():
+    """Default fetcher is the SEO safefetcher."""
     from apps.seo import fetcher as seo_fetcher
 
     assert services.default_fetcher is seo_fetcher.default_fetcher
@@ -205,6 +222,7 @@ def test_default_fetcher_is_the_seo_safefetcher():
 def test_ten_failures_in_a_row_open_the_circuit_breaker(
     make_channel, make_content, net
 ):
+    """Ten failures in a row open the circuit breaker."""
     channel = make_channel("webhook")
     for index in range(CHANNEL_TRIP_AFTER):
         services.enqueue(make_content(ref=f"official:{index}", title="x"))
@@ -219,6 +237,7 @@ def test_ten_failures_in_a_row_open_the_circuit_breaker(
 
 
 def test_a_success_resets_the_failure_counter(make_channel, make_content, net):
+    """A success resets the failure counter."""
     channel = make_channel("webhook")
     services.enqueue(make_content(ref="official:a"))
     services.enqueue(make_content(ref="official:b"))
@@ -232,6 +251,7 @@ def test_a_success_resets_the_failure_counter(make_channel, make_content, net):
 
 
 def test_a_job_is_leased_so_workers_do_not_double_send(make_channel, make_content, net):
+    """A job is leased so workers do not double send."""
     make_channel("webhook")
     (job,) = services.enqueue(make_content())
     fetcher = net.Fetcher(net.ok())
@@ -242,6 +262,7 @@ def test_a_job_is_leased_so_workers_do_not_double_send(make_channel, make_conten
 
 
 def test_test_posts_work_while_off_and_never_trip_the_channel(make_channel, net):
+    """Test posts work while off and never trip the channel."""
     channel = make_channel("webhook")
     Channel.objects.filter(pk=channel.pk).update(enabled=False)
     channel.refresh_from_db()
@@ -257,6 +278,7 @@ def test_test_posts_work_while_off_and_never_trip_the_channel(make_channel, net)
 
 
 def test_staff_retry_and_cancel(make_channel, make_content, net):
+    """Staff retry and cancel."""
     make_channel("webhook")
     services.enqueue(make_content())
     services.process_due_jobs(fetcher=net.Fetcher(net.reply(404)))
@@ -271,6 +293,7 @@ def test_staff_retry_and_cancel(make_channel, make_content, net):
 def test_firmware_approved_event_queues_the_public_page_not_the_download(
     make_channel,
 ):
+    """Firmware approved event queues the public page not the download."""
     make_channel("webhook")
     firmware = SimpleNamespace(
         brand=SimpleNamespace(name="Acme"),
@@ -297,6 +320,7 @@ def test_firmware_approved_event_queues_the_public_page_not_the_download(
 
 
 def test_unverified_firmware_is_never_shared(make_channel):
+    """Unverified firmware is never shared."""
     make_channel("webhook")
     firmware = SimpleNamespace(
         brand=SimpleNamespace(name="Acme"),
@@ -314,6 +338,7 @@ def test_unverified_firmware_is_never_shared(make_channel):
 def test_published_blog_posts_are_shared_once_and_automation_is_skipped(
     make_channel, django_capture_on_commit_callbacks, django_user_model
 ):
+    """Published blog posts are shared once and automation is skipped."""
     from apps.blog.models import Post, PostSource, PostStatus
 
     make_channel("webhook")
@@ -347,6 +372,7 @@ def test_published_blog_posts_are_shared_once_and_automation_is_skipped(
 def test_gated_posts_share_a_teaser_never_the_body(
     make_channel, django_capture_on_commit_callbacks, django_user_model
 ):
+    """Gated posts share a teaser never the body."""
     from apps.blog.models import Post, PostAccess, PostStatus
 
     make_channel("webhook", use_composer=True)
@@ -369,6 +395,7 @@ def test_gated_posts_share_a_teaser_never_the_body(
 
 
 def test_shares_never_embed_secrets_in_the_queue(make_channel, make_content):
+    """Shares never embed secrets in the queue."""
     make_channel("telegram")
     services.enqueue(make_content())
     job = ShareJob.objects.get()

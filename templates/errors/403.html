@@ -6,6 +6,8 @@
 {% block error_title %}You do not have access to this page.{% endblock %}
 {% block message %}Sign in with an account that has permission, or return to the catalogue.{% endblock %}
 {% block actions %}
-  {% if not user.is_authenticated %}<a class="btn btn-primary" href="{% url 'users:account_login' %}?next={{ request.path|urlencode }}">Sign in</a>{% endif %}
-  <a class="btn {% if user.is_authenticated %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{% url 'home' %}">Return home</a>
+    {% if not user.is_authenticated %}<a class="btn btn-primary"
+                                         href="{% url 'users:account_login' %}?next={{ request.path|urlencode }}">Sign in</a>{% endif %}
+    <a class="btn {% if user.is_authenticated %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+       href="{% url 'home' %}">Return home</a>
 {% endblock %}

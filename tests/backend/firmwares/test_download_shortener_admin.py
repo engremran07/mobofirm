@@ -28,11 +28,14 @@ ENDPOINT = "https://shrinkme.test/api?api={key}&url={url}&format=text"
 
 
 class OneAnswer:
+    """One answer used by these tests."""
+
     def __init__(self, text: str = "https://shrinkme.test/xyz", status: int = 200):
         self.calls = 0
         self.text, self.status = text, status
 
     def fetch(self, url, **_kwargs):
+        """Fetch."""
         self.calls += 1
         return FetchResult(
             url=url,
@@ -56,6 +59,7 @@ def _guard(monkeypatch):
 
 @pytest.fixture(name="staff")
 def staff_fixture(django_user_model, client):
+    """Provide staff."""
     user = django_user_model.objects.create_superuser(
         username="short-admin", email="short-admin@example.test"
     )
@@ -64,10 +68,12 @@ def staff_fixture(django_user_model, client):
 
 
 def settings_url() -> str:
+    """Return settings URL."""
     return reverse("admin:firmwares_shortenersettings_change")
 
 
 def action_url() -> str:
+    """Return action URL."""
     return reverse(
         "admin:firmwares_shortenersettings_check_provider",
         args=[ShortenerSettings.get_solo().pk],
@@ -75,6 +81,7 @@ def action_url() -> str:
 
 
 def form_data(**extra) -> dict[str, str]:
+    """Return form data."""
     data = {
         "mode": "off",
         "provider_kind": "isgd",
@@ -92,6 +99,7 @@ def form_data(**extra) -> dict[str, str]:
 
 
 def test_anonymous_visitors_are_sent_to_login(client):
+    """Anonymous visitors are sent to login."""
     response = client.get(settings_url())
 
     assert response.status_code == 302
@@ -99,6 +107,7 @@ def test_anonymous_visitors_are_sent_to_login(client):
 
 
 def test_staff_without_the_model_permission_is_refused(django_user_model, client):
+    """Staff without the model permission is refused."""
     user = django_user_model.objects.create_user(
         username="plain-staff", email="plain@example.test", is_staff=True
     )
@@ -111,6 +120,7 @@ def test_staff_without_the_model_permission_is_refused(django_user_model, client
 
 
 def test_a_viewer_can_read_but_not_change_or_test(django_user_model, client):
+    """A viewer can read but not change or test."""
     user = django_user_model.objects.create_user(
         username="viewer", email="viewer@example.test", is_staff=True
     )
@@ -123,6 +133,7 @@ def test_a_viewer_can_read_but_not_change_or_test(django_user_model, client):
 
 
 def test_the_page_explains_the_modes_and_warns_about_monetized_shorteners(staff):
+    """The page explains the modes and warns about monetized shorteners."""
     html = staff.get(settings_url()).content.decode()
 
     assert "ad page" in html and "attribution" in html
@@ -131,6 +142,7 @@ def test_the_page_explains_the_modes_and_warns_about_monetized_shorteners(staff)
 
 
 def test_saving_the_mode_keeps_the_runtime_state(staff):
+    """Saving the mode keeps the runtime state."""
     row = ShortenerSettings.get_solo()
     row.breaker_failures = 3
     row.cache_epoch = 4
@@ -145,6 +157,7 @@ def test_saving_the_mode_keeps_the_runtime_state(staff):
 
 
 def test_a_new_api_key_is_encrypted_and_never_echoed(staff):
+    """A new API key is encrypted and never echoed."""
     data = form_data(
         mode="third_party",
         provider_kind="query_api",
@@ -169,6 +182,7 @@ def test_a_new_api_key_is_encrypted_and_never_echoed(staff):
 
 
 def test_a_rejected_form_does_not_echo_the_key_either(staff):
+    """A rejected form does not echo the key either."""
     response = staff.post(
         settings_url(),
         form_data(
@@ -188,6 +202,7 @@ def test_a_rejected_form_does_not_echo_the_key_either(staff):
 
 
 def test_the_key_can_be_removed(staff):
+    """The key can be removed."""
     row = ShortenerSettings.get_solo()
     row.set_api_key(SECRET)
     row.save()
@@ -234,6 +249,7 @@ def test_the_key_can_be_removed(staff):
 def test_invalid_provider_settings_are_rejected_and_nothing_is_saved(
     staff, extra, field
 ):
+    """Invalid provider settings are rejected and nothing is saved."""
     response = staff.post(settings_url(), form_data(**extra))
 
     assert response.status_code == 200
@@ -242,6 +258,7 @@ def test_invalid_provider_settings_are_rejected_and_nothing_is_saved(
 
 
 def test_changing_the_provider_empties_the_cache_and_resets_the_circuit(staff):
+    """Changing the provider empties the cache and resets the circuit."""
     row = ShortenerSettings.get_solo()
     row.breaker_failures = BREAKER_THRESHOLD
     row.breaker_open_until = timezone.now() + timedelta(hours=1)
@@ -255,6 +272,7 @@ def test_changing_the_provider_empties_the_cache_and_resets_the_circuit(staff):
 
 
 def test_the_health_dialog_opens_without_calling_the_provider(staff, monkeypatch):
+    """The health dialog opens without calling the provider."""
     fake = OneAnswer()
     monkeypatch.setattr(shortener_providers, "default_fetcher", lambda timeout: fake)
 
@@ -265,6 +283,7 @@ def test_the_health_dialog_opens_without_calling_the_provider(staff, monkeypatch
 
 
 def test_the_health_check_runs_on_post_and_records_the_result(staff, monkeypatch):
+    """The health check runs on post and records the result."""
     fake = OneAnswer("https://shrinkme.test/probe")
     monkeypatch.setattr(shortener_providers, "default_fetcher", lambda timeout: fake)
     row = ShortenerSettings.get_solo()
@@ -283,6 +302,7 @@ def test_the_health_check_runs_on_post_and_records_the_result(staff, monkeypatch
 
 
 def test_the_health_check_enforces_csrf(django_user_model):
+    """The health check enforces CSRF."""
     user = django_user_model.objects.create_superuser(
         username="csrf-admin", email="csrf-admin@example.test"
     )
@@ -294,6 +314,7 @@ def test_the_health_check_enforces_csrf(django_user_model):
 
 
 def test_the_brand_page_offers_the_per_brand_choice(staff):
+    """The brand page offers the per brand choice."""
     brand = Brand.objects.create(name="Pick", slug="pick")
 
     response = staff.get(reverse("admin:firmwares_brand_change", args=[brand.pk]))
@@ -303,6 +324,7 @@ def test_the_brand_page_offers_the_per_brand_choice(staff):
 
 
 def test_the_audit_pages_are_read_only(staff):
+    """The audit pages are read only."""
     for name in ("downloadshortlink", "thirdpartyshortlink", "shorteneroutcome"):
         assert (
             staff.get(reverse(f"admin:firmwares_{name}_changelist")).status_code == 200
@@ -311,6 +333,7 @@ def test_the_audit_pages_are_read_only(staff):
 
 
 def test_the_override_page_lists_and_adds(staff):
+    """The override page lists and adds."""
     assert (
         staff.get(
             reverse("admin:firmwares_firmwareshorteneroverride_changelist")

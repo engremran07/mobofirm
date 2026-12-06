@@ -58,7 +58,10 @@
       transition: transform var(--mf-duration-base) var(--mf-ease-out);
     }
 
-    &:hover { color: var(--mf-text); background: var(--mf-hover); }
+    &:hover {
+      color: var(--mf-text);
+      background: var(--mf-hover);
+    }
 
     &[aria-current="page"],
     &[aria-selected="true"] {

@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from django import forms
@@ -134,7 +135,7 @@ class ShortenerSettingsForm(forms.ModelForm):
         if kind in {ProviderKind.QUERY_API, ProviderKind.JSON_API} and (
             uses_provider or endpoint
         ):
-            for problem in endpoint_errors(endpoint, kind=kind):
+            for problem in endpoint_errors(endpoint, kind=str(kind)):
                 self.add_error("provider_endpoint", problem)
         if (
             uses_provider
@@ -233,7 +234,7 @@ class ShortenerSettingsAdmin(SingletonModelAdmin):
             },
         ),
     )
-    conditional_fields: ClassVar[dict[str, str]] = {
+    conditional_fields: ClassVar[Mapping[str, str]] = {
         "provider_method": "provider_kind == 'json_api'",
         "provider_auth_header": "provider_kind == 'json_api'",
         "provider_auth_prefix": "provider_kind == 'json_api'",

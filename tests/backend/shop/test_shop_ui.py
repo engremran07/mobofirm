@@ -14,8 +14,10 @@ from apps.shop.models import PackageTier, SizeUnit, WindowKind
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def pricing_catalog(db) -> dict[str, PackageTier]:
+@pytest.fixture(name="pricing_catalog")
+def fixture_pricing_catalog(db) -> dict[str, PackageTier]:
+    """Provide pricing catalog."""
+    del db  # requested for its side effect
     free = PackageTier.objects.create(
         name="Free",
         slug="free",
@@ -58,7 +60,10 @@ def pricing_catalog(db) -> dict[str, PackageTier]:
 
 
 class TestPricingPage:
+    """Pricing page tests."""
+
     def test_cards_use_the_package_summary(self, client, pricing_catalog):
+        """Cards use the package summary."""
         text = client.get(reverse("shop:pricing")).content.decode()
 
         for package in pricing_catalog.values():
@@ -68,9 +73,9 @@ class TestPricingPage:
         )
         assert "Popular" in text
 
-    def test_comparison_table_compares_quota_devices_and_featured_access(
-        self, client, pricing_catalog
-    ):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_comparison_table_compares_quota_devices_and_featured_access(self, client):
+        """Comparison table compares quota devices and featured access."""
         response = client.get(reverse("shop:pricing"))
 
         text = response.content.decode()
@@ -84,6 +89,7 @@ class TestPricingPage:
         assert rows["Ad-free downloads"] == [False, True, False]
 
     def test_current_plan_is_marked_for_the_holder(self, client, user, pricing_catalog):
+        """Current plan is marked for the holder."""
         services.activate_package(user, pricing_catalog["premium"])
         client.force_login(user)
 
@@ -96,21 +102,24 @@ class TestPricingPage:
     def test_everyone_without_a_package_is_on_the_free_plan(
         self, client, user, pricing_catalog
     ):
+        """Everyone without a package is on the free plan."""
         client.force_login(user)
 
         response = client.get(reverse("shop:pricing"))
 
         assert response.context["current_package_id"] == pricing_catalog["free"].pk
 
-    def test_anonymous_visitors_see_the_page_and_the_payment_notice(
-        self, client, pricing_catalog
-    ):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_anonymous_visitors_see_the_page_and_the_payment_notice(self, client):
+        """Anonymous visitors see the page and the payment notice."""
         response = client.get(reverse("shop:pricing"))
 
         assert response.status_code == 200
         assert "Online payments are not available" in response.content.decode()
 
-    def test_hidden_packages_stay_off_the_page(self, client, pricing_catalog):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_hidden_packages_stay_off_the_page(self, client):
+        """Hidden packages stay off the page."""
         PackageTier.objects.filter(slug="gold").update(is_public=False)
 
         text = client.get(reverse("shop:pricing")).content.decode()
@@ -118,6 +127,7 @@ class TestPricingPage:
         assert "Gold" not in text
 
     def test_explains_free_featured_and_paid_files(self, client):
+        """Explains free featured and paid files."""
         text = client.get(reverse("shop:pricing")).content.decode()
 
         for phrase in ("Free files", "Featured files", "Paid files", "staff"):
@@ -126,7 +136,11 @@ class TestPricingPage:
 
 
 class TestPackagePage:
-    def test_has_a_csrf_protected_request_form(self, client, user, pricing_catalog):
+    """Package page tests."""
+
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_has_a_csrf_protected_request_form(self, client, user):
+        """Has a CSRF protected request form."""
         client.force_login(user)
 
         text = client.get(
@@ -137,9 +151,9 @@ class TestPackagePage:
         assert reverse("shop:place_order", kwargs={"slug": "premium"}) in text
         assert "Nothing is charged" in text
 
-    def test_unverified_users_see_why_they_cannot_order(
-        self, client, make_user, pricing_catalog
-    ):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_unverified_users_see_why_they_cannot_order(self, client, make_user):
+        """Unverified users see why they cannot order."""
         client.force_login(make_user("unverified", verified=False))
 
         text = client.get(
@@ -149,14 +163,18 @@ class TestPackagePage:
         assert "Verify your email address before placing an order" in text
         assert reverse("shop:place_order", kwargs={"slug": "premium"}) not in text
 
-    def test_anonymous_visitors_are_asked_to_sign_in(self, client, pricing_catalog):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_anonymous_visitors_are_asked_to_sign_in(self, client):
+        """Anonymous visitors are asked to sign in."""
         text = client.get(
             reverse("shop:package_detail", kwargs={"slug": "premium"})
         ).content.decode()
 
         assert "to get this package" in text
 
-    def test_the_default_package_has_nothing_to_order(self, client, pricing_catalog):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_the_default_package_has_nothing_to_order(self, client):
+        """The default package has nothing to order."""
         text = client.get(
             reverse("shop:package_detail", kwargs={"slug": "free"})
         ).content.decode()
@@ -164,9 +182,9 @@ class TestPackagePage:
         assert "included with every account" in text
         assert "place_order" not in text
 
-    def test_credits_are_hidden_while_the_wallet_is_unavailable(
-        self, client, user, pricing_catalog
-    ):
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_credits_are_hidden_while_the_wallet_is_unavailable(self, client, user):
+        """Credits are hidden while the wallet is unavailable."""
         client.force_login(user)
 
         text = client.get(
@@ -177,9 +195,11 @@ class TestPackagePage:
 
 
 class TestAccountPages:
-    def test_my_package_shows_meters_devices_and_the_counting_rule(
-        self, client, user, pricing_catalog
-    ):
+    """Account pages tests."""
+
+    @pytest.mark.usefixtures("pricing_catalog")
+    def test_my_package_shows_meters_devices_and_the_counting_rule(self, client, user):
+        """My package shows meters devices and the counting rule."""
         client.force_login(user)
 
         text = client.get(reverse("shop:my_package")).content.decode()
@@ -193,6 +213,7 @@ class TestAccountPages:
     def test_my_package_lists_perks_of_a_held_package(
         self, client, user, pricing_catalog
     ):
+        """My package lists perks of a held package."""
         services.activate_package(user, pricing_catalog["premium"])
         client.force_login(user)
 
@@ -204,6 +225,7 @@ class TestAccountPages:
     def test_order_detail_shows_progress_for_the_owner_only(
         self, client, user, other, pricing_catalog
     ):
+        """Order detail shows progress for the owner only."""
         order = services.create_order(user, pricing_catalog["premium"])
         url = reverse("shop:order_detail", args=[order.pk])
 
@@ -223,6 +245,7 @@ class TestAccountPages:
     def test_paid_order_detail_shows_confirmation(
         self, client, user, staff, pricing_catalog
     ):
+        """Paid order detail shows confirmation."""
         order = services.create_order(user, pricing_catalog["premium"])
         services.mark_order_paid(order.pk, staff_user=staff, reference="REF-1")
         client.force_login(user)
@@ -235,6 +258,7 @@ class TestAccountPages:
         assert "REF-1" in text
 
     def test_order_history_links_to_each_order(self, client, user, pricing_catalog):
+        """Order history links to each order."""
         order = services.create_order(user, pricing_catalog["premium"])
         client.force_login(user)
 
@@ -245,9 +269,12 @@ class TestAccountPages:
 
 
 class TestSeams:
+    """Seams tests."""
+
     def test_account_dashboard_links_the_shop_package_and_pending_orders(
         self, client, user, pricing_catalog
     ):
+        """Account dashboard links the shop package and pending orders."""
         services.create_order(user, pricing_catalog["premium"])
         client.force_login(user)
 
@@ -257,9 +284,11 @@ class TestSeams:
         assert "Download package" in text
         assert "1 order(s) awaiting payment confirmation" in text
 
+    @pytest.mark.usefixtures("pricing_catalog")
     def test_firmware_page_shows_the_visitors_allowance(
-        self, client, user, pricing_catalog, make_firmware
+        self, client, user, make_firmware
     ):
+        """Firmware page shows the visitors allowance."""
         firmware = make_firmware()
         url = reverse(
             "firmwares:firmware_detail",
@@ -277,6 +306,7 @@ class TestSeams:
     def test_firmware_page_shows_the_discounted_price_to_package_holders(
         self, client, user, pricing_catalog, make_firmware
     ):
+        """Firmware page shows the discounted price to package holders."""
         services.activate_package(user, pricing_catalog["gold"])
         firmware = make_firmware("paid", "10.00")
         url = reverse(

@@ -23,7 +23,7 @@ Performance Notes:
 - 90-day data retention (configurable)
 """
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -31,7 +31,13 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.utils import timezone
 
+from apps.core.utils.ip import get_client_ip
+
 from .references import ref_kwargs
+from .tracking_privacy import daily_identifier_hash
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 FIRMWARE_REQUEST_TYPES: list[tuple[str, str]] = [
     ("official", "Official"),
@@ -74,6 +80,10 @@ class FirmwareLinkReport(models.Model):
         related_name="firmware_link_reports",
     )
     reason = models.CharField(max_length=20, choices=Reason.choices)
+    if TYPE_CHECKING:
+
+        def get_reason_display(self) -> str: ...
+
     details = models.CharField(max_length=1000, blank=True)
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.OPEN, db_index=True
@@ -114,8 +124,18 @@ class FirmwareView(models.Model):
     session_key = models.CharField(
         max_length=40, db_index=True, help_text="For anonymous tracking"
     )
-    ip_address = models.GenericIPAddressField(null=True, blank=True)
-    user_agent = models.CharField(max_length=255, blank=True)
+    ip_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Day-scoped HMAC of the client IP for analytics.",
+    )
+    user_agent_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Day-scoped HMAC of the User-Agent for analytics.",
+    )
     referer = models.URLField(max_length=500, blank=True)
     viewed_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
@@ -139,10 +159,17 @@ class FirmwareView(models.Model):
         }
 
         if request:
+            day = timezone.localdate()
             data.update(
                 {
-                    "ip_address": request.META.get("REMOTE_ADDR"),
-                    "user_agent": request.META.get("HTTP_USER_AGENT", "")[:255],
+                    "ip_hash": daily_identifier_hash(
+                        get_client_ip(request), kind="ip", day=day
+                    ),
+                    "user_agent_hash": daily_identifier_hash(
+                        request.META.get("HTTP_USER_AGENT", "")[:255],
+                        kind="user_agent",
+                        day=day,
+                    ),
                     "referer": request.META.get("HTTP_REFERER", "")[:500],
                 }
             )
@@ -194,13 +221,27 @@ class FirmwareDownloadAttempt(models.Model):
     initiated_at = models.DateTimeField(auto_now_add=True, db_index=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     failed_at = models.DateTimeField(null=True, blank=True)
+    external_link_served_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When an external firmware URL was authorized and served.",
+    )
+    external_link_size_bytes = models.BigIntegerField(
+        default=0,
+        help_text="Listed external firmware size counted toward guest volume limits.",
+    )
 
     failure_reason = models.CharField(max_length=500, blank=True)
     bytes_transferred = models.BigIntegerField(
         default=0, help_text="Actual bytes downloaded"
     )
 
-    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    ip_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Day-scoped HMAC of the client IP for analytics.",
+    )
 
     class Meta:
         db_table = "firmwares_download_attempt"
@@ -208,6 +249,14 @@ class FirmwareDownloadAttempt(models.Model):
             models.Index(fields=["content_type", "object_id", "-initiated_at"]),
             models.Index(fields=["status", "-initiated_at"]),
             models.Index(fields=["-initiated_at"]),
+            models.Index(
+                fields=["user", "external_link_served_at"],
+                name="fw_ext_dl_user_time_idx",
+            ),
+            models.Index(
+                fields=["session", "external_link_served_at"],
+                name="fw_ext_dl_session_time_idx",
+            ),
         ]
         ordering: ClassVar[list[str]] = ["-initiated_at"]
 
@@ -228,6 +277,11 @@ class FirmwareDownloadAttempt(models.Model):
 
 class FirmwareRequest(models.Model):
     """User requests for firmwares that don't exist yet - valuable for prioritization"""
+
+    id: int
+
+    if TYPE_CHECKING:
+        supporters: "RelatedManager[FirmwareRequestSupport]"
 
     brand = models.ForeignKey(
         "firmwares.Brand", on_delete=models.CASCADE, related_name="requests"
@@ -336,11 +390,13 @@ class FirmwareRequestSupport(models.Model):
     request = models.ForeignKey(
         FirmwareRequest, on_delete=models.CASCADE, related_name="supporters"
     )
+    request_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="firmware_request_supports",
     )
+    user_id: int
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

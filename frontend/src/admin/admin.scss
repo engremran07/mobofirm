@@ -50,13 +50,11 @@
    ============================================================================= */
 
 @layer reset, vendor, tokens, base, layout, components, utilities, overrides;
-
 @import "styles/tokens";
 @import "styles/bootstrap";
 @import "styles/adminlte";
 @import "styles/base";
 @import "styles/layout";
-
 @import "styles/components/icon";
 @import "styles/components/button";
 @import "styles/components/badge";
@@ -83,6 +81,5 @@
 @import "styles/components/auth";
 @import "styles/components/staff";
 @import "styles/components/distribution";
-
 @import "styles/utilities";
 @import "styles/print";

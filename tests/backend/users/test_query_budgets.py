@@ -23,6 +23,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(name="member")
 def member_fixture(django_user_model: Any) -> Any:
+    """Provide member."""
     return django_user_model.objects.create_user(
         username="budget_member",
         email="budget-member@example.com",
@@ -69,6 +70,7 @@ def _queries_for_uploads(member: Any) -> tuple[int, list[library.UploadEntry]]:
 
 
 def test_upload_entries_do_not_query_once_per_approved_row(member):
+    """Upload entries do not query once per approved row."""
     _approved_submissions(member, 2)
     few_queries, few = _queries_for_uploads(member)
     _approved_submissions(member, 8, start=2)
@@ -81,6 +83,7 @@ def test_upload_entries_do_not_query_once_per_approved_row(member):
 
 
 def test_a_withdrawn_firmware_has_no_published_link(member):
+    """A withdrawn firmware has no published link."""
     _approved_submissions(member, 2)
     OfficialFirmware.objects.filter(original_file_name="live-0.zip").update(
         is_active=False

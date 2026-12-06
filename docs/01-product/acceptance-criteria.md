@@ -1,6 +1,8 @@
 # Acceptance Criteria (Draft)
 
-**Status: draft; product owner approval required.** Criteria below capture safety expectations for current capability families. They do not define a final UI or complete product contract.
+**Status: draft; product owner approval required.** Criteria below capture
+safety expectations for current capability families. They do not define a final
+UI or complete product contract.
 
 | ID | Draft observable criterion |
 | --- | --- |
@@ -16,4 +18,7 @@
 | REQ-GOV-AC1 | A submitted item has one open review case; reviewers and publishers satisfy distinct permissions, and repeated fulfillment is idempotent. |
 | REQ-CORE-AC1 | Retention accepts only positive ages, affects only the explicitly scoped record types, and dry-run mode deletes nothing. |
 
-These criteria cover selected code-level behavior, not all routes, edge cases, accessibility, operations, or product outcomes. `../06-quality/requirements-traceability.md` records current test evidence and known gaps.
+These criteria cover selected code-level behavior, not all routes, edge cases,
+accessibility, operations, or product outcomes.
+`../06-quality/requirements-traceability.md` records current test evidence and
+known gaps.

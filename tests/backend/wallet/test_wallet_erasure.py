@@ -66,6 +66,7 @@ def history_with_personal_data(user: Any, staff: Any) -> None:
 def test_erasure_scrubs_personal_data_and_keeps_every_balance(
     user: Any, staff: Any
 ) -> None:
+    """Erasure scrubs personal data and keeps every balance."""
     history_with_personal_data(user, staff)
     before = ledger_snapshot(user)
     balance = services.balance_snapshot(user).total
@@ -98,6 +99,7 @@ def test_erasure_scrubs_personal_data_and_keeps_every_balance(
 
 
 def test_erasure_is_idempotent(user: Any, staff: Any) -> None:
+    """Erasure is idempotent."""
     history_with_personal_data(user, staff)
 
     first = anonymise_user(user)
@@ -111,6 +113,7 @@ def test_erasure_is_idempotent(user: Any, staff: Any) -> None:
 def test_an_open_payout_or_hold_blocks_erasure_until_it_is_resolved(
     user: Any, staff: Any
 ) -> None:
+    """An open payout or hold blocks erasure until it is resolved."""
     services.credit(user, 900, reason=LedgerReason.EARNING, key="b:sale")
     payout = services.request_payout(user, 600, method="bank", destination="DE00 1234")
     hold = services.lock_escrow(user, 50, key="b:hold")
@@ -132,6 +135,7 @@ def test_an_open_payout_or_hold_blocks_erasure_until_it_is_resolved(
 def test_a_user_without_a_wallet_has_nothing_to_erase_and_gets_none(
     user: Any,
 ) -> None:
+    """A user without a wallet has nothing to erase and gets none."""
     report = anonymise_user(user)
 
     assert asdict(report) == asdict(ErasureReport())
@@ -142,6 +146,7 @@ def test_a_user_without_a_wallet_has_nothing_to_erase_and_gets_none(
 def test_erasing_a_staff_account_unlinks_it_from_other_peoples_records(
     user: Any, staff: Any
 ) -> None:
+    """Erasing a staff account unlinks it from other peoples records."""
     history_with_personal_data(user, staff)
 
     report = anonymise_user(staff)
@@ -155,6 +160,7 @@ def test_erasing_a_staff_account_unlinks_it_from_other_peoples_records(
 
 
 def test_the_erasure_contract_is_published_on_the_wallet_api() -> None:
+    """The erasure contract is published on the wallet API."""
     assert {
         "anonymise_user",
         "erasure_blockers",

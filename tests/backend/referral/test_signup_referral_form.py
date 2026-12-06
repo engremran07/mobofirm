@@ -1,3 +1,5 @@
+"""Tests for signup referral form."""
+
 from __future__ import annotations
 
 import pytest
@@ -10,6 +12,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_manual_signup_accepts_an_optional_valid_referral_code(referrer) -> None:
+    """Manual signup accepts an optional valid referral code."""
     code = services.get_or_create_code(referrer)
     form = CustomSignupForm(
         data={
@@ -27,6 +30,7 @@ def test_manual_signup_accepts_an_optional_valid_referral_code(referrer) -> None
 
 
 def test_manual_signup_rejects_an_invalid_optional_referral_code() -> None:
+    """Manual signup rejects an invalid optional referral code."""
     form = CustomSignupForm(
         data={
             "email": "invitee@example.test",
@@ -45,6 +49,7 @@ def test_manual_signup_rejects_an_invalid_optional_referral_code() -> None:
 def test_social_onboarding_accepts_a_valid_optional_referral_code(
     referrer, make_user
 ) -> None:
+    """Social onboarding accepts a valid optional referral code."""
     code = services.get_or_create_code(referrer)
     user = make_user("social_invitee")
     form = TellUsAboutYouForm(

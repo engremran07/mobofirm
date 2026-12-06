@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import pytest
@@ -23,7 +24,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("seeded_profiles")]
 class NoteForm(RichTextFormMixin, forms.Form):
     """A plain form whose ``body`` is upgraded by the mixin."""
 
-    rich_text_fields: ClassVar[dict[str, str]] = {"body": "comment"}
+    rich_text_fields: ClassVar[Mapping[str, str]] = {"body": "comment"}
     body = forms.CharField(widget=forms.Textarea(attrs={"rows": 3, "class": "x"}))
 
 
@@ -46,9 +47,20 @@ def test_widget_renders_config_and_one_lazy_loader_script() -> None:
     assert config["profile"] == "blog_post"
     assert "tables" in config["features"]
     assert config["upload"]["enabled"] is True
+    assert "/static/build/assets/editor-core-" in config["assets"]["core"]
+    assert config["assets"]["stylesheets"]
+    assert all(
+        stylesheet.startswith(
+            (
+                "/static/build/assets/editor-core-",
+                "/static/build/assets/editor-content-",
+            )
+        )
+        for stylesheet in config["assets"]["stylesheets"]
+    )
     assert 'data-mf-editor="1"' in markup
     assert markup.count('<script type="module"') == 1
-    assert "build/editor.js" in markup
+    assert "build/assets/editor-" in markup
     assert "style=" not in markup
     assert "onclick" not in markup
 

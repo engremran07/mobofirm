@@ -23,10 +23,13 @@ WORDS = "word " * 80
 
 
 def paragraphs(count: int, *, words: str = WORDS) -> str:
+    """Return paragraphs."""
     return "".join(f"<p>Paragraph {i}. {words}</p>\n" for i in range(1, count + 1))
 
 
 class Counter:
+    """Counter used by these tests."""
+
     def __init__(self, limit: int | None = None) -> None:
         self.calls = 0
         self.limit = limit
@@ -39,6 +42,7 @@ class Counter:
 
 
 def top_level(html: str) -> list[str]:
+    """Return top level."""
     blocks = scan_blocks(html)
     assert blocks is not None, "markup must stay well formed"
     return [block.tag for block in blocks]
@@ -67,6 +71,7 @@ class _Depth(HTMLParser):
 
 
 def aside_depths(html: str) -> list[int]:
+    """Return aside depths."""
     parser = _Depth()
     parser.feed(html)
     assert parser.errors == 0 and parser.depth == 0
@@ -89,6 +94,7 @@ def aside_depths(html: str) -> list[int]:
     ],
 )
 def test_tile_slots_are_count_aware_and_never_the_last_tile(total, expected):
+    """Tile slots are count aware and never the last tile."""
     assert (
         tile_slots(total, auto_slots.DEFAULT_RULES[auto_slots.BETWEEN_ITEMS])
         == expected
@@ -96,6 +102,7 @@ def test_tile_slots_are_count_aware_and_never_the_last_tile(total, expected):
 
 
 def test_tile_slots_always_leave_a_real_tile_after_the_ad():
+    """Tile slots always leave a real tile after the ad."""
     rule = AutoRule(first_after=3, every=3, max_slots=9, min_items=1)
 
     for total in range(40):
@@ -105,6 +112,7 @@ def test_tile_slots_always_leave_a_real_tile_after_the_ad():
 
 
 def test_tile_slots_respect_the_page_budget():
+    """Tile slots respect the page budget."""
     rule = auto_slots.DEFAULT_RULES[auto_slots.BETWEEN_ITEMS]
 
     assert tile_slots(40, rule, cap=1) == [8]
@@ -113,6 +121,7 @@ def test_tile_slots_respect_the_page_budget():
 
 
 def test_rule_for_uses_defaults_and_clamps_unsafe_placement_values():
+    """Rule for uses defaults and clamps unsafe placement values."""
     placement = AdPlacement(
         auto_first_after=0, auto_every=0, auto_max=0, auto_min_items=0
     )
@@ -129,6 +138,7 @@ def test_rule_for_uses_defaults_and_clamps_unsafe_placement_values():
 
 
 def test_scan_blocks_reports_top_level_elements_only():
+    """Scan blocks reports top level elements only."""
     html = (
         "<h2>T</h2><p>a</p><ul><li><p>inner</p></li></ul>"
         "<blockquote><p>q</p></blockquote><hr><p>b</p>"
@@ -138,6 +148,7 @@ def test_scan_blocks_reports_top_level_elements_only():
 
 
 def test_scan_blocks_offsets_slice_exactly_the_source():
+    """Scan blocks offsets slice exactly the source."""
     html = '<p title="a>b">one</p>\n<p>two</p>'
     blocks = scan_blocks(html)
     assert blocks is not None
@@ -148,6 +159,7 @@ def test_scan_blocks_offsets_slice_exactly_the_source():
 
 
 def test_scan_blocks_handles_crlf_line_endings():
+    """Scan blocks handles crlf line endings."""
     html = "<p>one</p>\r\n<p>two\r\nlines</p>\r\n<p>three</p>"
     blocks = scan_blocks(html)
     assert blocks is not None
@@ -169,10 +181,12 @@ def test_scan_blocks_handles_crlf_line_endings():
     ],
 )
 def test_malformed_markup_is_refused(html):
+    """Malformed markup is refused."""
     assert scan_blocks(html) is None
 
 
 def test_scripts_and_comments_do_not_create_paragraphs():
+    """Scripts and comments do not create paragraphs."""
     html = (
         "<p>real</p><script>document.write('</p><p>fake</p>')</script>"
         "<!-- <p>comment</p> --><style>p{}</style><p>real two</p>"
@@ -185,6 +199,7 @@ def test_scripts_and_comments_do_not_create_paragraphs():
 
 
 def test_empty_and_image_only_paragraphs_are_not_text_paragraphs():
+    """Empty and image only paragraphs are not text paragraphs."""
     html = '<p>&nbsp;</p><p><img src="x.png" alt=""></p><p></p><p>text</p>'
 
     blocks = scan_blocks(html)
@@ -197,6 +212,7 @@ def test_empty_and_image_only_paragraphs_are_not_text_paragraphs():
 
 
 def test_default_rule_puts_slots_after_paragraph_three_and_seven():
+    """Default rule puts slots after paragraph three and seven."""
     source = paragraphs(10)
 
     result = inject_slots(source, RULE, Counter())
@@ -210,17 +226,20 @@ def test_default_rule_puts_slots_after_paragraph_three_and_seven():
 
 
 def test_the_original_markup_is_preserved_byte_for_byte():
+    """The original markup is preserved byte for byte."""
     source = paragraphs(12)
 
     assert inject_slots(source, RULE, Counter()).replace(MARK, "") == source
 
 
 def test_a_short_article_gets_no_ads():
+    """A short article gets no ads."""
     assert inject_slots(paragraphs(4), RULE, Counter()) == paragraphs(4)
     assert inject_slots(paragraphs(5), RULE, Counter()).count(MARK) == 1
 
 
 def test_never_in_the_first_paragraph_and_never_two_in_a_row():
+    """Never in the first paragraph and never two in a row."""
     for first_after in range(1, 8):
         rule = AutoRule(
             first_after=max(first_after, 2), every=2, max_slots=9, min_items=1
@@ -233,6 +252,7 @@ def test_never_in_the_first_paragraph_and_never_two_in_a_row():
 
 
 def test_never_next_to_a_heading_a_list_a_table_a_figure_a_quote_or_code():
+    """Never next to a heading a list a table a figure a quote or code."""
     blocks = {
         "heading": "<h2>Section</h2>",
         "list": "<ul><li>one</li><li>two</li></ul>",
@@ -258,6 +278,7 @@ def test_never_next_to_a_heading_a_list_a_table_a_figure_a_quote_or_code():
 
 
 def test_a_candidate_before_a_heading_moves_to_the_next_paragraph():
+    """A candidate before a heading moves to the next paragraph."""
     source = paragraphs(3) + "<h2>Next</h2>" + paragraphs(4)
 
     result = inject_slots(source, RULE, Counter())
@@ -269,12 +290,14 @@ def test_a_candidate_before_a_heading_moves_to_the_next_paragraph():
 
 
 def test_text_between_paragraphs_is_not_split():
+    """Text between paragraphs is not split."""
     source = paragraphs(3).rstrip("\n") + "loose text" + paragraphs(4)
 
     assert MARK not in inject_slots(source, RULE, Counter()).split("loose text")[0]
 
 
 def test_the_word_gap_between_ads_is_honoured():
+    """The word gap between ads is honoured."""
     source = paragraphs(14, words="short ")
     rule = AutoRule(first_after=2, every=2, max_slots=9, min_items=1)
 
@@ -286,6 +309,7 @@ def test_the_word_gap_between_ads_is_honoured():
 
 
 def test_the_cap_and_rule_maximum_limit_the_slots():
+    """The cap and rule maximum limit the slots."""
     rule = AutoRule(first_after=2, every=2, max_slots=2, min_items=1)
 
     assert inject_slots(paragraphs(20), rule, Counter()).count(MARK) == 2
@@ -294,6 +318,7 @@ def test_the_cap_and_rule_maximum_limit_the_slots():
 
 
 def test_an_empty_answer_stops_the_insertion():
+    """An empty answer stops the insertion."""
     rule = AutoRule(first_after=2, every=2, max_slots=9, min_items=1)
     counter = Counter(limit=1)
 
@@ -304,17 +329,20 @@ def test_an_empty_answer_stops_the_insertion():
 
 
 def test_malformed_article_html_is_returned_untouched():
+    """Malformed article HTML is returned untouched."""
     broken = paragraphs(8) + "<p>never closed"
 
     assert inject_slots(broken, RULE, Counter()) == broken
 
 
 def test_empty_input_and_input_without_paragraphs_are_untouched():
+    """Empty input and input without paragraphs are untouched."""
     for source in ("", "   ", "<h2>Only a heading</h2>", "<ul><li>a</li></ul>"):
         assert inject_slots(source, RULE, Counter()) == source
 
 
 def test_tricky_nested_article_stays_valid():
+    """Tricky nested article stays valid."""
     nested = (
         paragraphs(3)
         + "<div class='article-table'><table><tr><td><p>cell</p><p>cell 2</p></td></tr></table></div>"

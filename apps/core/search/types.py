@@ -94,7 +94,7 @@ class SearchProvider(ABC):
     priority: ClassVar[int] = 100
     # Hidden from everyone but staff.
     staff_only: ClassVar[bool] = False
-    # Included when no ``kinds`` are requested (header and full page search).
+    # Included when no ``kinds`` are requested (homepage and full page search).
     # Pick-only kinds (countries) set this to False.
     navigable: ClassVar[bool] = True
     # Smallest query a user must type before this provider is asked.

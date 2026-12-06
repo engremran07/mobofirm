@@ -3,13 +3,27 @@ from __future__ import annotations
 from typing import ClassVar
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.db.models.fields.files import FieldFile
 from django.urls import reverse
 from django.utils import timezone
 
 from .rendering import RenderedPage, plain_text_excerpt, render_page
+
+MAX_PAGE_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+def validate_page_image_size(value: FieldFile | UploadedFile) -> None:
+    if not getattr(value, "_committed", False):
+        size = value.size
+        if size is None or size > MAX_PAGE_IMAGE_BYTES:
+            raise ValidationError(
+                "Page image size must be known and no larger than 2 MiB."
+            )
 
 
 class PageQuerySet(models.QuerySet["Page"]):
@@ -29,6 +43,21 @@ class PageQuerySet(models.QuerySet["Page"]):
         if getattr(user, "is_staff", False):
             levels.append(Page.Access.STAFF)
         return self.published().filter(access_level__in=levels)
+
+
+class PageManager(models.Manager["Page"]):
+    """Default page manager exposing the :class:`PageQuerySet` filters."""
+
+    def get_queryset(self) -> PageQuerySet:
+        return PageQuerySet(self.model, using=self._db)
+
+    def published(self) -> PageQuerySet:
+        """Pages whose status and publication window make them live right now."""
+        return self.get_queryset().published()
+
+    def visible_to(self, user) -> PageQuerySet:
+        """Published pages the given user is allowed to read."""
+        return self.get_queryset().visible_to(user)
 
 
 class Page(models.Model):
@@ -71,7 +100,13 @@ class Page(models.Model):
 
     seo_title = models.CharField(max_length=200, blank=True)
     seo_description = models.CharField(max_length=300, blank=True)
-    og_image = models.ImageField(upload_to="pages/og/", null=True, blank=True)
+    og_image = models.ImageField(
+        upload_to="pages/og/",
+        null=True,
+        blank=True,
+        validators=[validate_page_image_size],
+        help_text="Open Graph image (2 MiB maximum).",
+    )
     canonical_url = models.URLField(blank=True, default="")
     access_level = models.CharField(
         max_length=12, choices=Access.choices, default=Access.PUBLIC
@@ -97,6 +132,7 @@ class Page(models.Model):
         on_delete=models.SET_NULL,
         related_name="pages_created",
     )
+    created_by_id: int | None
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -104,8 +140,9 @@ class Page(models.Model):
         on_delete=models.SET_NULL,
         related_name="pages_updated",
     )
+    updated_by_id: int | None
 
-    objects = PageQuerySet.as_manager()
+    objects = PageManager()
 
     class Meta:
         ordering: ClassVar[list[str]] = ["slug"]

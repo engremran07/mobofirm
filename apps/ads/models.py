@@ -1,7 +1,9 @@
+"""Persistent models for ad inventory, placements, creatives, and events."""
+
 from __future__ import annotations
 
 import logging
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from cryptography.fernet import InvalidToken
 from django.conf import settings
@@ -14,6 +16,9 @@ from solo.models import SingletonModel
 from apps.core.models import AuditFieldsModel, SoftDeleteModel, TimestampedModel
 
 from .zones import DEVICE_ALL, DEVICE_CHOICES, ZONE_CHOICES
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +68,10 @@ class AdNetwork(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
 
     name = models.CharField(max_length=100, unique=True)
     network_type = models.CharField(max_length=30, choices=NETWORK_TYPES)
+    if TYPE_CHECKING:
+
+        def get_network_type_display(self) -> str: ...
+
     is_enabled = models.BooleanField(default=False)
     priority = models.PositiveIntegerField(
         default=10, help_text="Higher priority networks are tried first (waterfall)."
@@ -161,7 +170,7 @@ class AdNetwork(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     last_sync_at = models.DateTimeField(null=True, blank=True)
     sync_status = models.CharField(max_length=50, blank=True, default="")
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         ordering: ClassVar[list[str]] = ["-priority", "name"]
         verbose_name = "Ad Network"
         verbose_name_plural = "Ad Networks"
@@ -233,7 +242,7 @@ class AdUnit(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         blank=True, default="", help_text="Custom HTML/JS to render this ad unit."
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         unique_together = ("network", "unit_id")
         ordering: ClassVar[list[str]] = ["network", "name"]
 
@@ -255,6 +264,8 @@ class RewardedAdConfig(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     """
 
     class RewardType(models.TextChoices):
+        """Rewards a watched ad can grant."""
+
         CREDITS = "credits", "Credits (wallet reward rule)"
         DEVICE_RESET = "device_reset", "Device slot reset"
         DOWNLOAD_BONUS = "download_bonus", "Extra downloads"
@@ -271,8 +282,12 @@ class RewardedAdConfig(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         related_name="rewarded_configs",
         null=True,
         blank=True,
-        help_text="Required to enable: the placement whose creative is shown while the timer runs.",
+        help_text=(
+            "Required to enable: the placement whose creative is shown while "
+            "the timer runs."
+        ),
     )
+    placement_id: int | None
     network = models.ForeignKey(
         AdNetwork,
         on_delete=models.SET_NULL,
@@ -294,6 +309,10 @@ class RewardedAdConfig(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     reward_type = models.CharField(
         max_length=20, choices=RewardType.choices, default=RewardType.CREDITS
     )
+    if TYPE_CHECKING:
+
+        def get_reward_type_display(self) -> str: ...
+
     reward_amount = models.PositiveIntegerField(
         default=1,
         help_text=(
@@ -322,7 +341,9 @@ class RewardedAdConfig(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     )
     monthly_limit_per_user = models.PositiveIntegerField(
         default=30,
-        help_text="Maximum rewarded ads per user per calendar month (0 = no monthly cap).",
+        help_text=(
+            "Maximum rewarded ads per user per calendar month (0 = no monthly cap)."
+        ),
     )
 
     # Watch requirement
@@ -334,7 +355,7 @@ class RewardedAdConfig(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         ),
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         verbose_name = "Rewarded Ad Config"
         verbose_name_plural = "Rewarded Ad Configs"
 
@@ -368,6 +389,8 @@ class RewardedAdView(TimestampedModel):
     """
 
     class Status(models.TextChoices):
+        """Lifecycle states for a rewarded-ad watch."""
+
         STARTED = "started", "Started"
         COMPLETED = "completed", "Completed"
         EXPIRED = "expired", "Expired"
@@ -382,6 +405,7 @@ class RewardedAdView(TimestampedModel):
         blank=True,
         related_name="rewarded_ad_views",
     )
+    user_id: int | None
     config = models.ForeignKey(
         RewardedAdConfig, on_delete=models.SET_NULL, null=True, related_name="views"
     )
@@ -426,7 +450,7 @@ class RewardedAdView(TimestampedModel):
     # Request Info
     page_url = models.URLField(blank=True, default="")
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         indexes = (
             models.Index(fields=["user", "created_at"]),
@@ -452,6 +476,8 @@ class RewardedAdGrant(TimestampedModel):
     """
 
     class Kind(models.TextChoices):
+        """Benefits that remain active until their recorded expiry."""
+
         DOWNLOAD_BONUS = "download_bonus", "Extra downloads"
         AD_FREE = "ad_free", "Ad-free period"
 
@@ -462,16 +488,21 @@ class RewardedAdGrant(TimestampedModel):
         blank=True,
         related_name="rewarded_ad_grants",
     )
+    user_id: int | None
     view = models.OneToOneField(
         RewardedAdView, on_delete=models.CASCADE, related_name="grant"
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
+    if TYPE_CHECKING:
+
+        def get_kind_display(self) -> str: ...
+
     amount = models.PositiveIntegerField(
         help_text="Files added to the allowance, or hours of ad-free time."
     )
     expires_at = models.DateTimeField(db_index=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-expires_at"]
         indexes = (
             models.Index(
@@ -494,7 +525,12 @@ class AutoAdsScanResult(TimestampedModel):
     for ad placement based on content structure, user behavior, and revenue potential.
     """
 
+    if TYPE_CHECKING:
+        discoveries: RelatedManager[ScanDiscovery]
+
     class ReviewStatus(models.TextChoices):
+        """Review outcomes for an automatic ad-placement scan."""
+
         PENDING = "pending", "Pending Review"
         APPROVED = "approved", "Approved"
         PARTIAL = "partial", "Partially Approved"
@@ -502,6 +538,8 @@ class AutoAdsScanResult(TimestampedModel):
         EXCLUDED = "excluded", "Template Excluded"
 
     class TemplateType(models.TextChoices):
+        """Template categories recognized by the placement scanner."""
+
         PAGE = "page", "Static Page"
         LIST = "list", "List / Index"
         DETAIL = "detail", "Detail / Single"
@@ -510,6 +548,8 @@ class AutoAdsScanResult(TimestampedModel):
         COMPONENT = "component", "Component / Partial"
 
     class TrafficEstimate(models.TextChoices):
+        """Traffic bands used to describe scanned templates."""
+
         HIGH = "high", "High Traffic"
         MEDIUM = "medium", "Medium Traffic"
         LOW = "low", "Low Traffic"
@@ -581,7 +621,7 @@ class AutoAdsScanResult(TimestampedModel):
         help_text="Number of individual placement discoveries from this scan.",
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         db_table = "ads_autoadsscanresult"
         verbose_name = "Auto-Ads Scan Result"
@@ -600,6 +640,8 @@ class ScanDiscovery(TimestampedModel):
     """
 
     class Status(models.TextChoices):
+        """Review states for an individual placement discovery."""
+
         PENDING = "pending", "Pending"
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
@@ -636,6 +678,10 @@ class ScanDiscovery(TimestampedModel):
         default=Status.PENDING,
         db_index=True,
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -653,7 +699,7 @@ class ScanDiscovery(TimestampedModel):
         help_text="Created AdPlacement after approval.",
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-confidence"]
         db_table = "ads_scandiscovery"
         verbose_name = "Scan Discovery"
@@ -690,7 +736,7 @@ class TemplateAdExclusion(TimestampedModel):
         related_name="ads_template_exclusions",
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["template_path"]
         db_table = "ads_templateadexclusion"
         verbose_name = "Template Ad Exclusion"
@@ -735,6 +781,10 @@ class AffiliateProvider(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
 
     name = models.CharField(max_length=100, unique=True)
     provider_type = models.CharField(max_length=30, choices=PROVIDER_TYPES)
+    if TYPE_CHECKING:
+
+        def get_provider_type_display(self) -> str: ...
+
     is_enabled = models.BooleanField(default=False)
     priority = models.PositiveIntegerField(
         default=10, help_text="Higher priority providers are used first."
@@ -847,7 +897,7 @@ class AffiliateProvider(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     sync_status = models.CharField(max_length=100, blank=True, default="")
     products_count = models.PositiveIntegerField(default=0)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         ordering: ClassVar[list[str]] = ["-priority", "name"]
         verbose_name = "Affiliate Provider"
         verbose_name_plural = "Affiliate Providers"
@@ -872,7 +922,10 @@ class AffiliateProductCategory(TimestampedModel):
     device_keywords = models.TextField(
         blank=True,
         default="",
-        help_text="Keywords to match devices (one per line). E.g., 'samsung', 'galaxy', 'phone'.",
+        help_text=(
+            "Keywords to match devices (one per line). "
+            "E.g., 'samsung', 'galaxy', 'phone'."
+        ),
     )
     brand_match = models.CharField(
         max_length=100,
@@ -885,7 +938,7 @@ class AffiliateProductCategory(TimestampedModel):
     icon = models.CharField(max_length=50, blank=True, default="")
     is_active = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         verbose_name_plural = "Affiliate Product Categories"
         ordering: ClassVar[list[str]] = ["name"]
 
@@ -987,7 +1040,10 @@ class AffiliateProduct(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     target_keywords = models.TextField(
         blank=True,
         default="",
-        help_text="Keywords to match (one per line). E.g., 'samsung galaxy s24', 'xiaomi redmi'.",
+        help_text=(
+            "Keywords to match (one per line). "
+            "E.g., 'samsung galaxy s24', 'xiaomi redmi'."
+        ),
     )
 
     # Universal product (shows on all pages)
@@ -1016,7 +1072,7 @@ class AffiliateProduct(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     # Metadata from API
     api_data = models.JSONField(default=dict, blank=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         unique_together = ("provider", "external_id")
         ordering: ClassVar[list[str]] = ["-relevance_score", "-rating", "name"]
         indexes = (
@@ -1050,6 +1106,7 @@ class AffiliateProductMatch(TimestampedModel):
     product = models.ForeignKey(
         AffiliateProduct, on_delete=models.CASCADE, related_name="matches"
     )
+    product_id: int
 
     # Match target (one of these)
     brand = models.ForeignKey(
@@ -1104,7 +1161,7 @@ class AffiliateProductMatch(TimestampedModel):
         default=False, help_text="Hide this product from this page."
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-is_pinned", "position", "-relevance_score"]
 
     def __str__(self):
@@ -1144,12 +1201,13 @@ class AffiliateClick(TimestampedModel):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
+    user_id: int | None
 
     # Geolocation
     country = models.CharField(max_length=5, blank=True, default="")
     region = models.CharField(max_length=100, blank=True, default="")
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         indexes = (
             models.Index(fields=["product", "created_at"]),
@@ -1174,10 +1232,12 @@ class AdPlacement(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
 
     Attributes:
         name (CharField): Human-readable placement name (e.g., "Blog Sidebar Right").
-        code (CharField): Stable programmatic identifier used in templates and discovery.
+        code (CharField): Stable programmatic identifier used in templates and
+            discovery.
             Must be unique and consistent across deploys (e.g., "blog_sidebar_right").
         slug (SlugField): URL-friendly identifier derived from name.
-        description (TextField): Human documentation of placement purpose and visibility.
+        description (TextField): Human documentation of placement purpose and
+            visibility.
         allowed_types (CharField): Comma-separated ad types this placement accepts
             (e.g., "banner,native,html"). Default allows all three main types.
         allowed_sizes (CharField): Comma-separated dimensions this placement accepts
@@ -1187,9 +1247,11 @@ class AdPlacement(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         page_context (CharField): Alternative context field for page-specific targeting.
         template_reference (CharField): Full template path and line for documentation
             (e.g., "blog/includes/sidebar.html:line 45").
-        is_enabled (BooleanField): Whether this placement should be used by the ad engine.
+        is_enabled (BooleanField): Whether this placement should be used by the ad
+            engine.
         is_active (BooleanField): Whether placement is currently active for serving.
-        locked (BooleanField): If True, prevents auto-modification by scan_ad_placements.
+        locked (BooleanField): If True, prevents auto-modification by
+            scan_ad_placements.
 
     Examples:
         >>> # Create a blog sidebar placement
@@ -1207,6 +1269,9 @@ class AdPlacement(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         >>> sidebar = AdPlacement.objects.get(code="blog_sidebar_right")
         >>> sidebar.name  # "Blog Sidebar Right"
     """
+
+    if TYPE_CHECKING:
+        assignments: RelatedManager[PlacementAssignment]
 
     name = models.CharField(max_length=150, unique=True)
     code = models.CharField(
@@ -1268,6 +1333,7 @@ class AdPlacement(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
             "Empty = the zone collapses and takes no space."
         ),
     )
+    fallback_creative_id: int | None
     auto_first_after = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
@@ -1281,7 +1347,9 @@ class AdPlacement(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     )
     auto_max = models.PositiveSmallIntegerField(
         default=0,
-        help_text="Most ads of this placement on one article or listing page. 0 = default.",
+        help_text=(
+            "Most ads of this placement on one article or listing page. 0 = default."
+        ),
     )
     auto_min_items = models.PositiveSmallIntegerField(
         default=0,
@@ -1296,7 +1364,7 @@ class AdPlacement(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         default=False, help_text="Lock to prevent auto changes"
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         ordering: ClassVar[list[str]] = ["name"]
         constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(
@@ -1320,21 +1388,30 @@ class Campaign(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
 
     Attributes:
         name (CharField): Unique campaign identifier, human-readable name.
-        is_active (BooleanField): Whether this campaign is active and eligible for serving.
+        is_active (BooleanField): Whether this campaign is active and eligible for
+            serving.
         type (CharField): Campaign type - direct (internal), affiliate (partner),
             network (3rd party), or house (self-promotion).
-        ad_network (CharField): Ad network identifier if applicable (e.g., AdSense, Google Ad Manager).
+        ad_network (CharField): Ad network identifier if applicable (e.g.,
+            AdSense, Google Ad Manager).
         budget (DecimalField): Total budget allocated for this campaign.
-        daily_cap (PositiveIntegerField): Maximum impressions/clicks per day (0 = unlimited).
-        total_cap (PositiveIntegerField): Maximum lifetime impressions/clicks (0 = unlimited).
+        daily_cap (PositiveIntegerField): Maximum impressions/clicks per day
+            (0 = unlimited).
+        total_cap (PositiveIntegerField): Maximum lifetime impressions/clicks
+            (0 = unlimited).
         priority (IntegerField): Used for tie-breaking when multiple campaigns compete
             for the same placement. Higher values win ties.
-        weight (PositiveIntegerField): Relative probability when selected (used in rotation).
-        start_at (DateTimeField): Campaign start time. If set and future, campaign is inactive.
-        end_at (DateTimeField): Campaign end time. If set and passed, campaign is inactive.
-        targeting_rules (JSONField): Complex targeting logic (geo, device, user segment, etc.).
+        weight (PositiveIntegerField): Relative probability when selected (used in
+            rotation).
+        start_at (DateTimeField): Campaign start time. If set and future, the
+            campaign is inactive.
+        end_at (DateTimeField): Campaign end time. If set and passed, the campaign
+            is inactive.
+        targeting_rules (JSONField): Complex targeting logic (geo, device, user
+            segment, etc.).
             Format: {"rule_type": {"operator": "and/or", "conditions": [...]}}.
-        locked (BooleanField): If True, prevents automatic modification by optimization systems.
+        locked (BooleanField): If True, prevents automatic modification by
+            optimization systems.
 
     Examples:
         >>> # Create a house ad campaign
@@ -1387,10 +1464,14 @@ class Campaign(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="ad_campaigns",
-        help_text="Optional offer this campaign promotes; it stops serving when the offer is not running.",
+        help_text=(
+            "Optional offer this campaign promotes; it stops serving when the "
+            "offer is not running."
+        ),
     )
+    promotion_id: int | None
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         ordering: ClassVar[list[str]] = ["name"]
 
     def __str__(self) -> str:
@@ -1413,7 +1494,8 @@ class Campaign(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
         4. A linked promotion, if any, is running
 
         Returns:
-            bool: True if campaign is active and within its scheduled window, False otherwise.
+            bool: True if the campaign is active and within its scheduled
+            window, False otherwise.
 
         Example:
             >>> campaign = Campaign.objects.get(name="Current Campaign")
@@ -1443,14 +1525,17 @@ class AdCreative(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     Attributes:
         campaign (ForeignKey): Parent campaign this creative belongs to.
         name (CharField): Human-readable creative name (e.g., "Q1 Banner - Blue").
-        creative_type (CharField): Type of creative - banner, native, html/js, or script.
+        creative_type (CharField): Type of creative - banner, native, html/js, or
+            script.
             Determines rendering method and validation rules.
-        html (TextField): HTML content for banner/native ad types. Includes markup and styling.
+        html (TextField): HTML content for banner/native ad types. Includes markup
+            and styling.
         html_code (TextField): Alternative HTML field (may be redundant with html).
         script_code (TextField): JavaScript code for script-type creatives.
         image_url (URLField): URL to image asset for banner ads.
         click_url (URLField): Destination URL when user clicks the ad.
-        tracking_params (JSONField): UTM and custom tracking parameters appended to click_url.
+        tracking_params (JSONField): UTM and custom tracking parameters appended
+            to click_url.
             Format: {"utm_source": "site", "utm_campaign": "q1-promo", "custom": {...}}.
         weight (PositiveIntegerField): Relative probability in rotation scheme.
             If weight=2, this creative is 2x more likely than weight=1 creative.
@@ -1498,6 +1583,7 @@ class AdCreative(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     campaign = models.ForeignKey(
         Campaign, on_delete=models.CASCADE, related_name="creatives"
     )
+    campaign_id: int
     name = models.CharField(max_length=150)
     creative_type = models.CharField(max_length=20, choices=CREATIVE_TYPES)
     html = models.TextField(blank=True, default="")
@@ -1523,7 +1609,7 @@ class AdCreative(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     is_active = models.BooleanField(default=True)
     locked = models.BooleanField(default=False)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         ordering: ClassVar[list[str]] = ["campaign", "name"]
 
     def __str__(self):
@@ -1534,8 +1620,8 @@ class PlacementAssignment(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     """
     Maps creatives to placements, enabling flexible ad assignment.
 
-    PlacementAssignment is the many-to-many relationship between AdPlacement and AdCreative,
-    with additional configuration. This junction table allows:
+    PlacementAssignment is the many-to-many relationship between AdPlacement and
+    AdCreative, with additional configuration. This junction table allows:
     - One placement to serve multiple creatives (rotated via weight)
     - One creative to appear in multiple placements
     - Per-assignment weight and enable/disable controls
@@ -1547,7 +1633,8 @@ class PlacementAssignment(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
 
     Attributes:
         placement (ForeignKey): The ad placement where creatives appear.
-        creative (ForeignKey): The creative content to serve. Unique together with placement.
+        creative (ForeignKey): The creative content to serve. Unique together
+            with placement.
         weight (PositiveIntegerField): Relative probability in rotation.
             If placement has two assignments with weight 1 and 2, the second is 2x
             more likely to be selected. Default 1 means equal probability.
@@ -1581,6 +1668,7 @@ class PlacementAssignment(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     placement = models.ForeignKey(
         AdPlacement, on_delete=models.CASCADE, related_name="assignments"
     )
+    placement_id: int
     creative = models.ForeignKey(
         AdCreative, on_delete=models.CASCADE, related_name="assignments"
     )
@@ -1589,7 +1677,7 @@ class PlacementAssignment(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     is_active = models.BooleanField(default=True)
     locked = models.BooleanField(default=False)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         unique_together = ("placement", "creative")
 
     def __str__(self):
@@ -1607,12 +1695,15 @@ class AffiliateSource(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     Attributes:
         name (CharField): Unique affiliate network name (e.g., "Amazon Associates").
         network (CharField): Network identifier (e.g., "amazon", "cj", "rakuten").
-        base_url (URLField): Base URL for the affiliate network (used for link construction).
+        base_url (URLField): Base URL for the affiliate network (used for link
+            construction).
         is_enabled (BooleanField): Whether this network is active for new link creation.
         locked (BooleanField): If True, prevents modification by optimization systems.
-        tracking_parameters (JSONField): Default tracking parameters appended to all links
-            from this network. Format: {"utm_source": "affiliate", "network": "amazon", ...}.
-        metadata (JSONField): Additional configuration data (API keys, account IDs, etc.).
+        tracking_parameters (JSONField): Default tracking parameters appended to
+            all links from this network. Format: {"utm_source": "affiliate",
+            "network": "amazon", ...}.
+        metadata (JSONField): Additional configuration data (API keys, account
+            IDs, etc.).
             Use environment variables for sensitive data rather than storing here.
 
     Examples:
@@ -1645,6 +1736,9 @@ class AffiliateSource(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     tracking_parameters = models.JSONField(default=dict, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
 
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
+        """Inherit the abstract bases' options; Django marks them non-abstract."""
+
     def __str__(self):
         return self.name
 
@@ -1662,13 +1756,17 @@ class AffiliateLink(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
 
     Attributes:
         source (ForeignKey): Parent AffiliateSource (network) this link belongs to.
-        name (CharField): Human-readable link description (e.g., "Django for Beginners Book").
+        name (CharField): Human-readable link description (e.g., "Django for
+            Beginners Book").
         target_url (URLField): Original destination URL (the product/landing page).
         affiliate_url (URLField): The monetized URL with tracking parameters and tags.
             This is what gets displayed/clicked by users.
-        slug (SlugField): URL-friendly identifier for tracking in analytics. Indexed for quick lookup.
-        tags (ManyToManyField): Tags for categorization (e.g., "python", "books", "courses").
-        usage_count (PositiveIntegerField): Count of how many times this link was clicked/viewed.
+        slug (SlugField): URL-friendly identifier for tracking in analytics.
+            Indexed for quick lookup.
+        tags (ManyToManyField): Tags for categorization (e.g., "python", "books",
+            "courses").
+        usage_count (PositiveIntegerField): Count of how many times this link was
+            clicked/viewed.
         last_used_at (DateTimeField): Timestamp of most recent click/display.
         url (URLField): Primary URL field (may duplicate affiliate_url).
         is_enabled (BooleanField): Whether link is active for embedding/display.
@@ -1723,7 +1821,7 @@ class AffiliateLink(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     is_active = models.BooleanField(default=True)
     locked = models.BooleanField(default=False)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         unique_together = ("source", "name")
 
     def __str__(self):
@@ -1742,7 +1840,8 @@ class AdEvent(TimestampedModel):
     or time-series database for performance. Consider periodic archival of old records.
 
     Attributes:
-        event_type (CharField): "impression" or "click". Determines what action occurred.
+        event_type (CharField): "impression" or "click". Determines what action
+            occurred.
         placement (ForeignKey): Which placement served this ad (null if deleted).
         creative (ForeignKey): Which creative was served (null if deleted).
         campaign (ForeignKey): Which campaign this event belongs to (null if deleted).
@@ -1828,6 +1927,7 @@ class AdEvent(TimestampedModel):
         blank=True,
         related_name="ad_events",
     )
+    user_id: int | None
     request_meta = models.JSONField(default=dict, blank=True)
     page_url = models.URLField(blank=True, default="")
     referrer_url = models.URLField(blank=True, default="")
@@ -1836,7 +1936,7 @@ class AdEvent(TimestampedModel):
         default=False, help_text="True if user consented to ads tracking."
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         indexes = (
             models.Index(fields=["event_type", "created_at"]),
             models.Index(fields=["campaign"]),
@@ -2035,7 +2135,9 @@ class AdsSettings(SingletonModel):
     excluded_pages = models.TextField(
         blank=True,
         default="",
-        help_text="URL patterns to exclude from ads (one per line, supports wildcards).",
+        help_text=(
+            "URL patterns to exclude from ads (one per line, supports wildcards)."
+        ),
     )
     excluded_categories = models.TextField(
         blank=True,
@@ -2165,7 +2267,7 @@ class AdsSettings(SingletonModel):
         help_text="Custom JSON configuration for future extensibility.",
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Ads Settings"
 
     def __str__(self) -> str:

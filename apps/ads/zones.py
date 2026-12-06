@@ -1,8 +1,9 @@
 """The fixed vocabulary of ad zones that the shared public layouts declare.
 
-Templates never name individual placements. They call ``{% ad_zone "<code>" %}`` with one
-of the codes below; the placement manager (data, not template source) decides which
-zones are enabled for which template and which campaign or creative fills them.
+Templates never name individual placements. They call ``{% ad_zone "<code>" %}``
+with one of the codes below; the placement manager (data, not template source)
+decides which zones are enabled for which template and which campaign or creative
+fills them.
 """
 
 from __future__ import annotations
@@ -12,7 +13,8 @@ from dataclasses import dataclass
 
 SIZE_PATTERN = re.compile(r"^\d{2,4}x\d{2,4}$")
 
-# Banner sizes the stylesheet reserves space for (no layout shift when a creative loads).
+# Banner sizes reserved by the stylesheet to prevent layout shift when a creative
+# loads.
 RESERVED_SIZES: frozenset[str] = frozenset(
     {
         "300x250",
@@ -30,6 +32,8 @@ RESERVED_SIZES: frozenset[str] = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class Zone:
+    """A public ad area with its display metadata and default dimensions."""
+
     code: str
     label: str
     description: str
@@ -136,7 +140,7 @@ def zone_for_suggestion(code: str) -> str:
 
 
 def reserved_size(allowed_sizes: str, zone_code: str) -> str:
-    """The size to reserve: the first reservable size of the placement, else the zone's."""
+    """Return the first reservable placement size, or the zone's default."""
     for raw in (allowed_sizes or "").split(","):
         size = raw.strip().lower()
         if size in RESERVED_SIZES:

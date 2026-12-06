@@ -1,62 +1,80 @@
 {% load i18n staff_ui %}
 {% url 'seo:issues' as board_url %}
 {% staff_tabs label=_("Object types") %}
-  {% for tab in tabs %}
+{% for tab in tabs %}
     {% blocktranslate with label=tab.label total=tab.total asvar tab_label %}{{ label }} ({{ total }}){% endblocktranslate %}
     {% staff_tab board_url|add:"?"|add:tab.query tab_label tab.current hx_target="#seo-board-results" %}
-  {% endfor %}
+{% endfor %}
 {% endstaff_tabs %}
-
 <p class="small text-body-secondary mb-0">{% blocktranslate count counter=page.paginator.count %}{{ counter }} issue matches.{% plural %}{{ counter }} issues match.{% endblocktranslate %}</p>
-
 <ul class="list-unstyled d-flex flex-column gap-3 mb-0">
-  {% for row in rows %}
-    {% with issue=row.issue rule=row.rule %}
-    <li id="issue-{{ issue.pk }}">{% with issue_key=issue.pk|stringformat:"s" %}
-      {% staff_card %}
-        {% staff_row %}
-          {% if issue.severity == "error" %}{% staff_badge issue.get_severity_display "danger" %}{% elif issue.severity == "warning" %}{% staff_badge issue.get_severity_display "warning" %}{% else %}{% staff_badge issue.get_severity_display "info" %}{% endif %}
-          <strong>{{ rule.label }}</strong>
-          {% if issue.status == "ignored" %}{% staff_badge _("Ignored") %}{% endif %}
-        {% endstaff_row %}
-        <p class="mb-0">
-          {% if row.group_label %}{{ row.group_label }} &middot; {% endif %}
-          <a href="{% url 'seo:inspect' %}?url={{ issue.url|urlencode }}">{{ issue.object_title|default:issue.url|default:"(site-wide)" }}</a>
-          {% if issue.object_title and issue.url %}<small class="text-body-secondary"> {{ issue.url }}</small>{% endif %}
-        </p>
-        <p class="mb-0">{{ issue.message }}</p>
-        {% if issue.measured or issue.expected or row.proposal %}
-          {% staff_dl %}
-            {% if issue.measured %}{% staff_dd label=_("Measured") %}{{ issue.measured }}{% endstaff_dd %}{% endif %}
-            {% if issue.expected %}{% staff_dd label=_("Standard") %}{{ issue.expected }}{% endstaff_dd %}{% endif %}
+    {% for row in rows %}
+        {% with issue=row.issue rule=row.rule %}
+            <li id="issue-{{ issue.pk }}">
+                {% with issue_key=issue.pk|stringformat:"s" %}
+                    {% staff_card %}
+                    {% staff_row %}
+                    {% if issue.severity == "error" %}
+                        {% staff_badge issue.get_severity_display "danger" %}
+                    {% elif issue.severity == "warning" %}
+                        {% staff_badge issue.get_severity_display "warning" %}
+                    {% else %}
+                        {% staff_badge issue.get_severity_display "info" %}
+                    {% endif %}
+                    <strong>{{ rule.label }}</strong>
+                    {% if issue.status == "ignored" %}
+                        {% staff_badge _("Ignored") %}
+                    {% endif %}
+                {% endstaff_row %}
+                <p class="mb-0">
+                    {% if row.group_label %}{{ row.group_label }} ·{% endif %}
+                    <a href="{% url 'seo:inspect' %}?url={{ issue.url|urlencode }}">{{ issue.object_title|default:issue.url|default:"(site-wide)" }}</a>
+                    {% if issue.object_title and issue.url %}<small class="text-body-secondary"> {{ issue.url }}</small>{% endif %}
+                </p>
+                <p class="mb-0">{{ issue.message }}</p>
+                {% if issue.measured or issue.expected or row.proposal %}
+                    {% staff_dl %}
+                    {% if issue.measured %}{% staff_dd label=_("Measured") %}{{ issue.measured }}{% endstaff_dd %}{% endif %}
+                {% if issue.expected %}{% staff_dd label=_("Standard") %}{{ issue.expected }}{% endstaff_dd %}{% endif %}
             {% if row.proposal %}{% staff_dd label=_("Proposed") %}{{ row.proposal }}{% endstaff_dd %}{% endif %}
-          {% endstaff_dl %}
+        {% endstaff_dl %}
         {% endif %}
         {% if issue.status == "ignored" and issue.ignored_reason %}<p class="small text-body-secondary mb-0">{% translate "Ignored:" %} {{ issue.ignored_reason }}</p>{% endif %}
         {% staff_row %}
-          {% if issue.status == "open" %}
-            {% url 'seo:fix' as fix_url %}{% with next_query=next_url|urlencode %}
-            {% blocktranslate with label=rule.label asvar fix_label %}View and fix {{ label }}{% endblocktranslate %}
-            {% staff_button _("View and fix") href=fix_url|add:"?issue="|add:issue_key|add:"&next="|add:next_query tone="primary" size="sm" aria_label=fix_label %}
+        {% if issue.status == "open" %}
+            {% url 'seo:fix' as fix_url %}
+            {% with next_query=next_url|urlencode %}
+                {% blocktranslate with label=rule.label asvar fix_label %}View and fix {{ label }}{% endblocktranslate %}
+                {% staff_button _("View and fix") href=fix_url|add:"?issue="|add:issue_key|add:"&next="|add:next_query tone="primary" size="sm" aria_label=fix_label %}
             {% endwith %}
-          {% else %}
+        {% else %}
             {% url 'seo:fix' as fix_url %}{% staff_button _("Details") href=fix_url|add:"?issue="|add:issue_key size="sm" %}
-          {% endif %}
-          {% if row.admin_url %}{% staff_button _("Edit object") href=row.admin_url size="sm" %}{% endif %}
-          {% if issue.status == "ignored" and can_manage %}
-            <form method="post" action="{% url 'seo:issue_restore' pk=issue.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">{% staff_button _("Reopen") size="sm" %}</form>
-          {% endif %}
+        {% endif %}
+        {% if row.admin_url %}
+            {% staff_button _("Edit object") href=row.admin_url size="sm" %}
+        {% endif %}
+        {% if issue.status == "ignored" and can_manage %}
+            <form method="post" action="{% url 'seo:issue_restore' pk=issue.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                {% staff_button _("Reopen") size="sm" %}
+            </form>
+        {% endif %}
         {% endstaff_row %}
         <div id="fix-{{ issue.pk }}"></div>
-      {% endstaff_card %}{% endwith %}
+        {% endstaff_card %}
+        {% endwith %}
     </li>
     {% endwith %}
-  {% empty %}
+{% empty %}
     <li>
-      {% if latest_scan %}{% translate "No issues match these filters. That is a good sign for what the scan covers." as empty_text %}{% else %}{% translate "No issues yet. Run a scan to audit every public page." as empty_text %}{% endif %}
-      {% staff_empty %}{{ empty_text }}{% endstaff_empty %}
-    </li>
-  {% endfor %}
+        {% if latest_scan %}
+            {% translate "No issues match these filters. That is a good sign for what the scan covers." as empty_text %}
+        {% else %}
+            {% translate "No issues yet. Run a scan to audit every public page." as empty_text %}
+        {% endif %}
+        {% staff_empty %}{{ empty_text }}{% endstaff_empty %}
+</li>
+{% endfor %}
 </ul>
-
 {% staff_pager page label=_("Issue pages") hx_target="#seo-board-results" %}

@@ -15,6 +15,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.core.admin_pages import render_admin_page
+from apps.core.permissions import user_has_perm
 from apps.devices import os_identity, slots
 from apps.devices.models import Device, DeviceEvent
 from apps.devices.services import (
@@ -90,7 +91,7 @@ def my_devices(request: HttpRequest) -> HttpResponse:
 @staff_member_required(login_url="admin:login")
 def device_events(request: HttpRequest) -> HttpResponse:
     """Recent device audit events, rendered inside the admin shell."""
-    if not request.user.has_perm("devices.view_deviceevent"):
+    if not user_has_perm(request.user, "devices.view_deviceevent"):
         raise PermissionDenied
     kinds = dict(DeviceEvent.EVENT_CHOICES)
     selected = request.GET.get("type", "")

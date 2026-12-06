@@ -1,9 +1,10 @@
+"""Tests for tag views."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
@@ -12,11 +13,14 @@ from django.utils import timezone
 from apps.blog.models import Post, PostStatus
 from apps.tags.models import Tag, TagsSettings
 from apps.tags.models_keyword import KeywordProvider, KeywordSuggestion
+from apps.users.models import CustomUser
 
 
 class TagViewTestCase(TestCase):
+    """Tag view test case."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.author = user_model.objects.create_user(
             username="tv-author", email="tv-author@example.test", full_name="Tag Writer"
         )
@@ -32,6 +36,7 @@ class TagViewTestCase(TestCase):
         )
 
     def publish(self, title, *tags):
+        """Publish."""
         post = Post.objects.create(
             title=title,
             body=f"<p>{title} body with enough words.</p>",
@@ -44,7 +49,10 @@ class TagViewTestCase(TestCase):
 
 
 class PublicTagPageTests(TagViewTestCase):
+    """Public tag page tests."""
+
     def test_tag_page_lists_live_posts_as_cards_with_public_author_names(self):
+        """Tag page lists live posts as cards with public author names."""
         live = self.publish("Unlocking the bootloader", self.tag)
         Post.objects.create(
             title="Draft about bootloader",
@@ -62,6 +70,7 @@ class PublicTagPageTests(TagViewTestCase):
         self.assertNotContains(response, "tv-author@example.test")
 
     def test_tag_page_htmx_fragment_and_related_topics(self):
+        """Tag page HTMX fragment and related topics."""
         other = Tag.objects.create(name="Fastboot", is_curated=True)
         self.publish("Fastboot and bootloader", self.tag, other)
 
@@ -77,6 +86,7 @@ class PublicTagPageTests(TagViewTestCase):
         self.assertContains(fragment, "Fastboot and bootloader")
 
     def test_tag_list_filters_and_shows_live_counts(self):
+        """Tag list filters and shows live counts."""
         self.publish("Counted post", self.tag)
         Tag.objects.create(name="Unrelated", is_curated=True)
 
@@ -87,12 +97,14 @@ class PublicTagPageTests(TagViewTestCase):
         self.assertContains(listing, "1 article")
 
     def test_tag_list_htmx_returns_only_the_results(self):
+        """Tag list HTMX returns only the results."""
         response = self.client.get(reverse("tags:list"), HTTP_HX_REQUEST="true")
 
         self.assertNotContains(response, "<!doctype html>")
         self.assertContains(response, "Bootloader")
 
     def test_search_endpoint_is_public_curated_only_and_bounded(self):
+        """Search endpoint is public curated only and bounded."""
         Tag.objects.create(name="Boot hidden", is_suggested=True)
 
         response = self.client.get(reverse("tags:search"), {"q": "boot"})
@@ -103,7 +115,10 @@ class PublicTagPageTests(TagViewTestCase):
 
 
 class TagStaffToolTests(TagViewTestCase):
+    """Tag staff tool tests."""
+
     def test_staff_tools_require_the_tag_permission(self):
+        """Staff tools require the tag permission."""
         urls = [
             reverse("tags:manage"),
             reverse("tags:duplicates"),
@@ -121,6 +136,7 @@ class TagStaffToolTests(TagViewTestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
     def test_review_approves_and_rejects_suggestions_via_post(self):
+        """Review approves and rejects suggestions via post."""
         suggestion = Tag.objects.create(name="Suggested", is_suggested=True)
         self.client.force_login(self.staff)
         url = reverse("tags:review")
@@ -137,6 +153,7 @@ class TagStaffToolTests(TagViewTestCase):
         self.assertEqual(self.client.get(url).status_code, 405)
 
     def test_merge_needs_confirmation_and_is_atomic(self):
+        """Merge needs confirmation and is atomic."""
         source = Tag.objects.create(name="Boot loader", is_curated=True)
         post = self.publish("Merged post", source)
         self.client.force_login(self.staff)
@@ -158,6 +175,7 @@ class TagStaffToolTests(TagViewTestCase):
         self.assertNotIn(source, post.tags.all())
 
     def test_merge_rejects_self_merges_and_unconfirmed_posts(self):
+        """Merge rejects self merges and unconfirmed posts."""
         self.client.force_login(self.staff)
         url = reverse("tags:merge")
 
@@ -174,6 +192,7 @@ class TagStaffToolTests(TagViewTestCase):
         self.assertIsNone(other.merge_into)
 
     def test_merge_is_forbidden_without_the_permission(self):
+        """Merge is forbidden without the permission."""
         other = Tag.objects.create(name="Other", is_curated=True)
         self.client.force_login(self.member)
 
@@ -187,6 +206,7 @@ class TagStaffToolTests(TagViewTestCase):
         self.assertIsNone(other.merge_into)
 
     def test_duplicate_search_validates_its_inputs(self):
+        """Duplicate search validates its inputs."""
         Tag.objects.create(name="Boot loader", is_curated=True)
         self.client.force_login(self.staff)
 
@@ -199,6 +219,7 @@ class TagStaffToolTests(TagViewTestCase):
         self.assertTrue(found.json()["items"])
 
     def test_applying_a_keyword_creates_a_curated_tag_with_a_safe_slug(self):
+        """Applying a keyword creates a curated tag with a safe slug."""
         provider = KeywordProvider.objects.create(name="Manual")
         keyword = KeywordSuggestion.objects.create(
             provider=provider,
@@ -222,7 +243,10 @@ class TagStaffToolTests(TagViewTestCase):
 
 
 class SuggestEndpointTests(TagViewTestCase):
+    """Suggest endpoint tests."""
+
     def test_suggestions_respect_the_setting_login_and_throttle(self):
+        """Suggestions respect the setting login and throttle."""
         url = reverse("tags:suggest")
         self.assertEqual(self.client.post(url, {"text": "x"}).status_code, 302)
 

@@ -181,8 +181,8 @@ def test_place_enable_and_remove_with_app_owned_dialogs(live_server):
         expect(page.get_by_text("The placement was removed.")).to_be_visible()
 
     assert not failures, "\n".join(failures)
-    assert native == []
-    assert AdPlacement.objects.filter(is_deleted=False).count() == 0
+    assert not native
+    assert not AdPlacement.objects.filter(is_deleted=False).count()
 
 
 @pytest.mark.django_db(transaction=True)
@@ -309,7 +309,7 @@ def test_test_profile_marks_zones_for_staff_only_without_layout_overflow(live_se
         watch(visitor, failures)
         visitor.goto(f"{live_server.url}/")
         ready(visitor)
-        assert visitor.locator("[data-ad-zone]").count() == 0
+        assert not visitor.locator("[data-ad-zone]").count()
         assert "TEST AD" not in visitor.content()
 
     assert not failures, "\n".join(failures)
@@ -326,7 +326,7 @@ def test_real_zone_serves_only_after_advertising_consent_and_counts_it(live_serv
         watch(page, failures)
         page.goto(f"{live_server.url}/")
         ready(page)
-        assert page.locator("[data-ad-zone]").count() == 0
+        assert not page.locator("[data-ad-zone]").count()
 
         page.locator(BANNER).get_by_role("button", name="Accept all").click()
         page.wait_for_load_state("load")

@@ -13,27 +13,41 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
-from django.shortcuts import redirect, render
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponsePermanentRedirect,
+)
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import NoReverseMatch, reverse
+from django.utils.crypto import salted_hmac
+from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.core.app_service import app_enabled
 from apps.users.decorators import email_verification_required
+from apps.users.services.rate_limit import allow_action
 
 from . import catalog_requests as requests_service
 from .access import is_seller
+from .catalog import get_firmware_model, get_public_firmware_queryset
 from .catalog_requests import CatalogRequestError, RequestKind
 from .forms import (
     BrandRequestForm,
     ChipsetRequestForm,
     FirmwareRequestForm,
+    FirmwareVerificationFeedbackForm,
     ModelRequestForm,
     UploadForm,
     VariantRequestForm,
 )
 from .models import Brand, Chipset, Model, Variant
-from .services import FirmwareUploadError, max_upload_bytes
+from .services import (
+    FirmwareUploadError,
+    max_upload_bytes,
+    submit_verification_report,
+)
 from .submissions import submit_user_upload
 from .variant_rules import VariantIdentity
 
@@ -109,7 +123,8 @@ REQUEST_KINDS: dict[str, dict[str, str]] = {
     },
     "model": {
         "title": "Request a model",
-        "lead": "Ask for a device model that is not listed under its brand yet.",
+        "lead": "Request a missing device; approval also creates or joins a normal-priority "
+        "Official firmware request unless approved Official firmware already exists.",
         "button": "Send model request",
     },
     "variant": {
@@ -249,7 +264,12 @@ def request_model(request: HttpRequest) -> HttpResponse:
             chipset=data["chipset"],
             details=data["details"],
         )
-        messages.success(request, f"Model request “{pending.name}” sent for review.")
+        messages.success(
+            request,
+            f"Model request “{pending.name}” sent for review. If approved, you’ll "
+            "also be added to its Official firmware request unless approved "
+            "Official firmware already exists.",
+        )
 
     return _request_form_view(request, "model", ModelRequestForm, submit)
 
@@ -347,6 +367,70 @@ def my_requests(request: HttpRequest) -> HttpResponse:
         request,
         "firmwares/requests/mine.html",
         {"mine": requests_service.my_requests(request.user)},
+    )
+
+
+@verified_user_required
+@require_http_methods(["GET", "POST"])
+@csrf_protect
+def submit_firmware_test_feedback(
+    request: HttpRequest, firmware_type: str, firmware_id: str
+) -> HttpResponse:
+    """Collect bounded member feedback for a public firmware record."""
+    model_class = get_firmware_model(firmware_type)
+    if model_class is None:
+        raise Http404("Invalid firmware type.")
+    firmware = get_object_or_404(
+        get_public_firmware_queryset(model_class).select_related(
+            "brand", "model", "variant", "uploader"
+        ),
+        pk=firmware_id,
+    )
+    form = FirmwareVerificationFeedbackForm(
+        request.POST if request.method == "POST" else None
+    )
+    if request.method == "POST" and form.is_valid():
+        rate_token = salted_hmac(
+            "firmwares.test-feedback.v1",
+            str(request.user.pk),
+            algorithm="sha256",
+        ).hexdigest()
+        if not allow_action(
+            f"firmwares:test-feedback:{rate_token}",
+            max_attempts=10,
+            window_seconds=3600,
+            fail_open=False,
+        ):
+            form.add_error(
+                None,
+                "You have submitted the maximum number of test reports this hour.",
+            )
+        else:
+            try:
+                submit_verification_report(
+                    firmware=firmware,
+                    contributor=request.user,
+                    verdict=form.cleaned_data["verdict"],
+                    method=form.cleaned_data["method"],
+                    details=form.cleaned_data["details"],
+                )
+            except FirmwareUploadError as error:
+                form.add_error(None, str(error))
+            else:
+                messages.success(
+                    request,
+                    "Your test feedback was sent to staff for review. "
+                    "Rewards are issued only after approval.",
+                )
+                return redirect(
+                    "firmwares:firmware_detail",
+                    firmware_type=firmware_type,
+                    firmware_id=firmware.pk,
+                )
+    return render(
+        request,
+        "firmwares/verification_feedback_form.html",
+        {"form": form, "firmware": firmware, "firmware_type": firmware_type},
     )
 
 

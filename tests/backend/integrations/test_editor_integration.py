@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import ClassVar
 
 import pytest
 from django import forms
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.template.loader import render_to_string
@@ -23,6 +23,7 @@ from apps.marketplace.forms import ListingForm
 from apps.pages.rendering import render_page_content
 from apps.site_settings.editor_models import EditorProfile
 from apps.site_settings.editor_store import clear_profile_cache
+from apps.users.models import CustomUser
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("seeded_profiles")]
 
@@ -34,7 +35,7 @@ HOSTILE = (
 
 
 def _author():
-    return get_user_model().objects.create_user(
+    return CustomUser.objects.create_user(
         username="ed-author", email="ed-author@example.org"
     )
 
@@ -128,7 +129,7 @@ def test_comment_templates_use_the_editor_and_render_rich_text() -> None:
     )
     assert 'data-mf-editor="1"' in html
     assert 'name="body"' in html
-    assert "build/editor.js" in html
+    assert "build/assets/editor-" in html
 
 
 def test_listing_form_sanitises_the_description() -> None:
@@ -157,8 +158,8 @@ def test_form_mixin_conditions_apply_only_when_the_other_field_matches() -> None
     class PageLike(RichTextFormMixin, forms.Form):
         """Form whose ``content`` is rich text only for HTML."""
 
-        rich_text_fields: ClassVar[dict[str, str]] = {"content": "page"}
-        rich_text_when: ClassVar[dict[str, tuple[str, str]]] = {
+        rich_text_fields: ClassVar[Mapping[str, str]] = {"content": "page"}
+        rich_text_when: ClassVar[Mapping[str, tuple[str, str]]] = {
             "content": ("format", "html")
         }
         format = forms.ChoiceField(choices=[("md", "Markdown"), ("html", "HTML")])

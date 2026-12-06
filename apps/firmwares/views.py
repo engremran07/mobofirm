@@ -145,7 +145,7 @@ class ExternalFirmwareSubmitView(_SubmissionEndpoint):
                 uploaded_variant=variant,
                 package_format=data["package_format"],
                 extra_info=data.get("extra_info"),
-                file_size=data.get("file_size"),
+                file_size=data["file_size"],
                 file_hash=data.get("file_hash", ""),
                 access_tier=data["access_tier"],
                 proposed_price=data.get("proposed_price"),

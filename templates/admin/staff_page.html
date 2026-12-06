@@ -9,19 +9,23 @@
   - compose the body from {% staff_* %} tags and console/staff/* includes only: no page
     markup of its own, no page CSS. Dialogs open into #console-dialog (staff_button dialog_url=).
 {% endcomment %}
-{% block breadcrumbs %}{% include "console/staff/breadcrumbs.html" %}{% endblock %}
+{% block breadcrumbs %}
+    {% include "console/staff/breadcrumbs.html" %}
+{% endblock %}
 {% block content %}
-<div class="console-staff-page c-staff-page">
-  <header class="c-page-header console-staff-header">
-    <div class="c-page-header__main">
-      <h1 class="c-page-header__title">{{ title }}</h1>
-      {% if page_subtitle %}<p class="c-page-header__subtitle">{{ page_subtitle }}</p>{% endif %}
+    <div class="console-staff-page c-staff-page">
+        <header class="c-page-header console-staff-header">
+            <div class="c-page-header__main">
+                <h1 class="c-page-header__title">{{ title }}</h1>
+                {% if page_subtitle %}<p class="c-page-header__subtitle">{{ page_subtitle }}</p>{% endif %}
+            </div>
+            <div class="c-page-header__actions">
+                {% block page_actions %}{% endblock %}
+            </div>
+        </header>
+        {% block page_nav %}{% endblock %}
+        <div class="c-staff-body">
+            {% block page_body %}{% endblock %}
+        </div>
     </div>
-    <div class="c-page-header__actions">{% block page_actions %}{% endblock %}</div>
-  </header>
-  {% block page_nav %}{% endblock %}
-  <div class="c-staff-body">
-    {% block page_body %}{% endblock %}
-  </div>
-</div>
 {% endblock %}

@@ -1,8 +1,9 @@
+"""Tests for comments."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
 from django.test import TestCase
@@ -18,10 +19,12 @@ from apps.comments.models import (
 )
 from apps.comments.services import assess_comment
 from apps.comments.tasks import notify_comment_published
-from apps.users.models import Notification
+from apps.users.models import CustomUser, Notification
 
 
 class CommentTestCase(TestCase):
+    """Comment test case."""
+
     def setUp(self):
         cache.clear()
         BlogSettings.objects.update_or_create(
@@ -30,7 +33,7 @@ class CommentTestCase(TestCase):
         CommentSettings.objects.update_or_create(
             pk=1, defaults={"enable_comments": True}
         )
-        user_model = get_user_model()
+        user_model = CustomUser
         self.author = user_model.objects.create_user(
             username="cm-post-author", email="cm-post-author@example.test"
         )
@@ -53,6 +56,7 @@ class CommentTestCase(TestCase):
         self.client.force_login(self.reader)
 
     def comment(self, body="A thoughtful comment.", user=None, **extra):
+        """Return comment."""
         values = {
             "post": self.post,
             "user": user or self.reader,
@@ -64,12 +68,16 @@ class CommentTestCase(TestCase):
 
 
 class ModerationRuleTests(TestCase):
+    """Moderation rule tests."""
+
     def test_clean_comments_are_approved_automatically(self):
+        """Clean comments are approved automatically."""
         result = assess_comment("Thanks, this fixed my flashing problem!")
 
         self.assertEqual((result.label, result.score), ("approved", 0.0))
 
     def test_signals_queue_or_hide_a_comment(self):
+        """Signals queue or hide a comment."""
         cases = {
             "pending": [
                 "Look at https://a.example https://b.example https://c.example please",
@@ -84,6 +92,7 @@ class ModerationRuleTests(TestCase):
                     self.assertEqual(assess_comment(body).label, label)
 
     def test_duplicates_empty_and_repeated_characters(self):
+        """Duplicates empty and repeated characters."""
         self.assertEqual(assess_comment("same text").label, "approved")
         self.assertEqual(
             assess_comment("same text", duplicate_of_recent=True).label, "pending"
@@ -92,6 +101,7 @@ class ModerationRuleTests(TestCase):
         self.assertEqual(assess_comment("aaaaaaaaaaaaaaa").label, "pending")
 
     def test_the_link_allowance_is_configurable(self):
+        """The link allowance is configurable."""
         body = "See https://a.example and https://b.example"
 
         self.assertEqual(assess_comment(body, max_links=0).label, "pending")
@@ -99,7 +109,10 @@ class ModerationRuleTests(TestCase):
 
 
 class SubmissionTests(CommentTestCase):
+    """Submission tests."""
+
     def test_clean_comment_is_published_immediately_without_consent_banner(self):
+        """Clean comment is published immediately without consent banner."""
         response = self.client.post(self.add_url, {"body": "Great guide, thanks!"})
 
         comment = Comment.objects.get()
@@ -115,6 +128,7 @@ class SubmissionTests(CommentTestCase):
         self.assertEqual(self.post.comments_count, 1)
 
     def test_suspicious_comment_waits_for_review_and_is_hidden_from_others(self):
+        """Suspicious comment waits for review and is hidden from others."""
         self.client.post(
             self.add_url,
             {"body": "Check https://a.example https://b.example https://c.example"},
@@ -132,6 +146,7 @@ class SubmissionTests(CommentTestCase):
         )
 
     def test_spam_is_hidden_and_marked(self):
+        """Spam is hidden and marked."""
         self.client.post(
             self.add_url, {"body": "buy now click here free money http://x.example"}
         )
@@ -139,12 +154,14 @@ class SubmissionTests(CommentTestCase):
         self.assertEqual(Comment.objects.get().status, Comment.Status.SPAM)
 
     def test_honeypot_rejects_without_creating_a_comment(self):
+        """Honeypot rejects without creating a comment."""
         response = self.client.post(self.add_url, {"body": "Hello there", "hp": "bot"})
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(Comment.objects.exists())
 
     def test_json_endpoint_reports_status_and_validation_errors(self):
+        """JSON endpoint reports status and validation errors."""
         url = reverse("comments:add_comment_json", kwargs={"slug": self.post.slug})
 
         ok = self.client.post(url, {"body": "Looks good to me"})
@@ -161,6 +178,7 @@ class SubmissionTests(CommentTestCase):
             self.assertFalse(response.json()["ok"])
 
     def test_rate_limit_applies_per_minute(self):
+        """Rate limit applies per minute."""
         statuses = []
         for index in range(7):
             response = self.client.post(
@@ -173,6 +191,7 @@ class SubmissionTests(CommentTestCase):
         self.assertEqual(statuses[5:], [429, 429])
 
     def test_anonymous_users_are_sent_to_sign_in(self):
+        """Anonymous users are sent to sign in."""
         self.client.logout()
 
         response = self.client.post(self.add_url, {"body": "Hello there"})
@@ -182,6 +201,7 @@ class SubmissionTests(CommentTestCase):
         self.assertFalse(Comment.objects.exists())
 
     def test_comments_respect_every_off_switch(self):
+        """Comments respect every off switch."""
         for model, field in (
             (CommentSettings, "enable_comments"),
             (BlogSettings, "enable_blog_comments"),
@@ -199,6 +219,7 @@ class SubmissionTests(CommentTestCase):
         self.assertFalse(Comment.objects.exists())
 
     def test_unpublished_posts_do_not_accept_comments_from_strangers(self):
+        """Unpublished posts do not accept comments from strangers."""
         Post.objects.filter(pk=self.post.pk).update(status=PostStatus.DRAFT)
 
         self.client.post(self.add_url, {"body": "Hello there"})
@@ -206,6 +227,7 @@ class SubmissionTests(CommentTestCase):
         self.assertFalse(Comment.objects.exists())
 
     def test_replies_are_threaded_and_only_to_published_parents(self):
+        """Replies are threaded and only to published parents."""
         parent = self.comment("Parent comment text")
         pending = self.comment("Pending parent", status=Comment.Status.PENDING)
 
@@ -235,6 +257,7 @@ class SubmissionTests(CommentTestCase):
         self.assertEqual(foreign.status_code, 302)
 
     def test_comment_form_markup_is_accessible(self):
+        """Comment form markup is accessible."""
         page = self.client.get(self.post.get_absolute_url())
 
         self.assertContains(page, 'for="comment-form-body"')
@@ -242,6 +265,7 @@ class SubmissionTests(CommentTestCase):
         self.assertNotContains(page, 'aria-hidden="true"><label for="comment-hp"')
 
     def test_comment_bodies_are_escaped(self):
+        """Comment bodies are escaped."""
         self.comment("<script>alert(1)</script> and <b>bold</b>")
 
         page = self.client.get(self.post.get_absolute_url())
@@ -250,6 +274,7 @@ class SubmissionTests(CommentTestCase):
         self.assertContains(page, "&lt;script&gt;alert(1)&lt;/script&gt;")
 
     def test_commenters_are_shown_by_public_name_never_email(self):
+        """Commenters are shown by public name never email."""
         self.comment("Visible comment text")
 
         page = self.client.get(self.post.get_absolute_url())
@@ -258,6 +283,7 @@ class SubmissionTests(CommentTestCase):
         self.assertNotContains(page, "cm-reader@example.test")
 
     def test_api_listing_returns_only_published_nested_comments(self):
+        """API listing returns only published nested comments."""
         parent = self.comment("Visible parent comment")
         child = self.comment("Visible child comment", parent=parent)
         self.comment("Spam comment", status=Comment.Status.SPAM)
@@ -271,7 +297,10 @@ class SubmissionTests(CommentTestCase):
 
 
 class InteractionTests(CommentTestCase):
+    """Interaction tests."""
+
     def test_votes_toggle_once_per_user_and_only_on_published_comments(self):
+        """Votes toggle once per user and only on published comments."""
         comment = self.comment()
         url = reverse("comments:upvote_comment", kwargs={"comment_id": comment.pk})
         self.client.force_login(self.other)
@@ -291,6 +320,7 @@ class InteractionTests(CommentTestCase):
         self.assertEqual(denied.status_code, 400)
 
     def test_vote_forms_redirect_back_with_a_message_for_browsers(self):
+        """Vote forms redirect back with a message for browsers."""
         comment = self.comment()
         self.client.force_login(self.other)
 
@@ -305,10 +335,11 @@ class InteractionTests(CommentTestCase):
         )
 
     def test_reports_are_unique_per_user_and_requeue_at_the_threshold(self):
+        """Reports are unique per user and requeue at the threshold."""
         comment = self.comment()
         url = reverse("comments:report_comment", kwargs={"comment_id": comment.pk})
         users = [
-            get_user_model().objects.create_user(
+            CustomUser.objects.create_user(
                 username=f"reporter-{i}", email=f"reporter-{i}@example.test"
             )
             for i in range(3)
@@ -327,12 +358,14 @@ class InteractionTests(CommentTestCase):
         comment.refresh_from_db()
         self.assertEqual(comment.status, Comment.Status.APPROVED)
 
+        last = None
         for user in users[1:]:
             self.client.force_login(user)
             last = self.client.post(
                 url, {"reason": "abuse"}, HTTP_ACCEPT="application/json"
             )
 
+        assert last is not None
         self.assertTrue(last.json()["requeued"])
         comment.refresh_from_db()
         self.assertEqual(comment.status, Comment.Status.PENDING)
@@ -341,6 +374,7 @@ class InteractionTests(CommentTestCase):
         self.assertEqual(self.post.comments_count, 0)
 
     def test_report_rejects_own_pending_and_unknown_reasons_safely(self):
+        """Report rejects own pending and unknown reasons safely."""
         comment = self.comment()
         own_url = reverse("comments:report_comment", kwargs={"comment_id": comment.pk})
 
@@ -355,6 +389,7 @@ class InteractionTests(CommentTestCase):
         self.assertEqual(CommentReport.objects.get().reason, CommentReport.Reason.OTHER)
 
     def test_owner_edit_is_rescreened_and_limited_to_the_window(self):
+        """Owner edit is rescreened and limited to the window."""
         comment = self.comment("Original wording")
         url = reverse("comments:edit_comment", kwargs={"comment_id": comment.pk})
 
@@ -388,6 +423,7 @@ class InteractionTests(CommentTestCase):
         self.assertEqual(late.status_code, 400)
 
     def test_only_the_owner_may_edit(self):
+        """Only the owner may edit."""
         comment = self.comment("Original wording")
         self.client.force_login(self.other)
 
@@ -403,9 +439,11 @@ class InteractionTests(CommentTestCase):
 
 
 class ModerationQueueTests(CommentTestCase):
+    """Moderation queue tests."""
+
     def setUp(self):
         super().setUp()
-        self.moderator = get_user_model().objects.create_user(
+        self.moderator = CustomUser.objects.create_user(
             username="cm-mod", email="cm-mod@example.test", is_staff=True
         )
         self.moderator.user_permissions.add(
@@ -414,6 +452,7 @@ class ModerationQueueTests(CommentTestCase):
         self.queued = self.comment("Needs a human", status=Comment.Status.PENDING)
 
     def test_queue_page_is_staff_only_and_shows_the_flags(self):
+        """Queue page is staff only and shows the flags."""
         self.assertNotEqual(
             self.client.get(reverse("comments:moderation_queue")).status_code, 200
         )
@@ -426,6 +465,7 @@ class ModerationQueueTests(CommentTestCase):
         self.assertNotContains(response, "cm-reader@example.test")
 
     def test_decisions_publish_and_notify_exactly_once(self):
+        """Decisions publish and notify exactly once."""
         self.client.force_login(self.moderator)
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -453,7 +493,8 @@ class ModerationQueueTests(CommentTestCase):
         )
 
     def test_unknown_actions_and_missing_permission_are_rejected(self):
-        staff_without_permission = get_user_model().objects.create_user(
+        """Unknown actions and missing permission are rejected."""
+        staff_without_permission = CustomUser.objects.create_user(
             username="cm-noperm", email="cm-noperm@example.test", is_staff=True
         )
         self.client.force_login(staff_without_permission)
@@ -472,6 +513,7 @@ class ModerationQueueTests(CommentTestCase):
         self.assertEqual(self.queued.status, Comment.Status.PENDING)
 
     def test_notifications_skip_unpublished_comments_and_self_comments(self):
+        """Notifications skip unpublished comments and self comments."""
         mine = self.comment("My own comment", user=self.author)
 
         self.assertTrue(notify_comment_published(mine.pk))
@@ -483,6 +525,7 @@ class ModerationQueueTests(CommentTestCase):
         self.assertFalse(notify_comment_published(self.queued.pk))
 
     def test_rate_limit_helper_counts_per_account_for_other_apps(self):
+        """Rate limit helper counts per account for other apps."""
         from django.test import RequestFactory
 
         from apps.comments.views import _check_comment_rate_limit

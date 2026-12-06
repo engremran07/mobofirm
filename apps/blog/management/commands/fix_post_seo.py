@@ -21,7 +21,11 @@ from django.core.management.base import BaseCommand, CommandParser
 from django.utils.text import Truncator
 
 from apps.blog.models import Post
-from apps.firmwares.tool_matcher import get_tool_list_text, resolve_chipset
+from apps.firmwares.tool_matcher import (
+    get_tool_list_text,
+    model_chipset_text,
+    resolve_chipset,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +313,9 @@ def _enrich_body(body: str, device: str, category_slug: str, post: Post) -> str:
 def _firmware_enrichment(device: str, brand: str, post: Post) -> str:
     """Extra content sections for firmware download posts."""
     model_name = _get_model_name(post)
-    chipset = resolve_chipset(brand, model_name)
+    chipset = model_chipset_text(post.firmware_model) or resolve_chipset(
+        brand, model_name
+    )
     tool_text = get_tool_list_text(brand, chipset)
 
     return textwrap.dedent(f"""\

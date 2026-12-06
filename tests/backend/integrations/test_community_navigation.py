@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.core.models import AppRegistry
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 
@@ -22,8 +22,9 @@ def _set_community_apps(*, bounty: bool, gamification: bool) -> None:
 def test_enabled_community_apps_are_linked_from_the_public_shell_and_account(
     client,
 ):
+    """Enabled community apps are linked from the public shell and account."""
     _set_community_apps(bounty=True, gamification=True)
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="community-navigation-member",
         email="community-navigation-member@example.test",
         email_verified_at=timezone.now(),
@@ -55,8 +56,9 @@ def test_enabled_community_apps_are_linked_from_the_public_shell_and_account(
 def test_disabled_community_apps_are_hidden_and_gamification_routes_are_closed(
     client,
 ):
+    """Disabled community apps are hidden and gamification routes are closed."""
     _set_community_apps(bounty=False, gamification=False)
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="community-navigation-disabled",
         email="community-navigation-disabled@example.test",
         email_verified_at=timezone.now(),
@@ -83,12 +85,13 @@ def test_disabled_community_apps_are_hidden_and_gamification_routes_are_closed(
 
 
 def test_account_workspace_links_optional_user_services_from_app_flags(client):
+    """Account workspace links optional user services from app flags."""
     registry = AppRegistry.get_solo()
     registry.blog_enabled = True
     registry.wallet_enabled = True
     registry.referral_enabled = True
     registry.save(update_fields=["blog_enabled", "wallet_enabled", "referral_enabled"])
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="account-workspace-member",
         email="account-workspace-member@example.test",
         email_verified_at=timezone.now(),

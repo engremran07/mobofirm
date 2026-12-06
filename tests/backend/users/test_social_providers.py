@@ -14,7 +14,6 @@ import re
 import pytest
 from allauth.socialaccount.models import SocialApp
 from django.contrib import admin
-from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.contrib.sites.models import Site
 from django.test import RequestFactory, override_settings
@@ -23,6 +22,7 @@ from django.utils.html import strip_tags
 
 from apps.users.adapters import CustomSocialAccountAdapter
 from apps.users.admin import EnhancedSocialAppAdmin
+from apps.users.models import CustomUser
 from apps.users.services.social_providers import (
     credentials_complete,
     provider_configured,
@@ -55,6 +55,14 @@ def _google_app(*, attach_site: bool = True, **overrides) -> SocialApp:
     return app
 
 
+def test_public_social_provider_info_accepts_safe_methods_only(client):
+    """Public social provider info accepts safe methods only."""
+    url = reverse("users:social_providers_info_api")
+
+    assert client.post(url).status_code == 405
+    assert client.head(url).status_code == 200
+
+
 @pytest.fixture(autouse=True)
 def no_env_provider():
     """Start every test with no environment-configured provider."""
@@ -63,7 +71,10 @@ def no_env_provider():
 
 
 class TestConfiguredState:
+    """Configured state tests."""
+
     def test_nothing_configured_lists_google_as_unconfigured(self):
+        """Nothing configured lists google as unconfigured."""
         states = social_provider_states(_request())
 
         assert [(state.id, state.configured) for state in states] == [("google", False)]
@@ -74,15 +85,18 @@ class TestConfiguredState:
         assert states[0].login_url == "/accounts/google/login/?process=login"
 
     def test_environment_keys_configure_the_provider(self):
+        """Environment keys configure the provider."""
         with override_settings(SOCIALACCOUNT_PROVIDERS=ENV_SETTINGS):
             assert provider_configured(_request(), "google") is True
 
     def test_a_saved_app_on_this_site_configures_the_provider(self):
+        """A saved app on this site configures the provider."""
         _google_app()
 
         assert provider_configured(_request(), "google") is True
 
     def test_a_saved_app_without_a_site_does_not(self):
+        """A saved app without a site does not."""
         _google_app(attach_site=False)
 
         assert provider_configured(_request(), "google") is False
@@ -98,12 +112,14 @@ class TestConfiguredState:
         ],
     )
     def test_blank_or_placeholder_keys_do_not(self, client_id, secret):
+        """Blank or placeholder keys do not."""
         _google_app(client_id=client_id, secret=secret)
 
         assert provider_configured(_request(), "google") is False
         assert credentials_complete(client_id, secret) is False
 
     def test_a_safe_next_is_carried_and_a_foreign_one_is_not(self):
+        """A safe next is carried and a foreign one is not."""
         safe = social_provider_states(_request("/users/login/?next=/marketplace/sell/"))
         foreign = social_provider_states(
             _request("/users/login/?next=https://evil.example/")
@@ -115,7 +131,10 @@ class TestConfiguredState:
 
 @pytest.mark.parametrize("name", PAGES)
 class TestPages:
+    """Pages tests."""
+
     def test_unconfigured_provider_button_opens_the_app_dialog(self, client, name):
+        """Unconfigured provider button opens the app dialog."""
         html = client.get(reverse(name)).content.decode()
 
         assert "Continue with Google" in html
@@ -130,6 +149,7 @@ class TestPages:
         assert 'action="/accounts/google/login/' not in html
 
     def test_configured_provider_button_posts_with_csrf(self, client, name):
+        """Configured provider button posts with CSRF."""
         _google_app()
 
         html = client.get(reverse(name)).content.decode()
@@ -147,6 +167,7 @@ class TestPages:
         assert "social-unavailable-google" not in html
 
     def test_dialog_has_no_native_prompts_or_inline_handlers(self, client, name):
+        """Dialog has no native prompts or inline handlers."""
         html = client.get(reverse(name)).content.decode()
 
         assert not re.search(r"\bon(click|submit)=", html)
@@ -154,7 +175,10 @@ class TestPages:
 
 
 class TestOAuthStart:
+    """O auth start tests."""
+
     def test_a_configured_provider_continues_into_oauth(self, client):
+        """A configured provider continues into oauth."""
         _google_app()
 
         response = client.post("/accounts/google/login/?process=login")
@@ -169,6 +193,7 @@ class TestOAuthStart:
     def test_an_unconfigured_provider_sends_the_visitor_back_with_a_message(
         self, client
     ):
+        """An unconfigured provider sends the visitor back with a message."""
         response = client.post("/accounts/google/login/?process=login")
 
         assert response.status_code == 302
@@ -177,6 +202,7 @@ class TestOAuthStart:
         assert any("not configured" in text for text in texts)
 
     def test_admin_and_environment_keys_together_prefer_the_admin_row(self):
+        """Admin and environment keys together prefer the admin row."""
         saved = _google_app()
         request = _request()
         with override_settings(SOCIALACCOUNT_PROVIDERS=ENV_SETTINGS):
@@ -187,7 +213,8 @@ class TestOAuthStart:
 
 @pytest.fixture(name="admin_client")
 def admin_client_fixture(client):
-    root = get_user_model().objects.create_superuser(
+    """Provide admin client."""
+    root = CustomUser.objects.create_superuser(
         username="root", email="root@example.test", password="Root-pass-48213!"
     )
     client.force_login(root)
@@ -195,7 +222,10 @@ def admin_client_fixture(client):
 
 
 class TestAdminConfiguration:
+    """Admin configuration tests."""
+
     def test_the_add_form_preselects_the_site_and_explains_the_keys(self, admin_client):
+        """The add form preselects the site and explains the keys."""
         response = admin_client.get(reverse("admin:socialaccount_socialapp_add"))
 
         html = response.content.decode()
@@ -206,6 +236,7 @@ class TestAdminConfiguration:
         assert initial["sites"] == [Site.objects.get_current().pk]
 
     def test_saving_without_a_site_attaches_the_current_one(self, admin_client):
+        """Saving without a site attaches the current one."""
         response = admin_client.post(
             reverse("admin:socialaccount_socialapp_add"),
             {
@@ -224,6 +255,7 @@ class TestAdminConfiguration:
         assert provider_configured(_request(), "google") is True
 
     def test_status_reflects_real_versus_placeholder_keys(self):
+        """Status reflects real versus placeholder keys."""
         admin_model = EnhancedSocialAppAdmin(SocialApp, admin.site)
 
         # The status column renders as a badge; compare the visible label.

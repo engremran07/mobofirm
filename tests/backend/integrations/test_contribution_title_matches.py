@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,6 +15,7 @@ from apps.firmwares.models import (
     Model,
     OfficialFirmware,
 )
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 
@@ -23,8 +23,9 @@ pytestmark = pytest.mark.django_db
 def test_title_match_endpoint_finds_public_content_without_exposing_pending_records(
     client,
 ):
+    """Title match endpoint finds public content without exposing pending records."""
     now = timezone.now()
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="title-match-contributor",
         email="title-match-contributor@example.test",
         email_verified_at=now,
@@ -121,8 +122,9 @@ def test_title_match_endpoint_finds_public_content_without_exposing_pending_reco
 def test_title_match_endpoint_keeps_short_queries_and_rate_limits_explicit(
     client, monkeypatch: pytest.MonkeyPatch
 ):
+    """Title match endpoint keeps short queries and rate limits explicit."""
     now = timezone.now()
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="title-match-limits",
         email="title-match-limits@example.test",
         email_verified_at=now,

@@ -1,3 +1,5 @@
+"""Tests for import devices CSV."""
+
 from __future__ import annotations
 
 import csv
@@ -71,6 +73,7 @@ def _csv(path: Path, rows: list[dict[str, str]] | None = None) -> None:
 
 
 def test_the_importer_has_noop_safety_by_default(tmp_path: Path, capsys) -> None:
+    """The importer has noop safety by default."""
     path = tmp_path / "devices.csv"
     _csv(path)
     call_command("import_devices_csv", str(path))
@@ -87,6 +90,7 @@ def test_the_importer_has_noop_safety_by_default(tmp_path: Path, capsys) -> None
 def test_confirmed_import_is_idempotent_and_reports_incomplete_rows(
     tmp_path: Path, capsys
 ) -> None:
+    """Confirmed import is idempotent and reports incomplete rows."""
     path = tmp_path / "devices.csv"
     _csv(path)
 
@@ -110,6 +114,7 @@ def test_confirmed_import_is_idempotent_and_reports_incomplete_rows(
 def test_confirmed_import_avoids_brand_model_and_variant_slug_collisions(
     tmp_path: Path,
 ) -> None:
+    """Confirmed import avoids brand model and variant slug collisions."""
     path = tmp_path / "devices.csv"
     common = {
         "RAM (TotalMem)": "6000MB",
@@ -158,6 +163,7 @@ def test_confirmed_import_avoids_brand_model_and_variant_slug_collisions(
 def test_confirmed_import_skips_codes_shared_by_different_models(
     tmp_path: Path, capsys
 ) -> None:
+    """Confirmed import skips codes shared by different models."""
     path = tmp_path / "devices.csv"
     common = {
         "RAM (TotalMem)": "6000MB",
@@ -186,5 +192,6 @@ def test_confirmed_import_skips_codes_shared_by_different_models(
 
 
 def test_the_importer_only_accepts_phone_and_tablet_form_factors() -> None:
+    """The importer only accepts phone and tablet form factors."""
     assert "phone" in ALLOWED_FORM_FACTORS
     assert "tablet" in ALLOWED_FORM_FACTORS

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ driver.name }} | Driver sources | {{ site_name|default:"Mobofirm" }}{% endblock %}
+{% block meta_description %}{{ driver.name }} source information from {{ driver.provider_name }} and device compatibility scope.{% endblock %}
+{% block content %}
+    {% url 'firmwares:driver_directory' as drivers_url %}
+    <div class="site-container cat-page">
+        {% include "components/breadcrumbs.html" with current=driver.name parent_label="Driver sources" parent_url=drivers_url %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__lead">
+                <span class="logo-tile logo-tile--lg" aria-hidden="true"><i data-lucide="cpu"></i></span>
+                <div class="cat-head__main">
+                    <p class="section-eyebrow">{{ driver.get_source_type_display }} · {{ driver.get_platform_display }}</p>
+                    <h1 class="cat-head__title">{{ driver.name }}</h1>
+                    <p class="cat-head__sub">{{ driver.provider_name }}{% if driver.version %} · Version {{ driver.version }}{% endif %}</p>
+                    {% if driver.description %}<p class="cat-head__text">{{ driver.description }}</p>{% endif %}
+                </div>
+            </div>
+            <div class="cat-head__actions">
+                {% if driver.source_url %}<a class="btn btn-primary" href="{{ driver.source_url }}" rel="noopener noreferrer" target="_blank">Visit publisher source</a>{% endif %}
+                <a class="btn btn-ghost" href="{{ drivers_url }}">All driver sources</a>
+            </div>
+        </header>
+        <section class="cat-section" aria-labelledby="driver-scope-title">
+            <div class="cat-section__head">
+                <h2 class="cat-section__title" id="driver-scope-title">Catalog scope</h2>
+            </div>
+            <div class="cat-panel">
+                <dl class="spec-list">
+                    <dt>Source type</dt><dd>{{ driver.get_source_type_display }}</dd>
+                    <dt>Host platform</dt><dd>{{ driver.get_platform_display }}</dd>
+                    {% if driver.brand %}<dt>Brand</dt><dd><a href="{% url 'firmwares:brand_detail' slug=driver.brand.slug %}">{{ driver.brand.name }}</a></dd>{% endif %}
+                    {% if driver.chipset %}<dt>Chipset</dt><dd><a href="{% url 'firmwares:chipset_detail' slug=driver.chipset.slug %}">{{ driver.chipset.display_name }}</a> · <a href="{{ driver.chipset.vendor.get_absolute_url }}">{{ driver.chipset.vendor.name }} vendor catalog</a></dd>{% endif %}
+                    {% if driver.last_verified_on %}<dt>Source checked</dt><dd>{{ driver.last_verified_on|date:"F j, Y" }}</dd>{% endif %}
+                </dl>
+                {% if driver.chipset %}
+                    <p class="small muted mb-0">Model matches are derived from normalized model and active variant chipset references. Confirm the exact model, variant, operating system and publisher instructions before installation.</p>
+                {% else %}
+                    <p class="small muted mb-0">This is a brand-level source reference, not a guarantee that a driver is available for every model or operating system. Confirm exact-device support with the publisher.</p>
+                {% endif %}
+            </div>
+        </section>
+        <section class="cat-section" aria-labelledby="driver-models-title">
+            <div class="cat-section__head">
+                <h2 class="cat-section__title" id="driver-models-title">{% if driver.chipset %}Models using this chipset{% else %}Models in this brand catalog{% endif %}</h2>
+                <span class="small muted">{{ model_total }} model{{ model_total|pluralize }}</span>
+            </div>
+            {% if models %}
+                <div class="chip-row">
+                    {% for model in models %}
+                        <span class="d-inline-flex flex-column align-items-start">
+                            <a class="chip-ui" href="{% url 'firmwares:model_detail' brand_slug=model.brand.slug model_slug=model.slug %}">{{ model.brand.name }} {{ model.display_name }}</a>
+                            {% if model.chipset_ref %}<small><a href="{% url 'firmwares:chipset_detail' slug=model.chipset_ref.slug %}">{{ model.chipset_ref.display_name }}</a> · <a href="{{ model.chipset_ref.vendor.get_absolute_url }}">{{ model.chipset_ref.vendor.name }}</a></small>{% endif %}
+                            {% for variant in model.variants.all %}{% if variant.chipset_ref %}<small><a href="{% url 'firmwares:model_detail' brand_slug=model.brand.slug model_slug=model.slug %}#variant-{{ variant.slug }}">{{ variant.name }} · {{ variant.chipset_ref.display_name }}</a></small>{% endif %}{% endfor %}
+                        </span>
+                    {% endfor %}
+                </div>
+                {% include "firmwares/includes/pagination.html" with page=models query=pagination_query label="Compatible model pages" %}
+            {% else %}
+                <div class="empty-ui empty-state" role="status">
+                    <p class="empty-ui__title">No active models are linked to this source scope yet.</p>
+                    <p class="mb-0">The source remains available from its brand or chipset directory.</p>
+                </div>
+            {% endif %}
+        </section>
+        {% if guides %}
+            <section class="cat-section" aria-labelledby="driver-guides-title">
+                <div class="cat-section__head">
+                    <h2 class="cat-section__title" id="driver-guides-title">Related published guides</h2>
+                </div>
+                <div class="cat-panel">{% include "firmwares/includes/guide_list.html" with guides=guides %}</div>
+            </section>
+        {% endif %}
+        {% if tools %}
+            <section class="cat-section" aria-labelledby="driver-tools-title">
+                <div class="cat-section__head">
+                    <h2 class="cat-section__title" id="driver-tools-title">Related flashing tools</h2>
+                </div>
+                <ul class="cat-linklist">
+                    {% for tool in tools %}
+                        <li>
+                            <a href="{% url 'firmwares:flashing_tool_detail' slug=tool.slug %}">
+                                <i data-lucide="wrench" aria-hidden="true"></i>
+                                <span>{{ tool.name }}<small>{{ tool.get_platform_display }} · {{ tool.get_risk_level_display }}</small></span>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

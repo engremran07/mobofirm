@@ -8,7 +8,6 @@ from typing import Any, TypedDict
 
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.template.loader import render_to_string
 from django.test import Client, RequestFactory
@@ -23,9 +22,13 @@ from apps.core.dialogs import (
     DialogView,
     dialog_success,
 )
+from apps.core.permissions import user_is_staff
+from apps.users.models import CustomUser
 
 
 class HtmxExtra(TypedDict):
+    """HTMX extra used by these tests."""
+
     HTTP_HX_REQUEST: str
 
 
@@ -34,10 +37,14 @@ PERFORMED: list[str] = []
 
 
 class ReasonForm(DialogForm):
+    """Reason form used by these tests."""
+
     reason_required = True
 
 
 class DeleteDialog(DialogView):
+    """Delete dialog used by these tests."""
+
     form_class = ReasonForm
     dialog_title = "Delete the thing"
     dialog_message = "This cannot be undone."
@@ -47,11 +54,11 @@ class DeleteDialog(DialogView):
     success_message = "Deleted."
 
     def has_permission(self, request) -> bool:
-        return bool(request.user.is_staff)
+        return bool(user_is_staff(request.user))
 
     def perform(self, form: DialogForm) -> None:
         if form.reason == "boom":
-            get_user_model().objects.create_user(
+            CustomUser.objects.create_user(
                 username="created-in-dialog", email="created@example.com", password=None
             )
             raise DialogError("A rule rejected this.")
@@ -59,10 +66,14 @@ class DeleteDialog(DialogView):
 
 
 class PhraseForm(DialogForm):
+    """Phrase form used by these tests."""
+
     confirm_phrase = "DELETE"
 
 
 class PhraseDialog(DialogView):
+    """Phrase dialog used by these tests."""
+
     form_class = PhraseForm
     dialog_title = "Type to confirm"
     success_url = "/done/"
@@ -72,6 +83,8 @@ class PhraseDialog(DialogView):
 
 
 class PlainDialog(DialogView):
+    """Plain dialog used by these tests."""
+
     form_class = ConfirmDialogForm
 
     def perform(self, form: DialogForm) -> None:
@@ -80,6 +93,7 @@ class PlainDialog(DialogView):
 
 @pytest.fixture(autouse=True)
 def dialog_urls() -> Iterator[None]:
+    """Provide dialog URLs."""
     PERFORMED.clear()
     root = root_urls
     original = list(root.urlpatterns)
@@ -96,7 +110,8 @@ def dialog_urls() -> Iterator[None]:
 
 
 def make_user(username: str, *, staff: bool = False):
-    return get_user_model().objects.create_user(
+    """Make user."""
+    return CustomUser.objects.create_user(
         username=username,
         email=f"{username}@example.com",
         password=None,
@@ -107,6 +122,7 @@ def make_user(username: str, *, staff: bool = False):
 
 @pytest.fixture(name="staff_client")
 def build_staff_client(request: pytest.FixtureRequest) -> Client:
+    """Provide staff client."""
     request.getfixturevalue("db")
     client = Client()
     client.force_login(make_user("dialog-staff", staff=True))
@@ -115,6 +131,7 @@ def build_staff_client(request: pytest.FixtureRequest) -> Client:
 
 @pytest.mark.django_db
 def test_anonymous_is_sent_to_login_for_htmx_and_plain_requests():
+    """Anonymous is sent to login for HTMX and plain requests."""
     url = reverse("test_dialog_delete")
     fragment = Client().get(url, **HTMX)
     assert fragment.status_code == 204
@@ -126,6 +143,7 @@ def test_anonymous_is_sent_to_login_for_htmx_and_plain_requests():
 
 @pytest.mark.django_db
 def test_permission_hook_rejects_non_staff_for_get_and_post():
+    """Permission hook rejects non staff for get and post."""
     client = Client()
     client.force_login(make_user("dialog-member"))
     url = reverse("test_dialog_delete")
@@ -136,6 +154,7 @@ def test_permission_hook_rejects_non_staff_for_get_and_post():
 
 @pytest.mark.django_db
 def test_get_renders_an_accessible_htmx_fragment(staff_client):
+    """Get renders an accessible HTMX fragment."""
     response = staff_client.get(reverse("test_dialog_delete"), **HTMX)
     body = response.content.decode()
     assert response.status_code == 200
@@ -154,6 +173,7 @@ def test_get_renders_an_accessible_htmx_fragment(staff_client):
 
 @pytest.mark.django_db
 def test_get_without_javascript_renders_the_same_form_in_a_page(staff_client):
+    """Get without javascript renders the same form in a page."""
     response = staff_client.get(reverse("test_dialog_delete"))
     body = response.content.decode()
     assert response.status_code == 200
@@ -166,6 +186,7 @@ def test_get_without_javascript_renders_the_same_form_in_a_page(staff_client):
 
 @pytest.mark.django_db
 def test_invalid_post_rerenders_the_dialog_with_errors(staff_client):
+    """Invalid post rerenders the dialog with errors."""
     response = staff_client.post(reverse("test_dialog_delete"), {"reason": ""}, **HTMX)
     body = response.content.decode()
     assert response.status_code == 200
@@ -177,6 +198,7 @@ def test_invalid_post_rerenders_the_dialog_with_errors(staff_client):
 
 @pytest.mark.django_db
 def test_valid_htmx_post_signals_close_done_and_redirect(staff_client):
+    """Valid HTMX post signals close done and redirect."""
     response = staff_client.post(
         reverse("test_dialog_delete"), {"reason": "cleanup"}, **HTMX
     )
@@ -192,6 +214,7 @@ def test_valid_htmx_post_signals_close_done_and_redirect(staff_client):
 
 @pytest.mark.django_db
 def test_valid_plain_post_is_post_redirect_get(staff_client):
+    """Valid plain post is post redirect get."""
     response = staff_client.post(reverse("test_dialog_delete"), {"reason": "cleanup"})
     assert response.status_code == 302
     assert response["Location"] == "/done/"
@@ -199,6 +222,7 @@ def test_valid_plain_post_is_post_redirect_get(staff_client):
 
 @pytest.mark.django_db
 def test_without_a_success_url_htmx_refreshes_the_page(staff_client):
+    """Without a success URL HTMX refreshes the page."""
     response = staff_client.post(reverse("test_dialog_plain"), {}, **HTMX)
     assert response.status_code == 204
     assert response["HX-Refresh"] == "true"
@@ -207,17 +231,19 @@ def test_without_a_success_url_htmx_refreshes_the_page(staff_client):
 
 @pytest.mark.django_db
 def test_dialog_error_rolls_back_and_shows_inside_the_dialog(staff_client):
+    """Dialog error rolls back and shows inside the dialog."""
     response = staff_client.post(
         reverse("test_dialog_delete"), {"reason": "boom"}, **HTMX
     )
     assert response.status_code == 200
     assert "A rule rejected this." in response.content.decode()
-    assert not get_user_model().objects.filter(username="created-in-dialog").exists()
+    assert not CustomUser.objects.filter(username="created-in-dialog").exists()
     assert not PERFORMED
 
 
 @pytest.mark.django_db
 def test_typed_confirmation_is_enforced_server_side(staff_client):
+    """Typed confirmation is enforced server side."""
     url = reverse("test_dialog_phrase")
     page = staff_client.get(url, **HTMX).content.decode()
     assert 'data-dialog-phrase="DELETE"' in page
@@ -233,6 +259,7 @@ def test_typed_confirmation_is_enforced_server_side(staff_client):
 
 @pytest.mark.django_db
 def test_next_parameter_is_honoured_only_for_this_host(staff_client):
+    """Next parameter is honoured only for this host."""
     url = reverse("test_dialog_delete")
     local = staff_client.post(f"{url}?next=/library/", {"reason": "ok"})
     assert local["Location"] == "/library/"
@@ -242,6 +269,7 @@ def test_next_parameter_is_honoured_only_for_this_host(staff_client):
 
 @pytest.mark.django_db
 def test_post_requires_a_csrf_token():
+    """Post requires a CSRF token."""
     client = Client(enforce_csrf_checks=True)
     client.force_login(make_user("dialog-csrf", staff=True))
     url = reverse("test_dialog_delete")
@@ -254,6 +282,7 @@ def test_post_requires_a_csrf_token():
 
 
 def test_dialog_success_can_stay_on_the_page_for_listeners():
+    """Dialog success can stay on the page for listeners."""
     request = RequestFactory().post("/x/", HTTP_HX_REQUEST="true")
     response = dialog_success(request, payload={"id": 7}, refresh=False)
     assert response.status_code == 204
@@ -275,6 +304,7 @@ def test_staying_dialog_success_sends_its_message_as_an_immediate_toast():
 
 
 def test_dialog_success_without_htmx_redirects_to_a_safe_default():
+    """Dialog success without HTMX redirects to a safe default."""
     request = RequestFactory().post("/x/")
     response = dialog_success(request)
     assert response.status_code == 302
@@ -282,12 +312,14 @@ def test_dialog_success_without_htmx_redirects_to_a_safe_default():
 
 
 def render_confirm(**context: Any) -> str:
+    """Render confirm."""
     request = RequestFactory().get("/")
     return render_to_string("components/confirm_dialog.html", context, request=request)
 
 
 @pytest.mark.django_db
 def test_confirm_dialog_component_contract():
+    """Confirm dialog component contract."""
     body = render_confirm(
         dialog_id="remove-device",
         dialog_title="Remove device?",
@@ -317,6 +349,7 @@ def test_confirm_dialog_component_contract():
 
 @pytest.mark.django_db
 def test_confirm_dialog_component_keeps_the_legacy_parameter_names():
+    """Confirm dialog component keeps the legacy parameter names."""
     body = render_confirm(
         dialog_id="legacy",
         title="Legacy title",
@@ -331,6 +364,7 @@ def test_confirm_dialog_component_keeps_the_legacy_parameter_names():
 
 @pytest.mark.django_db
 def test_confirm_dialog_component_is_dismissible_when_not_destructive():
+    """Confirm dialog component is dismissible when not destructive."""
     body = render_confirm(
         dialog_id="publish",
         dialog_title="Publish?",

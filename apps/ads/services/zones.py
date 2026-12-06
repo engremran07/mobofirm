@@ -5,9 +5,9 @@ placement switched on -> ads enabled for this user and page -> advertising conse
 device targeting -> creative (rotation, caps) -> fallback creative. Any "no" renders
 nothing, so an unconfigured or disabled site shows no ad space at all.
 
-Staff with ``ads.change_adplacement`` can switch on the *test profile* (session toggle or
-``?ad_preview=1``): every zone then renders a clearly marked test box instead, ignoring
-the global switches and consent, and never recording an impression. The flag is only
+Staff with ``ads.change_adplacement`` can switch on the *test profile* (session toggle
+or ``?ad_preview=1``). Every zone then renders as a clearly marked test box; global
+switches and consent are ignored, and impressions are never recorded. The flag is only
 honoured after the permission check, so it has no effect for any other visitor.
 """
 
@@ -72,6 +72,8 @@ Mode = Literal["live", "test", "paused", "unplaced"]
 
 @dataclass(frozen=True, slots=True)
 class ZoneRender:
+    """Resolved rendering mode and content for a public ad zone."""
+
     mode: Mode
     zone: Zone
     size: str
@@ -100,6 +102,7 @@ _BY_REQUEST: WeakKeyDictionary[HttpRequest, _RequestZones] = WeakKeyDictionary()
 
 
 def can_preview(request: HttpRequest) -> bool:
+    """Return whether this request's user may use staff ad previews."""
     user = getattr(request, "user", None)
     return bool(
         user is not None
@@ -118,6 +121,7 @@ def profile_enabled(request: HttpRequest) -> bool:
 
 
 def set_test_profile(request: HttpRequest, enabled: bool) -> None:
+    """Start or clear the request's bounded test-profile session."""
     if enabled:
         request.session[PREVIEW_SESSION_KEY] = time.time() + PREVIEW_TTL_SECONDS
     else:
@@ -159,6 +163,7 @@ def is_preview(request: HttpRequest) -> bool:
 
 
 def is_mobile(request: HttpRequest) -> bool:
+    """Infer the mobile device class from client hints, then User-Agent."""
     hint = request.headers.get("Sec-CH-UA-Mobile", "").strip()
     if hint:
         return hint == "?1"
@@ -166,6 +171,7 @@ def is_mobile(request: HttpRequest) -> bool:
 
 
 def device_matches(placement: AdPlacement, request: HttpRequest) -> bool:
+    """Return whether the placement's device target matches this request."""
     if placement.device_target == DEVICE_MOBILE:
         return is_mobile(request)
     if placement.device_target == DEVICE_DESKTOP:
@@ -293,7 +299,7 @@ def _preview(zone: Zone, placement: AdPlacement | None) -> ZoneRender:
 def _placement(
     state: _RequestZones, template_name: str, zone_code: str
 ) -> AdPlacement | None:
-    """The placement for a zone on a page, after the site-wide account-area deny list."""
+    """Resolve a zone placement after the site-wide account-area deny list."""
     placement = placement_for(state.placements, template_name, zone_code)
     if (
         placement is not None
@@ -367,10 +373,45 @@ def auto_budget(request: HttpRequest) -> int:
 
 
 def min_words_between_ads() -> int:
+    """Return the configured minimum content separation, or zero when unavailable."""
     try:
         return int(AdsSettings.get_solo().min_content_between_ads)
     except DatabaseError:
         return 0
+
+
+def _render_live_zone(
+    request: HttpRequest,
+    zone: Zone,
+    placement: AdPlacement | None,
+    state: _RequestZones,
+    *,
+    unique: bool,
+) -> ZoneRender | None:
+    if placement is None or not (placement.is_enabled and placement.is_active):
+        return None
+    if not _site_allows(request) or not device_matches(placement, request):
+        return None
+    creative = _creative_for(placement, state.used_creatives if unique else frozenset())
+    if creative is None:
+        return None
+    href = click_url(placement, creative)
+    html = markup.render_creative(creative, click_href=href)
+    if not html:
+        return None
+    _record_impression(request, placement, creative)
+    if unique:
+        state.used_creatives.add(creative.pk)
+        _count_auto(state, zone.code)
+    return ZoneRender(
+        "live",
+        zone,
+        reserved_size(placement.allowed_sizes, zone.code),
+        placement=placement,
+        creative=creative,
+        html=html,
+        device=placement.device_target,
+    )
 
 
 def resolve_zone(
@@ -393,27 +434,4 @@ def resolve_zone(
         if unique:
             _count_auto(state, zone_code)
         return _preview(zone, placement)
-    if placement is None or not (placement.is_enabled and placement.is_active):
-        return None
-    if not _site_allows(request) or not device_matches(placement, request):
-        return None
-    creative = _creative_for(placement, state.used_creatives if unique else frozenset())
-    if creative is None:
-        return None
-    href = click_url(placement, creative)
-    html = markup.render_creative(creative, click_href=href)
-    if not html:
-        return None
-    _record_impression(request, placement, creative)
-    if unique:
-        state.used_creatives.add(creative.pk)
-        _count_auto(state, zone_code)
-    return ZoneRender(
-        "live",
-        zone,
-        reserved_size(placement.allowed_sizes, zone_code),
-        placement=placement,
-        creative=creative,
-        html=html,
-        device=placement.device_target,
-    )
+    return _render_live_zone(request, zone, placement, state, unique=unique)

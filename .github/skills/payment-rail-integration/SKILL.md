@@ -25,7 +25,8 @@ explicit product approval for implementation, stop at a factual assessment.
    coding.
 2. Keep the provider behind an app-owned contract. Do not change wallet
    invariants: use `apps.wallet.api`; never mutate balances or ledger entries
-   directly. Preserve the existing shop fulfillment and authorization boundaries.
+   directly. Preserve the existing shop fulfillment and authorization
+   boundaries.
 3. Use only provider sandbox/test mode and isolated test fixtures. Never use
    production MCP access or real payment credentials for development or tests.
 4. Verify signatures before processing, persist and deduplicate provider event

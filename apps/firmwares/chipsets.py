@@ -28,12 +28,24 @@ GOOGLE = "Google"
 ROCKCHIP = "Rockchip"
 ALLWINNER = "Allwinner"
 APPLE = "Apple"
+ASR = "ASR Microelectronics"
+BROADCOM = "Broadcom"
+INTEL = "Intel"
+LG = "LG"
+MARVELL = "Marvell"
+NVIDIA = "NVIDIA"
+PINECONE = "Pinecone"
+SMARTER_SILICON = "SmarterSilicon"
+ST_ERICSSON = "ST-Ericsson"
+TEXAS_INSTRUMENTS = "Texas Instruments"
+WONDERMEDIA = "WonderMedia"
+XRING = "XRing"
 
-# Smartphone and tablet SoC vendors only (canonical labels). Samsung means Exynos,
-# HiSilicon means Kirin, Google means Tensor, Apple means the A-series (iPhone, iPad)
-# and M-series (iPad) chips, and Unisoc also covers Spreadtrum and the RDA
-# Microelectronics parts Unisoc acquired. Nothing outside this tuple (for example
-# Intel or Mac silicon naming) is ever resolved to a Chipset row.
+# Smartphone and tablet SoC vendors only (canonical labels). Intel is limited to
+# mobile Atom, Quark, Celeron and Merrifield parts; non-mobile parts remain unlinked.
+# Samsung means Exynos, HiSilicon means Kirin, Google means Tensor, Apple means
+# A-series (iPhone, iPad) and M-series (iPad), and Unisoc also covers Spreadtrum and
+# the RDA Microelectronics parts Unisoc acquired.
 SUPPORTED_CHIPSET_VENDORS: tuple[str, ...] = (
     MEDIATEK,
     QUALCOMM,
@@ -44,6 +56,18 @@ SUPPORTED_CHIPSET_VENDORS: tuple[str, ...] = (
     ROCKCHIP,
     ALLWINNER,
     APPLE,
+    ASR,
+    BROADCOM,
+    INTEL,
+    LG,
+    MARVELL,
+    NVIDIA,
+    PINECONE,
+    SMARTER_SILICON,
+    ST_ERICSSON,
+    TEXAS_INSTRUMENTS,
+    WONDERMEDIA,
+    XRING,
 )
 
 # Lower-cased spellings that map to a canonical vendor label.
@@ -70,6 +94,23 @@ _VENDOR_ALIASES: dict[str, str] = {
     "allwinner": ALLWINNER,
     "apple": APPLE,
     "apple silicon": APPLE,
+    "asr": ASR,
+    "asr microelectronics": ASR,
+    "broadcom": BROADCOM,
+    "intel": INTEL,
+    "lg": LG,
+    "marvell": MARVELL,
+    "nvidia": NVIDIA,
+    "nvidia corporation": NVIDIA,
+    "pinecone": PINECONE,
+    "smartersilicon": SMARTER_SILICON,
+    "smarter silicon": SMARTER_SILICON,
+    "st-ericsson": ST_ERICSSON,
+    "stericsson": ST_ERICSSON,
+    "texas instruments": TEXAS_INSTRUMENTS,
+    "ti": TEXAS_INSTRUMENTS,
+    "wondermedia": WONDERMEDIA,
+    "xring": XRING,
 }
 
 # (vendor label, pattern identifying the vendor in raw text)
@@ -78,11 +119,12 @@ _VENDOR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         QUALCOMM,
         re.compile(
-            r"qualcomm|snapdragon|\bsm\d{4}|\bsdm\d+|\bmsm\d+|\bqcm\d{4}",
+            r"qualcomm|snapdragon|\bqti\b|\bsm\d{4}|\bsdm\d+|\bmsm\d+"
+            r"|\bqcm\d{4}|\bqcs\d{4}",
             re.IGNORECASE,
         ),
     ),
-    (SAMSUNG, re.compile(r"exynos", re.IGNORECASE)),
+    (SAMSUNG, re.compile(r"samsung|exynos", re.IGNORECASE)),
     (
         UNISOC,
         re.compile(
@@ -96,10 +138,34 @@ _VENDOR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (GOOGLE, re.compile(r"\bgoogle\b|\btensor\b", re.IGNORECASE)),
     (ROCKCHIP, re.compile(r"rockchip|\brk\d{4}", re.IGNORECASE)),
     (ALLWINNER, re.compile(r"allwinner|sunxi|\bsun\d+i\b", re.IGNORECASE)),
+    (ASR, re.compile(r"asr microelectronics|\basr\s?\d{4}\b", re.IGNORECASE)),
+    (BROADCOM, re.compile(r"broadcom|\bbcm\d+|\bmp\d{4}\b|\beos\d", re.IGNORECASE)),
+    (
+        INTEL,
+        re.compile(
+            r"\b(?:atom\s+)?z\d{4}[a-z]?\b|\bc\d{4}(?:rk)?\b"
+            r"|\bx[57]-[a-z0-9]+\b|\bn(?:2807|2930)\b|\bmerrifield\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (LG, re.compile(r"\blg\b", re.IGNORECASE)),
+    (MARVELL, re.compile(r"marvell", re.IGNORECASE)),
+    (NVIDIA, re.compile(r"nvidia", re.IGNORECASE)),
+    (PINECONE, re.compile(r"pinecone", re.IGNORECASE)),
+    (SMARTER_SILICON, re.compile(r"smartersilicon|smarter silicon", re.IGNORECASE)),
+    (ST_ERICSSON, re.compile(r"st[- ]?ericsson", re.IGNORECASE)),
+    (
+        TEXAS_INSTRUMENTS,
+        re.compile(r"texas instruments|\bti\b|\bomap\d+\b", re.IGNORECASE),
+    ),
+    (WONDERMEDIA, re.compile(r"wondermedia", re.IGNORECASE)),
+    (XRING, re.compile(r"\bxring\b", re.IGNORECASE)),
 )
 _VENDOR_PREFIX = re.compile(
     r"^(mediatek|qualcomm|samsung|unisoc|spreadtrum|sprd|apple|hisilicon|google"
-    r"|rockchip|allwinner|rda microelectronics)\s+",
+    r"|rockchip|allwinner|rda microelectronics|qti|asr microelectronics|asr"
+    r"|broadcom|intel|lg|marvell|nvidia|pinecone|smartersilicon|smarter silicon"
+    r"|st[- ]?ericsson|texas instruments|ti|wondermedia|xring)\s+",
     re.IGNORECASE,
 )
 # (vendor, family label, pattern on the name). Families are scoped to their vendor
@@ -117,7 +183,14 @@ _FAMILY_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     (ALLWINNER, "Allwinner T", re.compile(r"^t\d{3}\b", re.IGNORECASE)),
     (APPLE, "A-series", re.compile(r"^a\d{2}\b", re.IGNORECASE)),
     (APPLE, "M-series", re.compile(r"^m\d\b", re.IGNORECASE)),
+    (NVIDIA, "Tegra", re.compile(r"\btegra\b", re.IGNORECASE)),
+    (INTEL, "Atom", re.compile(r"^(?:atom\s+)?z\d{4}[a-z]?\b", re.IGNORECASE)),
+    (INTEL, "Merrifield", re.compile(r"^merrifield\b", re.IGNORECASE)),
+    (TEXAS_INSTRUMENTS, "OMAP", re.compile(r"^omap\d+\b", re.IGNORECASE)),
 )
+_INTEL_PREFIX = re.compile(r"^(?:byt|byzt)\s+", re.IGNORECASE)
+_QUALCOMM_PREFIX = re.compile(r"^qti\s+", re.IGNORECASE)
+_ASR_PREFIX = re.compile(r"^asr\s*", re.IGNORECASE)
 _NOISE = re.compile(r"\([^)]*\)|\bprocessor\b|\bchipset\b|\bsoc\b", re.IGNORECASE)
 
 
@@ -147,11 +220,23 @@ def normalize_chipset(raw: str | None) -> NormalizedChipset | None:
             vendor = label
             break
     if not vendor:
-        # Not a smartphone/tablet SoC vendor we support (e.g. Intel, Apple silicon).
+        # Not an identified phone/tablet SoC part from the supported vendors.
         return None
     name = _VENDOR_PREFIX.sub("", cleaned).strip()
     if not name:
         name = cleaned
+    if vendor == INTEL:
+        name = _INTEL_PREFIX.sub("", name).strip()
+        if re.fullmatch(r"z\d{4}[a-z]?", name, re.IGNORECASE):
+            name = f"Atom {name}"
+    if vendor == QUALCOMM:
+        name = _QUALCOMM_PREFIX.sub("", name).strip()
+    if vendor == ASR:
+        name = _ASR_PREFIX.sub("", name).strip()
+    if vendor == MARVELL and name.casefold() == "px986":
+        name = "PXA986"
+    if vendor == NVIDIA and name.casefold() == "tegra":
+        return None
     family = ""
     for family_vendor, label, pattern in _FAMILY_PATTERNS:
         if family_vendor == vendor and pattern.search(name):

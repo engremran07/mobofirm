@@ -310,7 +310,7 @@ def offer(user: Any, firmware: Any, *, next_url: str = "") -> UnlockOffer:
             watch_url=watch_url(ticket, next_url),
             daily_left=left,
         )
-    if left == 0:
+    if not left:
         return UnlockOffer(
             DAILY_CAP,
             kind=kind,

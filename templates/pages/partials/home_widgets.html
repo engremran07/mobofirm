@@ -1,44 +1,54 @@
 {# Contract: latest_firmwares, latest_posts, latest_tools (lists from apps.pages.widgets). Renders only the blocks that have content. #}
 {% if latest_firmwares or latest_posts or latest_tools %}
-  <div class="widget-grid">
-    {% if latest_firmwares %}
-      <section class="widget-card" aria-labelledby="widget-firmware-title">
-        <h2 id="widget-firmware-title" class="widget-card__title"><i class="icon" data-lucide="cpu" aria-hidden="true"></i> Latest firmware</h2>
-        <ul class="widget-card__list">
-          {% for firmware in latest_firmwares %}
-            <li>
-              <a class="widget-card__link" href="{{ firmware.url }}">{{ firmware.brand }} {{ firmware.model }}</a>
-              <span class="widget-card__meta">{{ firmware.type }} · {{ firmware.created_at|date:"j M Y" }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
-    {% endif %}
-    {% if latest_posts %}
-      <section class="widget-card" aria-labelledby="widget-posts-title">
-        <h2 id="widget-posts-title" class="widget-card__title"><i class="icon" data-lucide="newspaper" aria-hidden="true"></i> Latest articles</h2>
-        <ul class="widget-card__list">
-          {% for post in latest_posts %}
-            <li>
-              <a class="widget-card__link" href="{{ post.url }}">{{ post.title }}</a>
-              {% if post.published_at %}<span class="widget-card__meta">{{ post.published_at|date:"j M Y" }}</span>{% endif %}
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
-    {% endif %}
-    {% if latest_tools %}
-      <section class="widget-card" aria-labelledby="widget-tools-title">
-        <h2 id="widget-tools-title" class="widget-card__title"><i class="icon" data-lucide="wrench" aria-hidden="true"></i> Flashing tools</h2>
-        <ul class="widget-card__list">
-          {% for tool in latest_tools %}
-            <li>
-              <a class="widget-card__link" href="{{ tool.url }}">{{ tool.name }}</a>
-              <span class="widget-card__meta">{{ tool.category }} · {{ tool.platform }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
-    {% endif %}
-  </div>
+    <div class="widget-grid">
+        {% if latest_firmwares %}
+            <section class="widget-card" aria-labelledby="widget-firmware-title">
+                <h2 id="widget-firmware-title"
+                    class="widget-card__title"><i class="icon"
+                                                  data-lucide="cpu"
+                                                  aria-hidden="true"></i> Latest firmware</h2>
+                <ul class="widget-card__list">
+                    {% for firmware in latest_firmwares %}
+                        <li>
+                            <a class="widget-card__link"
+                               href="{{ firmware.url }}">{{ firmware.brand }} {{ firmware.model }}</a>
+                            <span class="widget-card__meta">{{ firmware.type }} · {{ firmware.created_at|date:"j M Y" }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+        {% if latest_posts %}
+            <section class="widget-card" aria-labelledby="widget-posts-title">
+                <h2 id="widget-posts-title"
+                    class="widget-card__title"><i class="icon"
+                                                  data-lucide="newspaper"
+                                                  aria-hidden="true"></i> Latest articles</h2>
+                <ul class="widget-card__list">
+                    {% for post in latest_posts %}
+                        <li>
+                            <a class="widget-card__link" href="{{ post.url }}">{{ post.title }}</a>
+                            {% if post.published_at %}<span class="widget-card__meta">{{ post.published_at|date:"j M Y" }}</span>{% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+        {% if latest_tools %}
+            <section class="widget-card" aria-labelledby="widget-tools-title">
+                <h2 id="widget-tools-title"
+                    class="widget-card__title"><i class="icon"
+                                                  data-lucide="wrench"
+                                                  aria-hidden="true"></i> Flashing tools</h2>
+                <ul class="widget-card__list">
+                    {% for tool in latest_tools %}
+                        <li>
+                            <a class="widget-card__link" href="{{ tool.url }}">{{ tool.name }}</a>
+                            <span class="widget-card__meta">{{ tool.category }} · {{ tool.platform }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+    </div>
 {% endif %}

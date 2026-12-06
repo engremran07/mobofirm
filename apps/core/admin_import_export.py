@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import datetime
 import importlib
 import importlib.util
 import io
@@ -157,7 +158,7 @@ def serialise(value: object) -> object:
         return "true" if value else "false"
     if isinstance(value, (list, tuple, set)):
         return LIST_SEPARATOR.join(str(item) for item in value)
-    if hasattr(value, "isoformat"):
+    if isinstance(value, (datetime.date, datetime.time)):
         return value.isoformat()
     return value
 
@@ -797,7 +798,7 @@ class ImportExportMixin(admin.ModelAdmin):
                 "total": len(plan),
                 "filename": staged["filename"],
                 "token": token,
-                "can_apply": counts["error"] == 0
+                "can_apply": not counts["error"]
                 and (counts["create"] + counts["update"]) > 0,
                 "confirm_url": reverse(
                     f"admin:{self._opts_name()}_import_confirm", args=[token]

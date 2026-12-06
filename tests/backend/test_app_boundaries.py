@@ -72,6 +72,7 @@ def _cross_app_imports() -> dict[tuple[str, str], set[str]]:
 
 
 def test_apps_do_not_import_other_apps_admin_views_urls_or_forms():
+    """Apps do not import other apps admin views URLs or forms."""
     offenders = [
         f"{owner}->{target}.{layer}"
         for (owner, target), layers in _cross_app_imports().items()
@@ -86,6 +87,7 @@ def test_apps_do_not_import_other_apps_admin_views_urls_or_forms():
 
 
 def test_only_core_provides_the_dialog_shell():
+    """Only core provides the dialog shell."""
     offenders = [
         f"{owner}->{target}.dialogs"
         for (owner, target), layers in _cross_app_imports().items()
@@ -98,6 +100,7 @@ def test_only_core_provides_the_dialog_shell():
 
 
 def test_core_never_imports_the_newer_domain_apps():
+    """Core never imports the newer domain apps."""
     offenders = sorted(
         f"core->{target}"
         for (owner, target) in _cross_app_imports()
@@ -110,6 +113,7 @@ def test_core_never_imports_the_newer_domain_apps():
 
 
 def test_no_new_cross_app_dependency_without_updating_the_baseline():
+    """No new cross app dependency without updating the baseline."""
     new_edges: list[str] = []
     new_layers: list[str] = []
     for (owner, target), layers in sorted(_cross_app_imports().items()):
@@ -131,6 +135,7 @@ def test_no_new_cross_app_dependency_without_updating_the_baseline():
 
 
 def test_every_installed_domain_app_has_a_standalone_app_config():
+    """Every installed domain app has a standalone app config."""
     missing = [
         name for name in _app_names() if not (APPS_DIR / name / "__init__.py").exists()
     ]

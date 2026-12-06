@@ -1,3 +1,5 @@
+"""Tests for production settings."""
+
 from __future__ import annotations
 
 import json
@@ -64,6 +66,7 @@ print(json.dumps({
 
 
 def run_settings(overrides: dict[str, str], code: str = PROBE):
+    """Run settings."""
     env = {
         key: value
         for key, value in os.environ.items()
@@ -87,7 +90,10 @@ def run_settings(overrides: dict[str, str], code: str = PROBE):
 
 
 class ProductionSettingsTests(SimpleTestCase):
+    """Production settings tests."""
+
     def test_production_configuration_is_secure_and_email_options_are_honoured(self):
+        """Production configuration is secure and email options are honoured."""
         result = run_settings({})
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -110,6 +116,7 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(data["protocol"], "https")
 
     def test_missing_required_production_values_fail_startup(self):
+        """Missing required production values fail startup."""
         cases = {
             "CACHE_URL": "shared Redis cache",
             "MFA_ENCRYPTION_KEY": "MFA_ENCRYPTION_KEY",
@@ -129,6 +136,7 @@ class ProductionSettingsTests(SimpleTestCase):
                 self.assertIn(expected, result.stderr)
 
     def test_console_mail_backend_and_short_secret_keys_are_rejected(self):
+        """Console mail backend and short secret keys are rejected."""
         console = run_settings(
             {"EMAIL_BACKEND": "django.core.mail.backends.console.EmailBackend"}
         )
@@ -138,6 +146,7 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertIn("DJANGO_SECRET_KEY", short_key.stderr)
 
     def test_deploy_checks_report_no_security_warnings(self):
+        """Deploy checks report no security warnings."""
         result = run_settings(
             {},
             "from django.core.management import call_command\n"
@@ -147,6 +156,7 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_deploy_checks_reject_weak_or_shared_encryption_keys(self):
+        """Deploy checks reject weak or shared encryption keys."""
         check = (
             "from django.core.management import call_command\n"
             "call_command('check', '--deploy')\n"
@@ -168,6 +178,7 @@ class ProductionSettingsTests(SimpleTestCase):
                 self.assertNotIn("m" * 40, result.stderr + result.stdout)
 
     def test_celery_time_limits_default_and_are_configurable(self):
+        """Celery time limits default and are configurable."""
         probe = (
             "from django.conf import settings\n"
             "print(settings.CELERY_TASK_SOFT_TIME_LIMIT, settings.CELERY_TASK_TIME_LIMIT)\n"
@@ -187,10 +198,13 @@ class ProductionSettingsTests(SimpleTestCase):
 
 
 class HealthEndpointTests(TestCase):
+    """Health endpoint tests."""
+
     def setUp(self):
         cache.clear()
 
     def test_liveness_and_readiness_report_status_and_release_version(self):
+        """Liveness and readiness report status and release version."""
         from app.version import app_version
 
         live = self.client.get(reverse("health-live"))
@@ -204,10 +218,12 @@ class HealthEndpointTests(TestCase):
         self.assertIn("no-cache", ready["Cache-Control"])
 
     def test_probes_accept_head_but_not_writes(self):
+        """Probes accept head but not writes."""
         self.assertEqual(self.client.head(reverse("health-ready")).status_code, 200)
         self.assertEqual(self.client.post(reverse("health-ready")).status_code, 405)
 
     def test_database_failure_is_unavailable_without_leaking_details(self):
+        """Database failure is unavailable without leaking details."""
         with patch("app.health.connections") as connections:
             connections.__getitem__.return_value.cursor.side_effect = DatabaseError(
                 "password authentication failed for user mobofirm_app"
@@ -219,6 +235,7 @@ class HealthEndpointTests(TestCase):
         self.assertNotIn(b"password", response.content)
 
     def test_cache_failure_makes_the_instance_unready(self):
+        """Cache failure makes the instance unready."""
         from redis.exceptions import ConnectionError as RedisConnectionError
 
         with patch("app.health.cache") as broken_cache:

@@ -1,3 +1,5 @@
+"""Tests for authentication."""
+
 from __future__ import annotations
 
 import re
@@ -7,7 +9,6 @@ from unittest.mock import Mock, patch
 
 from allauth.account.forms import LoginForm
 from allauth.account.models import EmailAddress
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.backends.db import SessionStore
 from django.core import mail
@@ -17,18 +18,20 @@ from django.http import HttpResponse
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APITestCase
 
 from apps.devices.services import DevicePolicyError
+from apps.users.models import CustomUser
 
 
-class UserAuthenticationApiTests(TestCase):
+class UserAuthenticationApiTests(APITestCase):
+    """User authentication API tests."""
+
     client: APIClient
 
     def setUp(self):
         cache.clear()
         mail.outbox.clear()
-        self.client = APIClient()
 
     def create_user(
         self,
@@ -39,7 +42,8 @@ class UserAuthenticationApiTests(TestCase):
         verified: bool = True,
         profile_completed: bool = True,
     ):
-        user = get_user_model().objects.create_user(
+        """Create user."""
+        user = CustomUser.objects.create_user(
             email=email,
             username=username,
             password=password,
@@ -54,6 +58,7 @@ class UserAuthenticationApiTests(TestCase):
         return user
 
     def test_api_login_accepts_username_and_returns_revocable_token(self):
+        """API login accepts username and returns revocable token."""
         user = self.create_user()
 
         response = self.client.post(
@@ -81,6 +86,7 @@ class UserAuthenticationApiTests(TestCase):
         )
 
     def test_api_login_rejects_bad_credentials_without_creating_a_token(self):
+        """API login rejects bad credentials without creating a token."""
         user = self.create_user()
 
         response = self.client.post(
@@ -93,6 +99,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertFalse(Token.objects.filter(user=user).exists())
 
     def test_api_login_rejects_device_policy_denial_without_creating_a_token(self):
+        """API login rejects device policy denial without creating a token."""
         user = self.create_user()
         enforcement = Mock(side_effect=DevicePolicyError("blocked_device"))
 
@@ -114,6 +121,7 @@ class UserAuthenticationApiTests(TestCase):
         enforcement.assert_called_once()
 
     def test_api_login_requires_verified_email_and_completed_profile(self):
+        """API login requires verified email and completed profile."""
         unverified = self.create_user(
             email="unverified@example.com",
             username="unverified",
@@ -144,6 +152,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertFalse(Token.objects.filter(user=incomplete).exists())
 
     def test_web_login_rejects_accounts_before_email_confirmation(self):
+        """Web login rejects accounts before email confirmation."""
         user = self.create_user(
             email="awaiting-confirmation@example.com",
             username="awaiting_confirmation",
@@ -172,6 +181,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertFalse(EmailAddress.objects.filter(user=user, verified=True).exists())
 
     def test_staff_login_also_requires_email_confirmation(self):
+        """Staff login also requires email confirmation."""
         user = self.create_user(
             email="awaiting-admin-confirmation@example.com",
             username="awaiting_admin_confirmation",
@@ -196,6 +206,7 @@ class UserAuthenticationApiTests(TestCase):
         )
 
     def test_authenticated_user_can_resend_unverified_email_confirmation(self):
+        """Authenticated user can resend unverified email confirmation."""
         user = self.create_user(
             email="resend-confirmation@example.com",
             username="resend_confirmation",
@@ -211,6 +222,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertIn(user.email, mail.outbox[0].to)
 
     def test_resending_confirmation_rejects_already_verified_address(self):
+        """Resending confirmation rejects already verified address."""
         user = self.create_user()
         self.client.force_login(user)
 
@@ -221,6 +233,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertFalse(mail.outbox)
 
     def test_confirmation_resend_is_rate_limited(self):
+        """Confirmation resend is rate limited."""
         user = self.create_user(
             email="resend-limit@example.com",
             username="resend_limit",
@@ -239,6 +252,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertEqual(len(mail.outbox), 3)
 
     def test_hex_code_verifies_email_and_completes_signup_session(self):
+        """Hex code verifies email and completes signup session."""
         response = self.client.post(
             reverse("users:account_signup"),
             {
@@ -281,11 +295,12 @@ class UserAuthenticationApiTests(TestCase):
         )
         self.assertEqual(
             str(self.client.session["_auth_user_id"]),
-            str(email_address.user_id),
+            str(email_address.user.pk),
         )
         self.assertNotIn("users_email_verification", self.client.session)
 
     def test_invalid_verification_code_is_bounded_and_csrf_protected(self):
+        """Invalid verification code is bounded and CSRF protected."""
         client = Client(enforce_csrf_checks=True)
         response = client.get(reverse("users:verify_email"))
         self.assertEqual(response.status_code, 200)
@@ -297,6 +312,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertEqual(rejected.status_code, 403)
 
     def test_email_verification_code_expires(self):
+        """Email verification code expires."""
         user = self.create_user(
             email="expired-code@example.com",
             username="expired_code",
@@ -333,6 +349,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertEqual(get_pending_email_address(request), email_address)
 
     def test_verification_code_attempts_are_limited(self):
+        """Verification code attempts are limited."""
         user = self.create_user(
             email="attempt-limit@example.com",
             username="attempt_limit",
@@ -364,6 +381,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertEqual(get_pending_email_address(request), email_address)
 
     def test_confirmation_delivery_failure_is_not_reported_as_success(self):
+        """Confirmation delivery failure is not reported as success."""
         user = self.create_user(
             email="delivery-failure@example.com",
             username="delivery_failure",
@@ -381,6 +399,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertEqual(response.json(), {"ok": False, "error": "email_unavailable"})
 
     def test_signup_creates_unverified_user_and_sends_allauth_confirmation(self):
+        """Signup creates unverified user and sends allauth confirmation."""
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(
                 reverse("users:api_signup"),
@@ -393,7 +412,7 @@ class UserAuthenticationApiTests(TestCase):
             )
 
         self.assertEqual(response.status_code, 202)
-        user = get_user_model().objects.get(email="new-member@example.com")
+        user = CustomUser.objects.get(email="new-member@example.com")
         email_address = EmailAddress.objects.get(user=user, email=user.email)
         self.assertTrue(user.manual_signup)
         self.assertEqual(user.signup_method, "manual")
@@ -415,6 +434,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertEqual(duplicate.data, response.data)
 
     def test_web_signup_requires_confirmation_before_authentication(self):
+        """Web signup requires confirmation before authentication."""
         response = self.client.post(
             reverse("users:account_signup"),
             {
@@ -426,7 +446,7 @@ class UserAuthenticationApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
-        user = get_user_model().objects.get(email="web-member@example.com")
+        user = CustomUser.objects.get(email="web-member@example.com")
         email_address = EmailAddress.objects.get(user=user, email=user.email)
         self.assertTrue(user.manual_signup)
         self.assertFalse(email_address.verified)
@@ -464,6 +484,7 @@ class UserAuthenticationApiTests(TestCase):
     def test_google_sign_in_button_is_always_shown_and_proceeds_only_when_configured(
         self,
     ):
+        """Google sign in button is always shown and proceeds only when configured."""
         with override_settings(SOCIALACCOUNT_PROVIDERS={}):
             response = self.client.get(reverse("users:account_login"))
         # Unconfigured: the button is still listed but opens the app-owned notice
@@ -489,6 +510,7 @@ class UserAuthenticationApiTests(TestCase):
         self.assertNotContains(configured_response, "social-unavailable-google")
 
     def test_signup_rejects_mismatched_passwords_and_hides_duplicate_email(self):
+        """Signup rejects mismatched passwords and hides duplicate email."""
         mismatch = self.client.post(
             reverse("users:api_signup"),
             {
@@ -500,7 +522,7 @@ class UserAuthenticationApiTests(TestCase):
         )
         self.assertEqual(mismatch.status_code, 400)
         self.assertFalse(
-            get_user_model().objects.filter(email="new-member@example.com").exists()
+            CustomUser.objects.filter(email="new-member@example.com").exists()
         )
 
         self.create_user()
@@ -515,11 +537,12 @@ class UserAuthenticationApiTests(TestCase):
         )
         self.assertEqual(duplicate.status_code, 202)
         self.assertEqual(
-            get_user_model().objects.filter(email="member@example.com").count(),
+            CustomUser.objects.filter(email="member@example.com").count(),
             1,
         )
 
     def test_password_reset_is_generic_and_sends_mail_for_existing_account(self):
+        """Password reset is generic and sends mail for existing account."""
         self.create_user()
 
         response = self.client.post(
@@ -541,6 +564,7 @@ class UserAuthenticationApiTests(TestCase):
         )
 
     def test_google_login_reports_missing_provider_credentials(self):
+        """Google login reports missing provider credentials."""
         response = self.client.post(
             reverse("users:api_google_login"),
             {"id_token": "a-google-id-token"},
@@ -561,6 +585,7 @@ class UserAuthenticationApiTests(TestCase):
         }
     )
     def test_google_login_verifies_token_and_requires_profile_completion(self):
+        """Google login verifies token and requires profile completion."""
         user = self.create_user(
             email="social@example.com",
             username="social",
@@ -604,6 +629,7 @@ class UserAuthenticationApiTests(TestCase):
         }
     )
     def test_google_login_rejects_invalid_identity_tokens(self):
+        """Google login rejects invalid identity tokens."""
         provider = Mock()
         provider.verify_token.side_effect = ValidationError("invalid token")
         with patch(
@@ -630,6 +656,7 @@ class UserAuthenticationApiTests(TestCase):
         }
     )
     def test_google_login_returns_token_for_verified_completed_user(self):
+        """Google login returns token for verified completed user."""
         user = self.create_user(
             email="social-member@example.com",
             username="social_member",
@@ -663,7 +690,10 @@ class UserAuthenticationApiTests(TestCase):
 
 
 class AllauthAdapterConfigurationTests(TestCase):
+    """Allauth adapter configuration tests."""
+
     def test_custom_adapters_and_username_login_are_active(self):
+        """Custom adapters and username login are active."""
         from django.conf import settings
 
         from apps.users.adapters import (
@@ -691,9 +721,10 @@ class AllauthAdapterConfigurationTests(TestCase):
         )
 
     def test_only_verified_email_addresses_are_trusted(self):
+        """Only verified email addresses are trusted."""
         from apps.users.adapters import CustomAccountAdapter
 
-        user = get_user_model().objects.create_user(
+        user = CustomUser.objects.create_user(
             username="verification_member",
             email="verification-member@example.com",
             password="A-valid-password-983!",
@@ -721,8 +752,11 @@ class AllauthAdapterConfigurationTests(TestCase):
 
 
 class SocialSignupOnboardingTests(TestCase):
+    """Social signup onboarding tests."""
+
     @override_settings(SOCIALACCOUNT_PROVIDERS={})
     def test_unconfigured_social_provider_redirects_with_actionable_message(self):
+        """Unconfigured social provider redirects with actionable message."""
         from django.contrib.messages import get_messages
 
         response = self.client.get("/accounts/google/login/")
@@ -736,9 +770,10 @@ class SocialSignupOnboardingTests(TestCase):
         )
 
     def test_social_signup_trusts_only_matching_provider_verified_email(self):
+        """Social signup trusts only matching provider verified email."""
         from apps.users.signals import handle_user_signed_up
 
-        verified_user = get_user_model().objects.create_user(
+        verified_user = CustomUser.objects.create_user(
             username="verified_social",
             email="verified-social@example.com",
             password="test-password-for-social",
@@ -755,7 +790,7 @@ class SocialSignupOnboardingTests(TestCase):
         verified_user.refresh_from_db()
         self.assertIsNotNone(verified_user.email_verified_at)
 
-        unverified_user = get_user_model().objects.create_user(
+        unverified_user = CustomUser.objects.create_user(
             username="unverified_social",
             email="unverified-social@example.com",
             password="test-password-for-social",
@@ -772,7 +807,7 @@ class SocialSignupOnboardingTests(TestCase):
         unverified_user.refresh_from_db()
         self.assertIsNone(unverified_user.email_verified_at)
 
-        mismatched_user = get_user_model().objects.create_user(
+        mismatched_user = CustomUser.objects.create_user(
             username="mismatched_social",
             email="mismatched-social@example.com",
             password="test-password-for-social",
@@ -793,11 +828,12 @@ class SocialSignupOnboardingTests(TestCase):
         self.assertIsNone(mismatched_user.email_verified_at)
 
     def test_social_signup_does_not_log_in_before_allauth_verification(self):
+        """Social signup does not log in before allauth verification."""
         from django.contrib.sessions.middleware import SessionMiddleware
 
         from apps.users.signals import handle_user_signed_up
 
-        user = get_user_model().objects.create_user(
+        user = CustomUser.objects.create_user(
             username="pending_social",
             email="pending-social@example.com",
             password="test-password-for-social",
@@ -819,7 +855,8 @@ class SocialSignupOnboardingTests(TestCase):
         self.assertIsNone(user.email_verified_at)
 
     def test_onboarding_sets_local_password_and_username_login(self):
-        user = get_user_model().objects.create_user(
+        """Onboarding sets local password and username login."""
+        user = CustomUser.objects.create_user(
             username="generated_social_name",
             email="social-onboarding@example.com",
             password=None,

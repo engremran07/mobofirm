@@ -2,30 +2,35 @@
 {% block title %}Catalogue requests | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block meta_description %}Ask for a missing brand, model, variant, chipset or firmware and follow the decision.{% endblock %}
 {% block content %}
-<div class="site-container cat-page">
-  {% include "components/breadcrumbs.html" with current="Requests" %}
-  <header class="hero-panel cat-head">
-    <div class="cat-head__main">
-      <p class="section-eyebrow"><i class="icon" data-lucide="circle-help" aria-hidden="true"></i> Community</p>
-      <h1 class="cat-head__title">Request something <span class="text-gradient">missing</span></h1>
-      <p class="cat-head__text">Can’t find a brand, model, variant, chipset or firmware? Ask for it. A reviewer checks every request and you are notified of the decision.</p>
+    <div class="site-container cat-page">
+        {% include "components/breadcrumbs.html" with current="Requests" %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__main">
+                <p class="section-eyebrow"><i class="icon"
+                                              data-lucide="circle-help"
+                                              aria-hidden="true"></i> Community</p>
+                <h1 class="cat-head__title">Request something <span class="text-gradient">missing</span></h1>
+                <p class="cat-head__text">Can’t find a brand, model, variant, chipset or firmware? Ask for it. A reviewer checks every request and you are notified of the decision. Approving a missing-model request also opens or joins an Official firmware request for that model; request firmware directly for models already listed.</p>
+            </div>
+            <div class="cat-head__actions">
+                <a class="btn btn-soft" href="{% url 'firmwares:my_requests' %}"><i data-lucide="list" aria-hidden="true"></i><span class="ms-1">My requests{% if my_total %} ({{ my_total }}){% endif %}</span></a>
+                <a class="btn btn-ghost"
+                   href="{% url 'firmwares:contribute' %}"><i data-lucide="upload" aria-hidden="true"></i><span class="ms-1">Contribute firmware</span></a>
+            </div>
+        </header>
+        <div class="card-grid card-grid--wide">
+            {% for key, item in kinds.items %}
+                <article class="card-ui request-hub-card">
+                    <span class="logo-tile" aria-hidden="true"><i data-lucide="{% if key == 'brand' %}building-2{% elif key == 'model' %}smartphone{% elif key == 'variant' %}layers{% elif key == 'chipset' %}cpu{% else %}file-archive{% endif %}"></i></span>
+                    <h2 class="card-ui__title">{{ item.title }}</h2>
+                    <p>{{ item.lead }}</p>
+                    {% with url_name="firmwares:request_"|add:key %}
+                        <a class="btn btn-soft"
+                           href="{% url url_name %}"
+                           data-request-cta="{{ key }}">{% if user.is_authenticated %}{{ item.title }}{% else %}Sign in to request{% endif %}</a>
+                    {% endwith %}
+                </article>
+            {% endfor %}
+        </div>
     </div>
-    <div class="cat-head__actions">
-      <a class="btn btn-soft" href="{% url 'firmwares:my_requests' %}"><i data-lucide="list" aria-hidden="true"></i><span class="ms-1">My requests{% if my_total %} ({{ my_total }}){% endif %}</span></a>
-      <a class="btn btn-ghost" href="{% url 'firmwares:contribute' %}"><i data-lucide="upload" aria-hidden="true"></i><span class="ms-1">Contribute firmware</span></a>
-    </div>
-  </header>
-  <div class="card-grid card-grid--wide">
-    {% for key, item in kinds.items %}
-      <article class="card-ui request-hub-card">
-        <span class="logo-tile" aria-hidden="true"><i data-lucide="{% if key == 'brand' %}building-2{% elif key == 'model' %}smartphone{% elif key == 'variant' %}layers{% elif key == 'chipset' %}cpu{% else %}file-archive{% endif %}"></i></span>
-        <h2 class="card-ui__title">{{ item.title }}</h2>
-        <p>{{ item.lead }}</p>
-        {% with url_name="firmwares:request_"|add:key %}
-          <a class="btn btn-soft" href="{% url url_name %}" data-request-cta="{{ key }}">{% if user.is_authenticated %}{{ item.title }}{% else %}Sign in to request{% endif %}</a>
-        {% endwith %}
-      </article>
-    {% endfor %}
-  </div>
-</div>
 {% endblock %}

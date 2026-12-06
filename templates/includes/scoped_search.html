@@ -1,0 +1,29 @@
+{# Shared site search, hosted in the homepage hero. #}
+<form id="{{ search_id }}-form"
+      class="search-surface home-search position-relative"
+      role="search"
+      method="get"
+      action="{% url 'search:results' %}"
+      data-primary-search>
+    <label class="visually-hidden" for="{{ search_id }}-scope">Search in</label>
+    <select id="{{ search_id }}-scope"
+            class="form-select search-surface__scope"
+            name="kinds"
+            aria-label="Search in">
+        <option value="">Entire site</option>
+        <option value="brand">Brands</option>
+        <option value="model,variant">Devices</option>
+        <option value="chipset">Chipsets</option>
+        <option value="tool">Tools</option>
+        <option value="driver">Drivers</option>
+        <option value="firmware_type,firmware">Firmware</option>
+        <option value="blog,blog_category,tag,page">Articles &amp; topics</option>
+        <option value="listing">Marketplace</option>
+        <option value="offer">Offers</option>
+    </select>
+    {% include "components/combobox.html" with input_id=search_id mode="navigate" label="Search brands, devices, chipsets, tools, drivers, firmware, articles and pages" placeholder="Search Mobofirm" icon=True limit=10 scope_id=search_id|add:"-scope" display=display %}
+    <button class="visually-hidden" type="submit">Search</button>
+    <kbd class="search-surface__hint"
+         aria-hidden="true"
+         title="Press / to search">/</kbd>
+</form>

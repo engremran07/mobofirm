@@ -1,9 +1,10 @@
+"""Tests for dashboard."""
+
 from __future__ import annotations
 
 import json
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -17,12 +18,14 @@ from apps.seo.models import (
     SEOJob,
     SEOSettings,
 )
+from apps.users.models import CustomUser
 from tests.backend.seo.seo_helpers import SITE, make_catalog
 
-User = get_user_model()
+User = CustomUser
 
 
 def staff(username="staff", *perms, superuser=False):
+    """Return staff."""
     user = User.objects.create_user(
         username=username, email=f"{username}@example.com", password="pw-123456-x"
     )
@@ -36,7 +39,10 @@ def staff(username="staff", *perms, superuser=False):
 
 @override_settings(SITE_URL=SITE)
 class ControlCenterAccessTests(TestCase):
+    """Control center access tests."""
+
     def test_every_page_requires_staff(self):
+        """Every page requires staff."""
         regular = User.objects.create_user(
             username="regular", email="r@example.com", password="pw-123456-x"
         )
@@ -61,6 +67,7 @@ class ControlCenterAccessTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 302)
 
     def test_staff_can_read_every_page(self):
+        """Staff can read every page."""
         make_catalog()
         self.client.force_login(staff())
         for name in (
@@ -78,6 +85,7 @@ class ControlCenterAccessTests(TestCase):
                 self.assertContains(response, "SEO sections")
 
     def test_mutating_endpoints_are_post_only_csrf_protected_and_permissioned(self):
+        """Mutating endpoints are post only CSRF protected and permissioned."""
         user = staff("limited")
         self.client.force_login(user)
         entry = ChangeLedger.objects.create(
@@ -108,6 +116,7 @@ class ControlCenterAccessTests(TestCase):
         self.assertEqual(entry.status, ChangeLedger.Status.PROPOSED)
 
     def test_csrf_is_enforced_on_dashboard_posts(self):
+        """CSRF is enforced on dashboard posts."""
         from django.test import Client
 
         strict = Client(enforce_csrf_checks=True)
@@ -116,6 +125,7 @@ class ControlCenterAccessTests(TestCase):
         self.assertEqual(strict.post(reverse("seo:start_crawl")).status_code, 403)
 
     def test_dashboard_forms_carry_csrf_tokens(self):
+        """Dashboard forms carry CSRF tokens."""
         self.client.force_login(staff("boss", superuser=True))
 
         response = self.client.get(reverse("seo:dashboard"))
@@ -126,11 +136,14 @@ class ControlCenterAccessTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class ControlCenterContentTests(TestCase):
+    """Control center content tests."""
+
     def setUp(self):
         self.user = staff("boss", superuser=True)
         self.client.force_login(self.user)
 
     def test_dashboard_reports_measured_state_only(self):
+        """Dashboard reports measured state only."""
         response = self.client.get(reverse("seo:dashboard"))
 
         self.assertContains(response, "No completed crawl yet")
@@ -154,6 +167,7 @@ class ControlCenterContentTests(TestCase):
         self.assertContains(response, "10 crawled pages")
 
     def test_inventory_lists_routes_and_flags_policy(self):
+        """Inventory lists routes and flags policy."""
         make_catalog()
 
         response = self.client.get(reverse("seo:inventory"), {"q": "/firmwares/nova/"})
@@ -163,6 +177,7 @@ class ControlCenterContentTests(TestCase):
         self.assertContains(response, "Discovery never makes a page indexable")
 
     def test_inspector_shows_intent_provenance_and_missing_crawl(self):
+        """Inspector shows intent provenance and missing crawl."""
         make_catalog()
 
         response = self.client.get(
@@ -175,11 +190,13 @@ class ControlCenterContentTests(TestCase):
         self.assertContains(response, "(object)")
 
     def test_inspector_handles_unknown_routes(self):
+        """Inspector handles unknown routes."""
         response = self.client.get(reverse("seo:inspect"), {"url": "/nope/nope/"})
 
         self.assertContains(response, "No route matches this path")
 
     def test_issue_list_filters_and_supports_htmx_partials(self):
+        """Issue list filters and supports HTMX partials."""
         for index, severity in enumerate(("error", "warning")):
             Issue.objects.create(
                 code=f"code_{severity}",
@@ -200,6 +217,7 @@ class ControlCenterContentTests(TestCase):
         self.assertNotContains(partial, "<html")
 
     def test_ledger_page_approves_rejects_and_rolls_back(self):
+        """Ledger page approves rejects and rolls back."""
         pending = ChangeLedger.objects.create(
             idempotency_key="p1",
             kind="redirect_create",
@@ -244,6 +262,7 @@ class ControlCenterContentTests(TestCase):
         self.assertFalse(Redirect.objects.filter(source="/s/").exists())
 
     def test_invalid_ledger_actions_and_states_are_reported(self):
+        """Invalid ledger actions and states are reported."""
         entry = ChangeLedger.objects.create(
             idempotency_key="x",
             kind="redirect_create",
@@ -266,6 +285,7 @@ class ControlCenterContentTests(TestCase):
         self.assertContains(response, "Only applied changes can be rolled back")
 
     def test_jobs_page_shows_failures_and_can_process(self):
+        """Jobs page shows failures and can process."""
         SEOJob.objects.create(
             kind="mystery", job_key="m1", status=SEOJob.Status.FAILED, last_error="boom"
         )
@@ -279,12 +299,14 @@ class ControlCenterContentTests(TestCase):
         self.assertContains(response, "Processed")
 
     def test_crawl_button_reports_when_unavailable(self):
+        """Crawl button reports when unavailable."""
         with override_settings(SITE_URL=""):
             response = self.client.post(reverse("seo:start_crawl"), follow=True)
 
         self.assertContains(response, "Configure SITE_URL")
 
     def test_settings_page_saves_validates_and_ledgers_changes(self):
+        """Settings page saves validates and ledgers changes."""
         page = self.client.get(reverse("seo:settings"))
         self.assertContains(page, "Protected policies")
         form = {
@@ -308,6 +330,7 @@ class ControlCenterContentTests(TestCase):
         self.assertEqual(SEOSettings.get_solo().autonomy_mode, "suggest")
 
     def test_enabling_indexnow_requires_a_key_and_can_generate_one(self):
+        """Enabling indexnow requires a key and can generate one."""
         form = {
             "seo_enabled": "on",
             "sitemap_enabled": "on",
@@ -343,11 +366,14 @@ class ControlCenterContentTests(TestCase):
 
 
 class AdminIntegrationTests(TestCase):
+    """Admin integration tests."""
+
     def setUp(self):
         self.user = staff("root", superuser=True)
         self.client.force_login(self.user)
 
     def test_admin_redirect_edits_are_ledgered_and_reversible(self):
+        """Admin redirect edits are ledgered and reversible."""
         add = self.client.post(
             reverse("admin:seo_redirect_add"),
             {
@@ -388,6 +414,7 @@ class AdminIntegrationTests(TestCase):
         self.assertTrue(Redirect.objects.filter(source="/admin-made/").exists())
 
     def test_admin_rejects_unsafe_redirect_targets(self):
+        """Admin rejects unsafe redirect targets."""
         response = self.client.post(
             reverse("admin:seo_redirect_add"),
             {"source": "/x/", "target": "//evil.invalid/", "is_active": "on"},
@@ -397,6 +424,7 @@ class AdminIntegrationTests(TestCase):
         self.assertFalse(Redirect.objects.exists())
 
     def test_ledger_admin_actions_require_permission_and_work(self):
+        """Ledger admin actions require permission and work."""
         entry = ChangeLedger.objects.create(
             idempotency_key="adm",
             kind="redirect_create",
@@ -421,6 +449,7 @@ class AdminIntegrationTests(TestCase):
         self.assertEqual(entry.status, ChangeLedger.Status.APPLIED)
 
     def test_every_seo_model_is_registered_and_changelists_render(self):
+        """Every SEO model is registered and changelists render."""
         for name in (
             "metadata",
             "redirect",
@@ -442,7 +471,10 @@ class AdminIntegrationTests(TestCase):
 
 
 class IntegrationStatusTests(TestCase):
+    """Integration status tests."""
+
     def test_every_integration_is_disabled_by_default_with_a_clear_status(self):
+        """Every integration is disabled by default with a clear status."""
         from apps.seo.integrations.status import integration_statuses
 
         statuses = {item.key: item for item in integration_statuses()}
@@ -453,6 +485,7 @@ class IntegrationStatusTests(TestCase):
         self.assertEqual(statuses["bing"].state, "unsupported")
 
     def test_enabled_without_credentials_is_not_configured_never_ready(self):
+        """Enabled without credentials is not configured never ready."""
         from apps.seo.integrations import pagespeed, search_console
 
         row = SEOSettings.get_solo()
@@ -470,6 +503,7 @@ class IntegrationStatusTests(TestCase):
 
     @override_settings(SEO_PAGESPEED_API_KEY="k", SITE_URL=SITE)
     def test_pagespeed_parses_real_payloads_through_the_safe_fetcher(self):
+        """Pagespeed parses real payloads through the safe fetcher."""
         from apps.seo.fetcher import FetchResult
         from apps.seo.integrations import pagespeed
 
@@ -505,6 +539,7 @@ class IntegrationStatusTests(TestCase):
         SEO_GSC_ACCESS_TOKEN="tok", SEO_GSC_PROPERTY="https://example.org/"
     )
     def test_search_console_returns_only_real_rows_and_authenticates(self):
+        """Search console returns only real rows and authenticates."""
         from datetime import date
 
         from apps.seo.fetcher import FetchResult

@@ -22,8 +22,10 @@ def no_wallet(monkeypatch) -> None:
     monkeypatch.setattr(wallet_gateway, "_api", lambda: None)
 
 
-@pytest.fixture
-def make_user(django_user_model) -> Callable[..., Any]:
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, staff: bool = False, verified: bool = True) -> Any:
         return django_user_model.objects.create_user(
             username=username,
@@ -39,21 +41,26 @@ def make_user(django_user_model) -> Callable[..., Any]:
 
 @pytest.fixture
 def user(make_user) -> Any:
+    """Provide user."""
     return make_user("buyer")
 
 
 @pytest.fixture
 def other(make_user) -> Any:
+    """Provide other."""
     return make_user("other_buyer")
 
 
-@pytest.fixture
-def staff(make_user) -> Any:
+@pytest.fixture(name="staff")
+def fixture_staff(make_user) -> Any:
+    """Provide staff."""
     return make_user("shop_staff", staff=True)
 
 
-@pytest.fixture
-def device(db) -> tuple[Brand, Model, Variant]:
+@pytest.fixture(name="device")
+def fixture_device(db) -> tuple[Brand, Model, Variant]:
+    """Provide device."""
+    del db  # requested for its side effect
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone One", slug="phone-one")
     variant = Variant.objects.create(model=model, name="Global", slug="global")
@@ -62,6 +69,7 @@ def device(db) -> tuple[Brand, Model, Variant]:
 
 @pytest.fixture
 def make_firmware(device) -> Callable[..., Any]:
+    """Provide a firmware factory."""
     brand, model, variant = device
     counter = iter(range(1, 1000))
 
@@ -69,7 +77,7 @@ def make_firmware(device) -> Callable[..., Any]:
         tier: str = "free",
         price: str | None = None,
         *,
-        size_mb: int = 0,
+        size_mb: int = 1,
         **extra: Any,
     ) -> Any:
         number = next(counter)
@@ -94,6 +102,7 @@ def make_firmware(device) -> Callable[..., Any]:
 @pytest.fixture
 def default_tier(db) -> PackageTier:
     """The free default package: 3 new files in total per month window, free only."""
+    del db  # requested for its side effect
     return PackageTier.objects.create(
         name="Free",
         slug="free",
@@ -109,6 +118,7 @@ def default_tier(db) -> PackageTier:
 @pytest.fixture
 def pro_tier(db) -> PackageTier:
     """A paid package with unlimited downloads and featured access."""
+    del db  # requested for its side effect
     return PackageTier.objects.create(
         name="Pro",
         slug="pro",

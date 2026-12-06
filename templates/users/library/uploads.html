@@ -1,25 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Firmware contributions | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block content %}
-{% url 'contributions:hub' as hub_url %}
-<div class="site-container py-4 py-lg-5">
-  {% include "components/breadcrumbs.html" with current="Firmware contributions" parent_label="My contributions" parent_url=hub_url %}
-  {% include "components/page_header.html" with eyebrow="My contributions" title="Firmware contributions" lead="Firmware you contributed, the device each one is linked to, and where review and pricing stand." %}
-  {% include "users/library/_tabs.html" %}
-  {% if firmwares_available %}<p><a class="btn btn-primary" href="{% url 'firmwares:contribute' %}"><i class="icon" data-lucide="upload" aria-hidden="true"></i> Contribute a firmware</a></p>{% endif %}
-
-  <form id="uploads-filters" class="row g-2 mb-4" method="get" action="{% url 'contributions:firmware' %}"
-        hx-get="{% url 'contributions:firmware' %}" hx-trigger="change, submit" hx-target="#uploads-results"
-        hx-include="this" hx-swap="innerHTML" hx-push-url="true" aria-label="Filter your firmware contributions">
-    <div class="col-8 col-md-4">
-      <label class="form-label" for="uploads-status">Status</label>
-      <select id="uploads-status" class="form-select" name="status">
-        <option value="">All</option>
-        {% for value, label in statuses %}<option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
+    {% url 'contributions:hub' as hub_url %}
+    <div class="site-container py-4 py-lg-5">
+        {% include "components/breadcrumbs.html" with current="Firmware contributions" parent_label="My contributions" parent_url=hub_url %}
+        {% include "components/page_header.html" with eyebrow="My contributions" title="Firmware contributions" lead="Firmware you contributed, the device each one is linked to, and where review and pricing stand." %}
+        {% include "users/library/_tabs.html" %}
+        {% if firmwares_available %}<p><a class="btn btn-primary" href="{% url 'firmwares:contribute' %}"><i class="icon" data-lucide="upload" aria-hidden="true"></i> Contribute a firmware</a></p>{% endif %}
+        <form id="uploads-filters"
+              class="row g-2 mb-4"
+              method="get"
+              action="{% url 'contributions:firmware' %}"
+              hx-get="{% url 'contributions:firmware' %}"
+              hx-trigger="change, submit"
+              hx-target="#uploads-results"
+              hx-include="this"
+              hx-swap="innerHTML"
+              hx-push-url="true"
+              aria-label="Filter your firmware contributions">
+            <div class="col-8 col-md-4">
+                <label class="form-label" for="uploads-status">Status</label>
+                <select id="uploads-status" class="form-select" name="status">
+                    <option value="">All</option>
+                    {% for value, label in statuses %}<option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-4 col-md-auto d-flex align-items-end">
+                <button type="submit" class="btn btn-outline-secondary w-100">Apply</button>
+            </div>
+        </form>
+        <div id="uploads-results" aria-live="polite">{% include "users/library/_uploads_results.html" %}</div>
     </div>
-    <div class="col-4 col-md-auto d-flex align-items-end"><button type="submit" class="btn btn-outline-secondary w-100">Apply</button></div>
-  </form>
-  <div id="uploads-results" aria-live="polite">{% include "users/library/_uploads_results.html" %}</div>
-</div>
 {% endblock %}

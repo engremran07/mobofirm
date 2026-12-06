@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Test firmware | {{ site_name|default:"Mobofirm" }}{% endblock %}
+{% block content %}
+    <div class="site-container cat-page">
+        <nav class="breadcrumbs mb-3" aria-label="Breadcrumb">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{% url 'home' %}">Home</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'firmwares:firmware_detail' firmware_type=firmware_type firmware_id=firmware.pk %}">Firmware details</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Test feedback</li>
+            </ol>
+        </nav>
+        <section class="cat-panel" aria-labelledby="firmware-test-title">
+            <p class="section-eyebrow mb-1">Community test report</p>
+            <h1 id="firmware-test-title" class="cat-panel__title">Test {{ firmware.build_number|default:firmware.original_file_name }}</h1>
+            <p class="muted">Reports are private until staff review. A published report describes one member's experience; it does not guarantee compatibility or safety for every device.</p>
+            <form method="post">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                {% for field in form %}
+                    <div class="mb-3">
+                        {{ field.label_tag }}
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                    </div>
+                {% endfor %}
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" type="submit">Send for staff review</button>
+                    <a class="btn btn-outline-secondary" href="{% url 'firmwares:firmware_detail' firmware_type=firmware_type firmware_id=firmware.pk %}">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </div>
+{% endblock %}

@@ -13,6 +13,7 @@ from apps.firmwares.models import CatalogUpdateProposal
 def test_submission_is_verified_idempotent_and_does_not_change_catalog(
     make_user, catalog
 ):
+    """Submission is verified idempotent and does not change catalog."""
     contributor = make_user("catalog-correction")
     original = catalog.brand.description
 
@@ -39,6 +40,7 @@ def test_submission_is_verified_idempotent_and_does_not_change_catalog(
 
 @pytest.mark.django_db
 def test_unverified_submission_is_rejected(make_user, catalog):
+    """Unverified submission is rejected."""
     contributor = make_user("unverified-catalog-correction", verified=False)
 
     with pytest.raises(PermissionDenied):
@@ -54,6 +56,7 @@ def test_unverified_submission_is_rejected(make_user, catalog):
 
 @pytest.mark.django_db
 def test_different_pending_changes_for_same_target_are_refused(make_user, catalog):
+    """Different pending changes for same target are refused."""
     contributor = make_user("catalog-pending-conflict")
     submit(
         contributor,
@@ -75,6 +78,7 @@ def test_different_pending_changes_for_same_target_are_refused(make_user, catalo
 
 @pytest.mark.django_db
 def test_reviewer_can_correct_before_approval_and_audit_the_change(make_user, catalog):
+    """Reviewer can correct before approval and audit the change."""
     contributor = make_user("catalog-proposal-author")
     reviewer = make_user("catalog-proposal-reviewer", superuser=True)
     proposal = submit(
@@ -102,6 +106,7 @@ def test_reviewer_can_correct_before_approval_and_audit_the_change(make_user, ca
 
 @pytest.mark.django_db
 def test_rejection_requires_a_reason_and_does_not_change_target(make_user, catalog):
+    """Rejection requires a reason and does not change target."""
     contributor = make_user("catalog-reject-author")
     reviewer = make_user("catalog-reject-reviewer", superuser=True)
     original = catalog.brand.description
@@ -129,6 +134,7 @@ def test_rejection_requires_a_reason_and_does_not_change_target(make_user, catal
 
 @pytest.mark.django_db
 def test_stale_proposal_cannot_overwrite_a_newer_catalog_edit(make_user, catalog):
+    """Stale proposal cannot overwrite a newer catalog edit."""
     contributor = make_user("catalog-stale-author")
     reviewer = make_user("catalog-stale-reviewer", superuser=True)
     proposal = submit(
@@ -151,6 +157,7 @@ def test_stale_proposal_cannot_overwrite_a_newer_catalog_edit(make_user, catalog
 def test_public_proposal_form_requires_verification_and_redirects_after_post(
     make_user, catalog
 ):
+    """Public proposal form requires verification and redirects after post."""
     contributor = make_user("catalog-form-author")
     client = Client()
     client.force_login(contributor)
@@ -171,6 +178,7 @@ def test_public_proposal_form_requires_verification_and_redirects_after_post(
 
 @pytest.mark.django_db
 def test_admin_review_route_uses_the_same_approval_service(make_user, catalog):
+    """Admin review route uses the same approval service."""
     contributor = make_user("catalog-admin-author")
     reviewer = make_user("catalog-admin-reviewer", superuser=True)
     proposal = submit(

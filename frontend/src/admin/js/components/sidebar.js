@@ -4,6 +4,7 @@
 //     holding the current page opens by default (also after an htmx navigation);
 //   * collapse all and a live filter; at most one navigation group stays open;
 //   * desktop: the whole sidebar collapses to an icon rail (persisted) with tooltips; mobile: off-canvas drawer.
+//   * a collapsed desktop rail temporarily expands on pointer hover or keyboard focus without changing preference.
 //
 // Hooks: aside[data-console-sidebar][data-console-user], [data-console-sidebar-toggle] (button, anywhere in
 // the header), [data-console-sidebar-overlay] (click-away layer), li[data-console-nav-group="slug"],
@@ -18,10 +19,14 @@ import { EVENTS, debounce, emit, focusables, storage } from "../lib/util.js";
 
 const COLLAPSED_KEY = "mobofirm-console-sidebar";
 const GROUPS_KEY = "mobofirm-console-nav-groups";
-const mobileQuery = window.matchMedia("(max-width: 991.98px)");
+const mobileQuery = window.matchMedia(
+  "(max-width: 767.98px), (max-width: 991.98px) and (hover: none), (max-width: 991.98px) and (pointer: coarse)",
+);
 
 let collapsed = storage.get(COLLAPSED_KEY) === "mini";
 let drawerOpen = false;
+let pointerWithin = false;
+let focusWithin = false;
 let lastFocus = null;
 
 const sidebar = () => document.querySelector("aside[data-console-sidebar]");
@@ -31,18 +36,24 @@ const userKey = (base) => `${base}:${sidebar()?.dataset.consoleUser || "anonymou
 
 export function sidebarState() {
   const mobile = mobileQuery.matches;
-  return { mobile, collapsed: !mobile && collapsed, open: mobile && drawerOpen };
+  return {
+    mobile,
+    collapsed: !mobile && collapsed,
+    open: mobile && drawerOpen,
+    transient: !mobile && collapsed && (pointerWithin || focusWithin),
+  };
 }
 
 function apply() {
-  const { mobile, collapsed: mini, open } = sidebarState();
+  const { mobile, collapsed: mini, open, transient } = sidebarState();
   const root = document.documentElement;
   root.dataset.consoleSidebar = mobile ? (open ? "open" : "closed") : mini ? "mini" : "expanded";
   document.body.classList.toggle("sidebar-collapse", mini);
   document.body.classList.toggle("sidebar-without-hover", mini);
+  document.body.classList.toggle("sidebar-hover", transient);
   document.body.classList.toggle("sidebar-open", open);
   for (const toggle of document.querySelectorAll("[data-console-sidebar-toggle]")) {
-    toggle.setAttribute("aria-expanded", String(mobile ? open : !mini));
+    toggle.setAttribute("aria-expanded", String(mobile ? open : !mini || transient));
   }
   for (const overlay of document.querySelectorAll("[data-console-sidebar-overlay]")) {
     overlay.toggleAttribute("data-open", open);
@@ -50,6 +61,7 @@ function apply() {
   for (const region of document.querySelectorAll("main.app-main, footer.app-footer")) {
     region.toggleAttribute("inert", open);
   }
+  if (transient) hideTip();
   emit(EVENTS.sidebarChange, sidebarState());
 }
 
@@ -283,7 +295,7 @@ function hideTip() {
 }
 
 function showTip(target) {
-  if (!sidebarState().collapsed || !target.dataset.navLabel) return;
+  if (!sidebarState().collapsed || sidebarState().transient || !target.dataset.navLabel) return;
   hideTip();
   tip = document.createElement("div");
   tip.className = "c-nav-tip";
@@ -300,6 +312,15 @@ function showTip(target) {
 function onTipTarget(event) {
   const target = event.target instanceof Element ? event.target.closest("aside[data-console-sidebar] [data-nav-label]") : null;
   if (target) showTip(target);
+}
+
+function updateTransientExpansion() {
+  const root = sidebar();
+  const focusIsInside = Boolean(root?.contains(document.activeElement));
+  if (focusIsInside !== focusWithin) {
+    focusWithin = focusIsInside;
+    apply();
+  }
 }
 
 export function syncSidebar() {
@@ -361,9 +382,29 @@ export function initSidebar() {
   document.addEventListener("focusin", onTipTarget);
   document.addEventListener("mouseout", hideTip);
   document.addEventListener("focusout", hideTip);
+  const root = sidebar();
+  root?.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "touch") return;
+    pointerWithin = true;
+    apply();
+  });
+  root?.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch") return;
+    pointerWithin = false;
+    apply();
+  });
+  root?.addEventListener("focusin", () => {
+    focusWithin = true;
+    apply();
+  });
+  root?.addEventListener("focusout", () => {
+    requestAnimationFrame(updateTransientExpansion);
+  });
   window.addEventListener("scroll", hideTip, true);
   mobileQuery.addEventListener("change", () => {
     drawerOpen = false;
+    pointerWithin = false;
+    focusWithin = false;
     hideTip();
     apply();
   });

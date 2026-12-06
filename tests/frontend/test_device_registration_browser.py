@@ -1,7 +1,6 @@
 import pytest
 from allauth.account.models import EmailAddress
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import Error as PlaywrightError
@@ -9,6 +8,7 @@ from playwright.sync_api import FloatRect, Locator, sync_playwright
 
 from apps.devices.models import Device
 from apps.devices.services import hash_browser_key
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import box_of
 
 
@@ -22,7 +22,7 @@ def platform_authenticator_stub(available: bool) -> str:
 
 @pytest.mark.django_db(transaction=True)
 def test_unsupported_platform_authenticator_cannot_register_a_browser(live_server):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="browser-device-registration",
         email="browser-device-registration@example.com",
         password="SafePassword123!",
@@ -96,10 +96,10 @@ def test_unsupported_platform_authenticator_cannot_register_a_browser(live_serve
         page.get_by_text(
             "No platform authenticator is available on this device."
         ).wait_for()
-        assert (
-            dialog.get_by_role("button", name="Register this browser only").count() == 0
-        )
-        assert dialog.get_by_role("button", name="Register this device").count() == 0
+        assert not dialog.get_by_role(
+            "button", name="Register this browser only"
+        ).count()
+        assert not dialog.get_by_role("button", name="Register this device").count()
         for width, height in ((390, 844), (1365, 900)):
             page.set_viewport_size({"width": width, "height": height})
             dimensions = page.evaluate(
@@ -120,7 +120,7 @@ def test_unsupported_platform_authenticator_cannot_register_a_browser(live_serve
 
 @pytest.mark.django_db(transaction=True)
 def test_full_device_allowance_exposes_a_shortcut_to_reset_choices(live_server):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="browser-full-device-account",
         email="browser-full-device-account@example.test",
     )
@@ -193,7 +193,7 @@ def _inside(box: FloatRect, width: int, height: int, margin: int = EDGE) -> bool
 def test_device_dialog_fits_every_viewport_scrolls_drags_and_closes_on_escape(
     live_server, os_available
 ):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="browser-device-dialog-layout",
         email="browser-device-dialog-layout@example.com",
         password="Pass-12345!",
@@ -266,7 +266,7 @@ def test_device_dialog_fits_every_viewport_scrolls_drags_and_closes_on_escape(
                 assert primary.is_visible(), label
                 assert "btn-primary" in (primary.get_attribute("class") or ""), label
             else:
-                assert primary.count() == 0 or not primary.is_visible(), label
+                assert not primary.count() or not primary.is_visible(), label
                 assert dialog.get_by_text(
                     "No platform authenticator is available"
                 ).is_visible()
@@ -275,7 +275,7 @@ def test_device_dialog_fits_every_viewport_scrolls_drags_and_closes_on_escape(
             assert button.is_visible(), (label, "Not now")
             assert _inside(box_of(button), width, height, margin=0), label
             button.click(trial=True)
-            assert page.evaluate("window.scrollX + window.scrollY") == 0
+            assert not page.evaluate("window.scrollX + window.scrollY")
 
             # Only the body scrolls when the content is taller than the dialog.
             body = dialog.locator(".device-registration-dialog__body")

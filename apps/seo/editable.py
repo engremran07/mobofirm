@@ -150,14 +150,15 @@ def validate_object_value(obj: models.Model, spec: FieldSpec, value: str) -> lis
         return [f"{spec.label} can have at most {spec.max_length} characters."]
     model = type(obj)
     field = model._meta.get_field(spec.name)
-    assert isinstance(field, models.Field)
+    if not isinstance(field, models.Field):
+        raise TypeError(f"{model.__name__}.{spec.name} is not a model field.")
     candidate = copy.copy(obj)
     setattr(candidate, spec.name, text)
     try:
         field.run_validators(text)
         candidate.validate_unique()
     except ValidationError as error:
-        return [message for message in error.messages]
+        return list(error.messages)
     return []
 
 

@@ -4,15 +4,15 @@ Comprehensive tests for the generic tagging system.
 
 import uuid
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from apps.blog.models import Post
 from apps.tags.models import Tag
 from apps.tags.models_tagged_item import TaggedItem
 from apps.tags.services.tagging_service import TaggingService
+from apps.users.models import CustomUser
 
-User = get_user_model()
+User = CustomUser
 
 
 def unique_name(base):
@@ -324,8 +324,6 @@ class TaggedItemModelTest(TestCase):
     """Test the TaggedItem model directly"""
 
     def setUp(self):
-        import uuid
-
         self.unique_suffix = str(uuid.uuid4())[:8]
         self.user = User.objects.create_user(
             email=f"test-{self.unique_suffix}@test.com",

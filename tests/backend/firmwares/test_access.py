@@ -45,6 +45,7 @@ GATE_OFF = {
 
 @pytest.fixture(name="storage")
 def storage_fixture(settings):
+    """Provide storage."""
     with tempfile.TemporaryDirectory() as directory:
         settings.FIRMWARE_STORAGE_ROOT = Path(directory)
         for name, value in GATE_OFF.items():
@@ -54,6 +55,8 @@ def storage_fixture(settings):
 
 @pytest.fixture(name="make_firmware")
 def make_firmware_fixture(catalog, storage):
+    """Provide a firmware factory."""
+
     def factory(name="file.zip", *, tier=AccessTier.FREE, price=None, **extra):
         path = storage / name
         path.write_bytes(b"firmware-bytes")
@@ -75,6 +78,7 @@ def make_firmware_fixture(catalog, storage):
 
 
 def paths(firmware):
+    """Return paths."""
     kwargs = {"firmware_type": "official", "firmware_id": str(firmware.pk)}
     return {
         "detail": reverse("firmwares:firmware_detail", kwargs=kwargs),
@@ -84,6 +88,7 @@ def paths(firmware):
 
 
 def client_for(user):
+    """Return client for."""
     client = Client()
     client.force_login(user)
     return client
@@ -94,8 +99,11 @@ def client_for(user):
 
 @pytest.mark.django_db
 class TestDecisions:
+    """Decisions tests."""
+
     @pytest.mark.usefixtures("shop")
     def test_free_files_are_open_to_anonymous_visitors(self, make_firmware):
+        """Free files are open to anonymous visitors."""
         decision = check_download_access(None, make_firmware())
 
         assert decision.allowed
@@ -104,6 +112,7 @@ class TestDecisions:
     def test_free_files_need_the_allowance_of_signed_in_users(
         self, make_firmware, make_user, shop
     ):
+        """Free files need the allowance of signed in users."""
         user = make_user("free-user")
         firmware = make_firmware()
         assert check_download_access(user, firmware).allowed
@@ -117,6 +126,7 @@ class TestDecisions:
 
     @pytest.mark.usefixtures("shop")
     def test_paid_files_ask_anonymous_visitors_to_sign_in(self, make_firmware):
+        """Paid files ask anonymous visitors to sign in."""
         decision = check_download_access(
             None, make_firmware(tier=AccessTier.PAID, price=PRICE)
         )
@@ -127,6 +137,7 @@ class TestDecisions:
     def test_paid_files_require_a_purchase_for_that_exact_file(
         self, make_firmware, make_user, shop
     ):
+        """Paid files require a purchase for that exact file."""
         user = make_user("buyer")
         paid = make_firmware("paid.zip", tier=AccessTier.PAID, price=PRICE)
         other = make_firmware("other.zip", tier=AccessTier.PAID, price=PRICE)
@@ -146,6 +157,7 @@ class TestDecisions:
     def test_a_paid_file_without_an_approved_price_cannot_be_bought(
         self, make_firmware, make_user
     ):
+        """A paid file without an approved price cannot be bought."""
         decision = check_download_access(
             make_user("early"), make_firmware(tier=AccessTier.PAID, price=None)
         )
@@ -157,6 +169,7 @@ class TestDecisions:
         )
 
     def test_featured_files_need_featured_access(self, make_firmware, make_user, shop):
+        """Featured files need featured access."""
         member, visitor = make_user("member"), make_user("visitor")
         shop.featured_users.add(member.pk)
         featured = make_firmware(tier=AccessTier.FEATURED)
@@ -169,6 +182,7 @@ class TestDecisions:
     def test_without_the_shop_paid_and_featured_files_stay_locked(
         self, make_firmware, make_user, optional_modules
     ):
+        """Without the shop paid and featured files stay locked."""
         optional_modules[access.ENTITLEMENTS_MODULE] = None
         user = make_user("no-shop")
 
@@ -185,6 +199,7 @@ class TestDecisions:
 
     @pytest.mark.usefixtures("shop")
     def test_a_file_already_served_stays_downloadable(self, make_firmware, make_user):
+        """A file already served stays downloadable."""
         user = make_user("returning")
         paid = make_firmware(tier=AccessTier.PAID, price=PRICE)
         record_served_download(user, paid, tier=AccessTier.PAID, charged_quota=True)
@@ -196,6 +211,7 @@ class TestDecisions:
     def test_the_shop_module_is_optional_and_only_its_absence_is_tolerated(
         self, monkeypatch
     ):
+        """The shop module is optional and only its absence is tolerated."""
         assert access.optional_module("apps.shop.entitlements_missing_probe") is None
         monkeypatch.setattr(
             access,
@@ -208,6 +224,7 @@ class TestDecisions:
     def test_sellers_are_recognised_through_the_marketplace_seam(
         self, make_user, sellers, optional_modules
     ):
+        """Sellers are recognised through the marketplace seam."""
         seller, buyer = make_user("seller"), make_user("buyer2")
         sellers.add(seller.pk)
 
@@ -223,9 +240,12 @@ class TestDecisions:
 
 @pytest.mark.django_db
 class TestServedDownload:
+    """Served download tests."""
+
     def test_recording_is_idempotent_and_never_charges_twice(
         self, make_firmware, make_user
     ):
+        """Recording is idempotent and never charges twice."""
         user = make_user("reader")
         firmware = make_firmware(tier=AccessTier.PAID, price=PRICE)
 
@@ -247,6 +267,7 @@ class TestServedDownload:
         assert row.content_type == ContentType.objects.get_for_model(OfficialFirmware)
 
     def test_anonymous_downloads_are_not_recorded(self, make_firmware):
+        """Anonymous downloads are not recorded."""
         assert (
             record_served_download(
                 None, make_firmware(), tier=AccessTier.FREE, charged_quota=False
@@ -258,6 +279,7 @@ class TestServedDownload:
     def test_finalizing_charges_the_allowance_once(
         self, make_firmware, make_user, shop
     ):
+        """Finalizing charges the allowance once."""
         user = make_user("charged")
         firmware = make_firmware()
 
@@ -268,6 +290,7 @@ class TestServedDownload:
         assert ServedDownload.objects.get().charged_quota
 
     def test_a_failed_charge_records_nothing(self, make_firmware, make_user, shop):
+        """A failed charge records nothing."""
         shop.fail_consume = True
 
         with pytest.raises(PermissionDenied):
@@ -278,6 +301,7 @@ class TestServedDownload:
     def test_without_the_shop_nothing_is_charged_but_the_file_is_recorded(
         self, make_firmware, make_user, optional_modules
     ):
+        """Without the shop nothing is charged but the file is recorded."""
         optional_modules[access.ENTITLEMENTS_MODULE] = None
 
         row = finalize_served_download(make_user("plain"), make_firmware())
@@ -290,15 +314,18 @@ class TestServedDownload:
 
 @pytest.mark.django_db
 class TestDownloadGate:
+    """Download gate tests."""
+
     @pytest.mark.usefixtures("shop")
     def test_a_locked_file_never_issues_a_token(self, make_firmware, make_user):
+        """A locked file never issues a token."""
         firmware = make_firmware(tier=AccessTier.PAID, price=PRICE)
         client = client_for(make_user("locked"))
 
         response = client.get(paths(firmware)["page"])
 
         assert response.status_code == 302
-        assert response.url == paths(firmware)["detail"]
+        assert response["Location"] == paths(firmware)["detail"]
         from apps.firmwares.models import DownloadToken
 
         assert not DownloadToken.objects.exists()
@@ -306,6 +333,7 @@ class TestDownloadGate:
     def test_the_start_endpoint_re_checks_access_after_a_token_was_issued(
         self, make_firmware, make_user, shop
     ):
+        """The start endpoint re checks access after a token was issued."""
         user = make_user("revoked")
         firmware = make_firmware(tier=AccessTier.PAID, price=PRICE)
         shop.purchased.add((user.pk, firmware.pk))
@@ -322,12 +350,13 @@ class TestDownloadGate:
         )
 
         assert response.status_code == 302
-        assert response.url == paths(firmware)["detail"]
+        assert response["Location"] == paths(firmware)["detail"]
         assert not ServedDownload.objects.exists()
 
     def test_the_signed_local_link_re_checks_access_before_serving(
         self, make_firmware, make_user, shop, rf
     ):
+        """The signed local link re checks access before serving."""
         user = make_user("serve-denied")
         firmware = make_firmware(tier=AccessTier.PAID, price=PRICE)
         shop.purchased.add((user.pk, firmware.pk))
@@ -336,6 +365,7 @@ class TestDownloadGate:
         token = create_download_token(firmware, request)
         consume_download_token(token.token, firmware, request)
         link = generate_signed_url(firmware, token)
+        assert link is not None
         shop.purchased.clear()
 
         denied = client_for(user).get(link)
@@ -350,6 +380,7 @@ class TestDownloadGate:
     def test_a_purchaser_downloads_end_to_end_and_it_is_recorded(
         self, make_firmware, make_user, shop
     ):
+        """A purchaser downloads end to end and it is recorded."""
         user = make_user("full-flow")
         firmware = make_firmware(tier=AccessTier.PAID, price=PRICE)
         shop.purchased.add((user.pk, firmware.pk))
@@ -363,7 +394,7 @@ class TestDownloadGate:
                 "sig": sign_token(page.context["download_token"]),
             },
         )
-        served = client.get(start.url)
+        served = client.get(start["Location"])
         served.close()
 
         assert served.status_code == 200
@@ -380,12 +411,14 @@ class TestDownloadGate:
     def test_an_external_redirect_is_gated_and_recorded(
         self, make_user, shop, settings
     ):
+        """An external redirect is gated and recorded."""
         settings.FIRMWARE_EXTERNAL_URL_ALLOWED_HOSTS = ["downloads.example.invalid"]
         user = make_user("external")
         firmware = OfficialFirmware.objects.create(
             original_file_name="ext.zip",
             source_type="external",
             external_url="https://downloads.example.invalid/ext.zip",
+            file_size=1024,
             is_verified=True,
             access_tier=AccessTier.FEATURED,
         )
@@ -402,15 +435,19 @@ class TestDownloadGate:
             },
         )
 
-        assert denied.status_code == 302 and denied.url == paths(firmware)["detail"]
+        assert (
+            denied.status_code == 302
+            and denied["Location"] == paths(firmware)["detail"]
+        )
         assert start.status_code == 302
-        assert start.url == "https://downloads.example.invalid/ext.zip"
+        assert start["Location"] == "https://downloads.example.invalid/ext.zip"
         assert ServedDownload.objects.get().tier == "featured"
 
     @pytest.mark.usefixtures("shop")
     def test_free_anonymous_downloads_still_work_and_are_not_recorded(
         self, make_firmware
     ):
+        """Free anonymous downloads still work and are not recorded."""
         firmware = make_firmware()
         client = Client()
         page = client.get(paths(firmware)["page"])
@@ -435,10 +472,13 @@ class TestDownloadGate:
 
 @pytest.mark.django_db
 class TestTierPages:
+    """Tier pages tests."""
+
     @pytest.mark.usefixtures("shop")
     def test_the_detail_page_shows_each_locked_state_with_its_call_to_action(
         self, make_firmware, make_user
     ):
+        """The detail page shows each locked state with its call to action."""
         paid = make_firmware("paid.zip", tier=AccessTier.PAID, price=PRICE)
         featured = make_firmware("feat.zip", tier=AccessTier.FEATURED)
         user = make_user("viewer")
@@ -463,6 +503,7 @@ class TestTierPages:
 
     @pytest.mark.usefixtures("shop")
     def test_unlocked_files_show_the_download_button(self, make_firmware, make_user):
+        """Unlocked files show the download button."""
         free = make_firmware()
 
         response = client_for(make_user("free-viewer")).get(paths(free)["detail"])
@@ -472,6 +513,7 @@ class TestTierPages:
 
     @pytest.mark.usefixtures("shop")
     def test_the_browse_table_shows_tier_badges(self, make_firmware):
+        """The browse table shows tier badges."""
         make_firmware("a.zip")
         make_firmware("b.zip", tier=AccessTier.PAID, price=PRICE)
         make_firmware("c.zip", tier=AccessTier.FEATURED)
@@ -489,7 +531,10 @@ class TestTierPages:
 
 @pytest.mark.django_db
 class TestPackageCaps:
+    """Package caps tests."""
+
     def start_session(self, user, firmware, *, minutes_ago=0, status="started"):
+        """Start session."""
         request = RequestFactory().get("/")
         request.user = user
         token = create_download_token(firmware, request)
@@ -501,6 +546,7 @@ class TestPackageCaps:
     def test_the_concurrent_download_cap_blocks_a_new_download(
         self, make_firmware, make_user, shop
     ):
+        """The concurrent download cap blocks a new download."""
         user = make_user("busy")
         shop.max_concurrent = 1
         running = make_firmware("running.zip")
@@ -514,6 +560,7 @@ class TestPackageCaps:
     def test_the_cap_also_applies_to_files_already_served(
         self, make_firmware, make_user, shop
     ):
+        """The cap also applies to files already served."""
         user = make_user("busy2")
         shop.max_concurrent = 1
         served = make_firmware("served.zip")
@@ -528,6 +575,7 @@ class TestPackageCaps:
     def test_stale_and_finished_sessions_do_not_count(
         self, make_firmware, make_user, shop, minutes_ago, status
     ):
+        """Stale and finished sessions do not count."""
         user = make_user("idle")
         shop.max_concurrent = 1
         self.start_session(
@@ -538,6 +586,7 @@ class TestPackageCaps:
 
     @pytest.mark.usefixtures("shop")
     def test_no_cap_means_no_limit(self, make_firmware, make_user):
+        """No cap means no limit."""
         user = make_user("free-runner")
         self.start_session(user, make_firmware("running.zip"))
 
@@ -546,6 +595,7 @@ class TestPackageCaps:
     def test_ad_free_packages_skip_the_ad_gate(
         self, make_firmware, make_user, shop, settings
     ):
+        """Ad free packages skip the ad gate."""
         settings.FIRMWARE_DOWNLOAD_GATE_ENABLED = True
         settings.FIRMWARE_DOWNLOAD_AD_GATE_ENABLED = True
         member = make_user("adfree")

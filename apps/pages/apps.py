@@ -1,3 +1,5 @@
+"""Django application startup wiring for CMS pages."""
+
 from importlib import import_module
 
 from django.apps import AppConfig

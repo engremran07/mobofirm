@@ -1,3 +1,5 @@
+"""Staff views for firmware storage health and verification actions."""
+
 from __future__ import annotations
 
 from typing import Any

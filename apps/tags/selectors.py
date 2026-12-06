@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Annotated, TypedDict
 
 from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.tags.models import Tag
 
 if TYPE_CHECKING:
-    from django_stubs_ext import WithAnnotations
+    from django_stubs_ext.annotations import Annotations
 
 
 class LiveCountAnnotation(TypedDict):
@@ -38,8 +38,12 @@ def public_tags() -> QuerySet[Tag]:
 
 def with_live_post_counts(
     tags: QuerySet[Tag],
-) -> QuerySet[WithAnnotations[Tag, LiveCountAnnotation]]:
-    """Annotate ``live_count`` with the number of published posts using each tag."""
+) -> QuerySet[Annotated[Tag, Annotations[LiveCountAnnotation]]]:
+    """Annotate ``live_count`` with the number of published posts using each tag.
+
+    This is ``WithAnnotations[Tag, LiveCountAnnotation]`` spelled out: Pyright
+    reads only the model parameter of that alias, mypy's Django plugin reads both.
+    """
     live = Q(posts__status="published", posts__publish_at__lte=timezone.now())
     return tags.annotate(live_count=Count("posts", filter=live, distinct=True))
 

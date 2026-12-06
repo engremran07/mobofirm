@@ -31,6 +31,7 @@ from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_GET
 
 from apps.core.app_service import AppService
+from apps.core.permissions import user_has_perm
 
 logger = logging.getLogger(__name__)
 
@@ -435,7 +436,9 @@ def build_kpis(metrics: dict[str, Any], user: Any | None = None) -> list[Kpi]:
 def visible_kpis(request: HttpRequest, metrics: dict[str, Any]) -> list[Kpi]:
     """The KPIs whose underlying model the user may view."""
     user = request.user
-    return [kpi for kpi in build_kpis(metrics, user) if user.has_perm(kpi.permission)]
+    return [
+        kpi for kpi in build_kpis(metrics, user) if user_has_perm(user, kpi.permission)
+    ]
 
 
 # -- Lazily loaded dashboard panels ------------------------------------------------
@@ -455,7 +458,9 @@ class Widget:
 
     def allowed(self, request: HttpRequest) -> bool:
         user = request.user
-        return not self.permissions or any(user.has_perm(p) for p in self.permissions)
+        return not self.permissions or any(
+            user_has_perm(user, p) for p in self.permissions
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -518,7 +523,7 @@ def _quick_actions(request: HttpRequest) -> list[QuickAction]:
     return [
         QuickAction(title, icon, url)
         for title, icon, url, permission in candidates
-        if url and user.has_perm(permission)
+        if url and user_has_perm(user, permission)
     ]
 
 
@@ -530,7 +535,7 @@ def _changelist_or_none(label: str, query: str = "") -> str | None:
 
 
 def _overview(request: HttpRequest, metrics: dict[str, Any]) -> dict[str, Any]:
-    """Headline numbers: what is waiting, what is failing, and how the site is growing."""
+    """Headline what is waiting, failing, and how the site is growing."""
     kpis = visible_kpis(request, metrics)
     waiting = [k for k in kpis if k.variant == "warning" and k.value]
     failing = [k for k in kpis if k.variant == "danger" and k.value]
@@ -549,7 +554,7 @@ _VARIANT_ORDER = {"danger": 0, "warning": 1, "info": 2, "success": 3}
 
 
 def _attention(request: HttpRequest, metrics: dict[str, Any]) -> dict[str, Any]:
-    """Queues that hold work, most urgent first, plus counters that could not be read."""
+    """Show urgent queues and counters that could not be read."""
     kpis = visible_kpis(request, metrics)
     actionable = [k for k in kpis if k.variant in {"warning", "danger"} and k.value]
     actionable.sort(key=lambda k: (_VARIANT_ORDER[k.variant], -int(k.value or 0)))
@@ -572,7 +577,7 @@ def _activity(request: HttpRequest, metrics: dict[str, Any]) -> dict[str, Any]:
     """Newest sign-ups, orders and firmware uploads merged into one timeline."""
     user = request.user
     entries: list[dict[str, Any]] = []
-    if user.has_perm("firmwares.view_pendingfirmware"):
+    if user_has_perm(user, "firmwares.view_pendingfirmware"):
         for row in metrics["recent_pending_firmware"]:
             url = _safe_reverse("admin:firmwares_pendingfirmware_change", row["pk"])
             entries.append(
@@ -584,7 +589,7 @@ def _activity(request: HttpRequest, metrics: dict[str, Any]) -> dict[str, Any]:
                     "when": row["when"],
                 }
             )
-    if user.has_perm("users.view_customuser"):
+    if user_has_perm(user, "users.view_customuser"):
         for row in metrics["recent_signups"]:
             entries.append(
                 {
@@ -595,7 +600,7 @@ def _activity(request: HttpRequest, metrics: dict[str, Any]) -> dict[str, Any]:
                     "when": row["when"],
                 }
             )
-    if user.has_perm("shop.view_order"):
+    if user_has_perm(user, "shop.view_order"):
         for row in metrics["recent_orders"]:
             entries.append(
                 {
@@ -669,7 +674,12 @@ def dashboard_page_context(request: HttpRequest) -> dict[str, Any]:
     """Everything the dashboard index needs without touching the metrics cache."""
     now = timezone.localtime()
     user = request.user
-    full_name = user.get_full_name() if user.is_authenticated else ""
+    get_full_name = getattr(user, "get_full_name", None)
+    full_name = (
+        str(get_full_name())
+        if user.is_authenticated and callable(get_full_name)
+        else ""
+    )
     name = ((full_name or user.get_username()).split() or ["there"])[0]
     return {
         "greeting": _greeting(now.hour),
@@ -693,7 +703,7 @@ def dashboard_page_context(request: HttpRequest) -> dict[str, Any]:
 
 
 def dashboard_callback(request: HttpRequest, context: dict[str, Any]) -> dict[str, Any]:
-    """Merge the dashboard page data into the admin index context (see ``MobofirmAdminSite``)."""
+    """Merge dashboard data into the ``MobofirmAdminSite`` index context."""
     return {**context, **dashboard_page_context(request)}
 
 

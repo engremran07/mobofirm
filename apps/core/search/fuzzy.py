@@ -73,7 +73,7 @@ def edit_distance(left: str, right: str, limit: int) -> int:
 def similarity(left: str, right: str) -> float:
     """0..1 closeness of two folded strings (1 when equal)."""
     longest = max(len(left), len(right))
-    if longest == 0:
+    if not longest:
         return 1.0
     distance = edit_distance(left, right, longest)
     return max(0.0, 1.0 - distance / longest)

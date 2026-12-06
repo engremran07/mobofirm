@@ -169,7 +169,7 @@ def test_teaser_buy_dialog_then_full_article(live_server):
         assert dims["document"] <= dims["viewport"] + 1
         context.close()
 
-    assert native == []
+    assert not native
     assert shop.purchases == [f"blog-featured:{reader.pk}:{post.pk}"]
     assert not failures, "\n".join(failures)
 
@@ -214,7 +214,7 @@ def test_request_staff_approval_bounty_solution_and_publication(live_server):
             "Pending review"
         )
         request_url = asker_page.url
-        assert asker_page.get_by_text("Add a bounty").count() == 0
+        assert not asker_page.get_by_text("Add a bounty").count()
 
         # 2. Staff approve it in the review queue (console dialog action).
         pk = int(request_url.rstrip("/").rsplit("/", 1)[1])
@@ -290,7 +290,7 @@ def test_request_staff_approval_bounty_solution_and_publication(live_server):
         for page in (asker_page, staff_page, funder_page, hunter_page):
             page.context.close()
 
-    assert native == []
+    assert not native
     assert not failures, "\n".join(failures)
     solution = Post.objects.get(guide_request__pk=pk)
     assert GuideRequest.objects.get().status == GuideRequest.Status.FULFILLED
@@ -337,7 +337,7 @@ def test_search_related_articles_article_button_and_hunter_context(live_server):
         dismiss_dialogs(asker_page, native)
         asker_page.goto(f"{live_server.url}/blog/requests/new/")
         ready(asker_page)
-        assert asker_page.get_by_test_id("guide-continue").count() == 0
+        assert not asker_page.get_by_test_id("guide-continue").count()
         asker_page.get_by_label("Model code").fill("X6836")
         results = asker_page.get_by_test_id("guide-result")
         expect(asker_page.get_by_test_id("guide-continue")).to_be_visible()
@@ -404,7 +404,7 @@ def test_search_related_articles_article_button_and_hunter_context(live_server):
         for page in (asker_page, staff_page, hunter_page):
             page.context.close()
 
-    assert native == []
+    assert not native
     assert not failures, "\n".join(failures)
     saved = GuideRequest.objects.get(pk=pk)
     assert saved.related_post == article

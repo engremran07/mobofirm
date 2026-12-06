@@ -64,7 +64,7 @@ import hmac
 import logging
 import secrets
 import smtplib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final
@@ -74,7 +74,6 @@ from allauth.socialaccount.models import SocialAccount
 from django.apps import apps as django_apps
 from django.conf import settings
 from django.contrib.admin.models import LogEntry
-from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
 from django.core.exceptions import (
@@ -357,7 +356,10 @@ def collect_blockers(user: CustomUser) -> dict[str, list[str]]:
     for label in installed_app_labels():
         check = AppService.export(label, BLOCKERS_EXPORT)
         if callable(check):
-            reasons = [str(reason) for reason in check(user) or ()]
+            found = check(user) or ()
+            if not isinstance(found, Iterable):
+                raise TypeError(f"{label}.{BLOCKERS_EXPORT} must return an iterable.")
+            reasons = [str(reason) for reason in found]
             if reasons:
                 blockers[label] = reasons
     return blockers
@@ -478,7 +480,7 @@ def execute_erasure(erasure_id: int) -> AccountErasure:
             erasure = AccountErasure.objects.select_for_update().get(pk=erasure_id)
             if erasure.status != AccountErasure.Status.SCHEDULED:
                 return erasure
-            user = get_user_model().objects.select_for_update().get(pk=erasure.user_pk)
+            user = CustomUser.objects.select_for_update().get(pk=erasure.user_pk)
             now = timezone.now()
             original_email = user.email
             receipt: dict[str, Any] = {}
@@ -573,7 +575,7 @@ def anonymize_account(
         raise ErasureRefused("reason_required")
     now = timezone.now()
     with transaction.atomic():
-        locked = get_user_model().objects.select_for_update().get(pk=user.pk)
+        locked = CustomUser.objects.select_for_update().get(pk=user.pk)
         if not locked.anonymized_at:
             refusal = refusal_reason(locked)
             if refusal:
@@ -629,7 +631,7 @@ def start_self_service_erasure(
     """
     now = timezone.now()
     with transaction.atomic():
-        locked = get_user_model().objects.select_for_update().get(pk=user.pk)
+        locked = CustomUser.objects.select_for_update().get(pk=user.pk)
         refusal = refusal_reason(locked)
         if refusal:
             raise ErasureRefused(refusal)

@@ -198,6 +198,7 @@ class PackageTierAdmin(ModelAdmin):
                 "fields": (
                     ("fair_daily_files", "fair_daily_size"),
                     ("fair_monthly_files", "fair_monthly_size"),
+                    "external_downloads_per_window",
                     "max_concurrent_downloads",
                     "cooldown_seconds",
                 ),
@@ -301,7 +302,7 @@ class PackageTierAdmin(ModelAdmin):
             return HttpResponse(str(_("Enter a valid price.")))
         if not amount.is_finite() or amount < 0 or amount > MAX_PRICE:
             return HttpResponse(str(_("Enter a valid price.")))
-        if amount == 0:
+        if not amount:
             return HttpResponse(str(_("Free")))
         return HttpResponse(escape(wallet_gateway.price_label(amount)))
 
@@ -576,6 +577,7 @@ class UserPackageAdmin(ModelAdmin):
 
 @register(PackageQuotaOverride)
 class PackageQuotaOverrideAdmin(ModelAdmin):
+    allow_bulk_delete = True
     list_display = ("user_package", "reason", "granted_by", "expires_at")
     list_filter = (("expires_at", RangeDateTimeFilter),)
     search_fields = (
@@ -671,6 +673,7 @@ OVERRIDE_STATE_BADGES = {"Active": "success", "Expired": "warning", "Revoked": "
 class UserQuotaOverrideAdmin(ModelAdmin):
     """One account's exception to its package: wins over the package and free default."""
 
+    allow_bulk_delete = True
     list_display = (
         "user",
         "summary_display",
@@ -853,6 +856,11 @@ class OrderAdmin(NoAddModelAdmin):
     actions = ("mark_paid", "cancel_orders")
     actions_row = ("mark_order_paid", "cancel_order", "refund_paid_order")
     actions_detail = ("mark_order_paid", "cancel_order", "refund_paid_order")
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Order | None = None
+    ) -> bool:
+        return False
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Order]:
         return super().get_queryset(request).prefetch_related("items__package")

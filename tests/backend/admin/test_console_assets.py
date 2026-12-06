@@ -48,6 +48,7 @@ def _render(settings: Any, manifest_path: Path) -> str:
 def test_tag_resolves_hashed_assets_from_manifest(
     settings: Any, tmp_path: Path
 ) -> None:
+    """Tag resolves hashed assets from manifest."""
     html = _render(settings, _write_manifest(tmp_path / "manifest.json", MANIFEST))
 
     assert 'href="/static/build/admin/assets/console-styles-AAA111.css"' in html
@@ -60,6 +61,7 @@ def test_tag_resolves_hashed_assets_from_manifest(
 
 
 def test_tag_emits_no_inline_code_and_no_cdn(settings: Any, tmp_path: Path) -> None:
+    """Tag emits no inline code and no CDN."""
     html = _render(settings, _write_manifest(tmp_path / "manifest.json", MANIFEST))
 
     assert "http://" not in html
@@ -72,6 +74,7 @@ def test_tag_emits_no_inline_code_and_no_cdn(settings: Any, tmp_path: Path) -> N
 
 
 def test_missing_manifest_fails_loudly(settings: Any, tmp_path: Path) -> None:
+    """Missing manifest fails loudly."""
     with pytest.raises(ConsoleAssetsError, match="npm run build:admin"):
         _render(settings, tmp_path / "absent.json")
 
@@ -82,6 +85,7 @@ def test_missing_manifest_fails_loudly(settings: Any, tmp_path: Path) -> None:
 def test_malformed_manifest_fails_loudly(
     settings: Any, tmp_path: Path, content: str
 ) -> None:
+    """Malformed manifest fails loudly."""
     path = tmp_path / "manifest.json"
     path.write_text(content, encoding="utf-8")
     with pytest.raises(ConsoleAssetsError):
@@ -91,6 +95,7 @@ def test_malformed_manifest_fails_loudly(
 def test_entry_without_file_or_unknown_import_fails_loudly(
     settings: Any, tmp_path: Path
 ) -> None:
+    """Entry without file or unknown import fails loudly."""
     bad_import = {
         "main.js": {"file": "assets/m.js", "isEntry": True, "imports": ["_gone.js"]}
     }
@@ -104,6 +109,7 @@ def test_entry_without_file_or_unknown_import_fails_loudly(
 def test_manifest_changes_are_picked_up_without_restart(
     settings: Any, tmp_path: Path
 ) -> None:
+    """Manifest changes are picked up without restart."""
     path = _write_manifest(tmp_path / "manifest.json", MANIFEST)
     assert "console-main-BBB222.js" in _render(settings, path)
 
@@ -125,6 +131,7 @@ def test_manifest_changes_are_picked_up_without_restart(
     ],
 )
 def test_offline_check_flags_remote_assets(url: str) -> None:
+    """Offline check flags remote assets."""
     assert is_remote_asset(url)
 
 
@@ -137,17 +144,20 @@ def test_offline_check_flags_remote_assets(url: str) -> None:
     ],
 )
 def test_offline_check_allows_namespaces_and_doc_links(url: str) -> None:
+    """Offline check allows namespaces and doc links."""
     assert not is_remote_asset(url)
 
 
 def test_offline_check_flags_css_remote_imports(tmp_path: Path) -> None:
+    """Offline check flags CSS remote imports."""
     css = tmp_path / "console.css"
     css.write_text(
         "@import url(https://fonts.googleapis.com/css?family=Inter);", encoding="utf-8"
     )
     assert scan_file(css)
     css.write_text(
-        ".a{background:url(data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E)}",
+        ".a{background:url(data:image/svg+xml,"
+        "%3Csvg xmlns='http://www.w3.org/2000/svg'%3E)}",
         encoding="utf-8",
     )
     assert not scan_file(css)

@@ -1,6 +1,29 @@
-{# Contract: guides (FlashingGuide-like list with post, template, optional brand/model), show_type (optional). Flashing guide links with a type label. #}
+{# Contract: guides have attached current catalog relationships from driver_catalog. #}
 <ul class="cat-linklist">
-  {% for guide in guides %}
-    <li><a href="{{ guide.post.get_absolute_url }}"><i data-lucide="book-open" aria-hidden="true"></i><span>{{ guide.post.title }}{% if guide.template %}<small>{{ guide.template.get_guide_type_display }}</small>{% endif %}</span></a></li>
-  {% endfor %}
+    {% for guide in guides %}
+        <li>
+            <a href="{{ guide.post.get_absolute_url }}"><i data-lucide="book-open" aria-hidden="true"></i><span>{{ guide.post.title }}{% if guide.template %}<small>{{ guide.template.get_guide_type_display }}</small>{% endif %}</span></a>
+            {% if guide.related_models %}
+                <small class="d-block ms-4 mt-1">Models:
+                    {% for model in guide.related_models %}<a href="{% url 'firmwares:model_detail' brand_slug=model.brand.slug model_slug=model.slug %}">{{ model.brand.name }} {{ model.display_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                </small>
+            {% endif %}
+            {% if guide.related_variants %}
+                <small class="d-block ms-4 mt-1">Variants:
+                    {% for variant in guide.related_variants %}<a href="{% url 'firmwares:model_detail' brand_slug=variant.model.brand.slug model_slug=variant.model.slug %}#variant-{{ variant.slug }}">{{ variant.model.display_name }} · {{ variant.name }}{% if variant.model_code %} ({{ variant.model_code }}){% endif %}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                </small>
+            {% endif %}
+            {% if guide.related_chipsets %}
+                <small class="d-block ms-4 mt-1">Chipsets:
+                    {% for chipset in guide.related_chipsets %}<a href="{% url 'firmwares:chipset_detail' slug=chipset.slug %}">{{ chipset.display_name }}</a> · <a href="{{ chipset.vendor.get_absolute_url }}">{{ chipset.vendor.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                </small>
+            {% endif %}
+            {% if guide.driver_sources %}<small class="d-block ms-4 mt-1">Driver sources:
+                {% for driver in guide.driver_sources %}<a href="{{ driver.get_absolute_url }}">{{ driver.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+            </small>{% endif %}
+            {% if guide.related_tools %}<small class="d-block ms-4 mt-1">Tools:
+                {% for tool in guide.related_tools %}<a href="{% url 'firmwares:flashing_tool_detail' slug=tool.slug %}">{{ tool.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+            </small>{% endif %}
+        </li>
+    {% endfor %}
 </ul>

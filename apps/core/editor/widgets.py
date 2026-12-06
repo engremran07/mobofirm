@@ -12,16 +12,21 @@ import json
 from typing import Any
 
 from django import forms
-from django.templatetags.static import static
 from django.urls import NoReverseMatch, reverse
 from django.utils.html import escape, format_html, linebreaks
 from django.utils.safestring import SafeString
+
+from apps.core.templatetags.public_assets import (
+    public_asset_styles,
+    public_asset_url,
+)
 
 from .sanitizer import HTML_HINT
 from .spec import ProfileSpec, get_profile
 
 UPLOAD_URL_NAME = "site_settings:editor_upload"
-LOADER_ASSET = "build/editor.js"
+LOADER_ASSET = "frontend/src/editor.js"
+CORE_ASSET = "frontend/src/editor-core.js"
 
 
 def upload_url() -> str:
@@ -43,6 +48,10 @@ def client_config(spec: ProfileSpec, visible_limit: int = 0) -> dict[str, Any]:
         "profile": spec.key,
         "features": sorted(spec.features),
         "videoProviders": list(spec.video_providers) if spec.video_enabled else [],
+        "assets": {
+            "core": public_asset_url(CORE_ASSET),
+            "stylesheets": public_asset_styles(CORE_ASSET),
+        },
         "upload": {
             "enabled": bool(endpoint),
             "url": endpoint,
@@ -108,6 +117,6 @@ class RichTextWidget(forms.Textarea):
         if not get_profile(self.profile).enabled:
             return markup
         loader = format_html(
-            '<script type="module" src="{}"></script>', static(LOADER_ASSET)
+            '<script type="module" src="{}"></script>', public_asset_url(LOADER_ASSET)
         )
         return SafeString(f"{markup}{loader}")

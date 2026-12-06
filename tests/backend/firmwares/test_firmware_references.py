@@ -51,6 +51,7 @@ TYPE_PARAMS = [pytest.param(key, cls, id=key) for key, cls in PUBLIC_FIRMWARE_TY
 
 
 def make(cls, catalog, name):
+    """Make."""
     return cls.objects.create(
         original_file_name=name,
         stored_file_path=f"/files/{name}",
@@ -100,7 +101,10 @@ def attach_everything(firmware, key, user):
 
 @pytest.mark.django_db
 class TestTypedReference:
+    """Typed reference tests."""
+
     def test_the_key_rule_matches_the_catalogue_type_table(self):
+        """The key rule matches the catalogue type table."""
         assert {cls: type_key_for(cls) for _key, cls in PUBLIC_FIRMWARE_TYPES} == (
             TYPE_KEY_BY_CLASS
         )
@@ -109,6 +113,7 @@ class TestTypedReference:
     def test_the_reference_is_the_concrete_table_and_the_catalogue_key(
         self, catalog, key, cls
     ):
+        """The reference is the concrete table and the catalogue key."""
         firmware = make(cls, catalog, f"{key}.zip")
 
         assert type_key_for(firmware) == key
@@ -123,6 +128,7 @@ class TestTypedReference:
 
     @pytest.mark.parametrize(("key", "cls"), TYPE_PARAMS)
     def test_a_token_resolves_back_to_the_same_row(self, catalog, key, cls):
+        """A token resolves back to the same row."""
         firmware = make(cls, catalog, f"{key}-token.zip")
         token = DownloadToken.objects.create(
             firmware=firmware, expires_at=timezone.now() + timedelta(hours=1)
@@ -134,10 +140,13 @@ class TestTypedReference:
 
 @pytest.mark.django_db
 class TestDeletingFirmware:
+    """Deleting firmware tests."""
+
     @pytest.mark.parametrize(("key", "cls"), TYPE_PARAMS)
     def test_no_live_row_survives_the_delete_and_history_is_kept(
         self, catalog, make_user, key, cls
     ):
+        """No live row survives the delete and history is kept."""
         user = make_user(f"u-{key}")
         firmware = make(cls, catalog, f"{key}-gone.zip")
         bystander = make(cls, catalog, f"{key}-stays.zip")
@@ -173,6 +182,7 @@ class TestDeletingFirmware:
         assert AccessChangeRequest.objects.get(object_id=bystander.pk).is_pending
 
     def test_purging_twice_is_a_no_op(self, catalog, make_user):
+        """Purging twice is a no op."""
         user = make_user("twice")
         firmware = make(PUBLIC_FIRMWARE_TYPES[0][1], catalog, "twice.zip")
         attach_everything(firmware, "official", user)
@@ -184,6 +194,7 @@ class TestDeletingFirmware:
         assert set(again.values()) == {0}
 
     def test_ids_of_other_types_are_not_confused(self, catalog, make_user):
+        """IDs of other types are not confused."""
         user = make_user("types")
         official = make(PUBLIC_FIRMWARE_TYPES[0][1], catalog, "off.zip")
         engineering = make(PUBLIC_FIRMWARE_TYPES[1][1], catalog, "eng.zip")
@@ -201,7 +212,10 @@ class TestDeletingFirmware:
 
 @pytest.mark.django_db
 class TestProtectedHistoryAndTools:
+    """Protected history and tools tests."""
+
     def test_access_history_blocks_a_content_type_cleanup(self, catalog):
+        """Access history blocks a content type cleanup."""
         firmware = make(PUBLIC_FIRMWARE_TYPES[0][1], catalog, "history.zip")
         AccessChangeLog.objects.create(
             firmware=firmware,
@@ -216,6 +230,7 @@ class TestProtectedHistoryAndTools:
             content_type_for(firmware).delete()
 
     def test_deleting_a_category_never_deletes_its_tools(self):
+        """Deleting a category never deletes its tools."""
         category = FlashingToolCategory.objects.create(name="Keep", slug="keep")
         FlashingTool.objects.create(name="Tool", slug="tool", category=category)
 

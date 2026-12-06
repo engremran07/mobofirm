@@ -17,9 +17,10 @@ from django import forms
 from django.contrib import messages
 from django.contrib.admin import register
 from django.contrib.admin.utils import unquote
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, QuerySet
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import SimpleTemplateResponse
 from django.urls import URLPattern, path, reverse
 from django.utils.html import format_html, format_html_join
@@ -58,6 +59,8 @@ from apps.core.admin_forms import (
     ConsoleTextInputWidget,
 )
 from apps.core.editor.admin import RichTextAdminMixin
+from apps.core.permissions import user_has_perm
+from apps.wallet.api import WalletError
 
 from . import admin_access, admin_catalog_updates, admin_requests, admin_shortener
 from .admin_access import AccessChangeAdmin
@@ -79,6 +82,7 @@ from .models import (
     ChangelogEntry,
     Chipset,
     ChipsetVendor,
+    DeviceDriver,
     DownloadSession,
     DownloadToken,
     EngineeringFirmware,
@@ -102,11 +106,13 @@ from .models import (
     Variant,
     VerificationCredit,
     VerificationReport,
+    is_verified_file_size,
 )
 from .package_history import reset_free_allowance
 from .references import type_key_for
 from .services import (
     approve_pending_firmware,
+    decide_verification_report,
     reject_pending_firmware,
     withdraw_firmware,
 )
@@ -208,6 +214,7 @@ class ChipsetAdmin(ImportExportMixin, ModelAdmin):
     import_export_resource = ChipsetResource
     actions = EXPORT_ACTIONS
     actions_list = ("import_data", "export_data")
+    ordering = ("vendor__name", "name")
     list_select_related = ("vendor",)
     list_display = ("display_name", "vendor", "family", "slug", "model_count")
     list_filter = (
@@ -528,7 +535,21 @@ class VariantAdminForm(forms.ModelForm):
 
     class Meta:
         model = Variant
-        fields = "__all__"
+        fields = (
+            "brand",
+            "model",
+            "name",
+            "slug",
+            "model_code",
+            "region",
+            "carrier",
+            "board_id",
+            "chipset",
+            "chipset_ref",
+            "ram_options",
+            "storage_options",
+            "is_active",
+        )
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -601,7 +622,7 @@ class VariantAdmin(ModelAdmin):
     )
     prepopulated_fields: ClassVar[dict[str, Sequence[str]]] = {"slug": ("name",)}
     readonly_fields = ("created_at", "updated_at")
-    autocomplete_fields = ("chipset_ref",)
+    autocomplete_fields = ("model", "chipset_ref")
     ordering = ("model__brand__name", "model__name", "name")
     fieldsets = (
         (
@@ -754,6 +775,7 @@ class ApproveUploadForm(BaseDialogForm):
 class PendingFirmwareAdmin(NoAddModelAdmin):
     action_form = FirmwareReviewActionForm
     actions = ("approve_selected", "reject_selected", "withdraw_selected")
+    actions_list = ("submit_firmware",)
     actions_row = ("approve_upload", "reject_upload", "withdraw_upload")
     actions_detail = ("approve_upload", "reject_upload", "withdraw_upload")
     list_display = (
@@ -883,6 +905,28 @@ class PendingFirmwareAdmin(NoAddModelAdmin):
             {"fields": ("created_at", "updated_at"), "classes": ["tab"]},
         ),
     )
+
+    @action(
+        description=_("Submit firmware for review"),
+        icon="upload",
+        permissions=["view"],
+    )
+    def submit_firmware(self, request: HttpRequest) -> HttpResponse:
+        """Use the verified member intake flow instead of bypassing moderation."""
+        return HttpResponseRedirect(reverse("firmwares:contribute"))
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: PendingFirmware | None = None
+    ) -> tuple[str, ...]:
+        """Lock a verified size; a missing or invalid one must stay correctable.
+
+        ``PendingFirmware.clean`` reports a bad size on the ``file_size`` field, so
+        the field has to be on the form or saving the submission would crash.
+        """
+        fields = tuple(super().get_readonly_fields(request, obj))
+        if obj is not None and not is_verified_file_size(obj.file_size):
+            return tuple(field for field in fields if field != "file_size")
+        return fields
 
     @display(description=_("Decision"), ordering="admin_decision", label=BADGE_STATE)
     def decision_badge(self, obj: PendingFirmware) -> str:
@@ -1065,14 +1109,17 @@ class PendingFirmwareAdmin(NoAddModelAdmin):
         )
 
 
+BASE_FIRMWARE_ACTIONS: tuple[str, ...] = (
+    "activate_selected",
+    "deactivate_selected",
+    "change_access_selected",
+)
+
+
 class BaseFirmwareAdmin(AccessChangeAdmin):
     """Typed firmware records are created only by approving a pending upload."""
 
-    actions: tuple[str, ...] = (
-        "activate_selected",
-        "deactivate_selected",
-        "change_access_selected",
-    )
+    actions = BASE_FIRMWARE_ACTIONS
     list_display = (
         "original_file_name",
         "brand",
@@ -1080,6 +1127,7 @@ class BaseFirmwareAdmin(AccessChangeAdmin):
         "variant",
         "chipset",
         "source_type",
+        "file_size",
         "review_state",
         "tier_badge",
         "is_active",
@@ -1113,7 +1161,6 @@ class BaseFirmwareAdmin(AccessChangeAdmin):
         "stored_file_path",
         "external_url",
         "external_link",
-        "file_size",
         "file_hash",
         "is_verified",
         "reviewed_by",
@@ -1251,11 +1298,11 @@ class OfficialFirmwareAdmin(ImportExportMixin, BaseFirmwareAdmin):
     """Imported firmware rows are submitted for review, never published verified."""
 
     import_export_resource = OfficialFirmwareResource
-    actions = (*BaseFirmwareAdmin.actions, *EXPORT_ACTIONS)
+    actions = (*BASE_FIRMWARE_ACTIONS, *EXPORT_ACTIONS)
     actions_list = ("import_data", "export_data")
 
     def has_import_data_permission(self, request: HttpRequest) -> bool:
-        return bool(request.user.has_perm("firmwares.add_pendingfirmware"))
+        return bool(user_has_perm(request.user, "firmwares.add_pendingfirmware"))
 
 
 @register(EngineeringFirmware)
@@ -1321,6 +1368,7 @@ class TrustedTesterAdmin(ModelAdmin):
     list_filter = ("is_active", ("approved_at", RangeDateTimeFilter))
     search_fields = ("user__email", "user__username")
     raw_id_fields = ("user",)
+    readonly_fields = ("approved_at",)
 
 
 class TestResultInline(TabularInline):
@@ -1332,8 +1380,12 @@ class TestResultInline(TabularInline):
 
 @register(VerificationReport)
 class VerificationReportAdmin(ModelAdmin):
+    actions_row = ("publish_report", "reject_report")
+    actions_detail = ("publish_report", "reject_report")
     list_display = (
         "pk",
+        "target_label",
+        "contributor",
         "firmware",
         "tester",
         "verdict_badge",
@@ -1345,10 +1397,104 @@ class VerificationReportAdmin(ModelAdmin):
         ("status", ChoicesDropdownFilter),
         ("created_at", RangeDateTimeFilter),
     )
-    search_fields = ("tester__user__email",)
-    readonly_fields = ("created_at", "updated_at")
-    raw_id_fields = ("tester", "device")
+    search_fields = (
+        "contributor__email",
+        "tester__user__email",
+        "firmware__original_file_name",
+    )
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+        "firmware",
+        "content_type",
+        "object_id",
+        "device",
+        "tester",
+        "contributor",
+        "verdict",
+        "test_details",
+        "status",
+        "reviewed_by",
+        "reviewed_at",
+        "review_notes",
+    )
     inlines = (TestResultInline,)
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @display(description=_("Firmware"))
+    def target_label(self, obj: VerificationReport) -> str:
+        return str(obj.firmware_target or obj.firmware or "Unavailable firmware")
+
+    def _decide_report(
+        self, request: HttpRequest, object_id: str, decision: str, notes: str
+    ) -> HttpResponse:
+        try:
+            report = decide_verification_report(
+                object_id, request.user, decision=decision, notes=notes
+            )
+        except (PermissionDenied, ValidationError, WalletError) as error:
+            self.message_user(request, str(error), level=messages.ERROR)
+        else:
+            label = (
+                "Published"
+                if decision == VerificationReport.Status.PUBLISHED
+                else "Rejected"
+            )
+            self.message_user(
+                request,
+                _("%(decision)s firmware test report %(report)s.")
+                % {"decision": label, "report": report.pk},
+                level=messages.SUCCESS,
+            )
+        return htmx_redirect(
+            return_url(
+                request, reverse("admin:firmwares_verificationreport_changelist")
+            )
+        )
+
+    @action(
+        description=_("Publish report"),
+        icon="check_circle",
+        permissions=["change"],
+        url_path="publish-report",
+        dialog=confirm_dialog(
+            _("Publish this test report"),
+            _("The report becomes public and eligible for one-time member rewards."),
+            BaseDialogForm,
+            submit=_("Publish"),
+        ),
+    )
+    def publish_report(
+        self, request: HttpRequest, form: BaseDialogForm, object_id: str
+    ) -> HttpResponse:
+        del form
+        return self._decide_report(
+            request, object_id, VerificationReport.Status.PUBLISHED, ""
+        )
+
+    @action(
+        description=_("Reject report"),
+        icon="block",
+        permissions=["change"],
+        url_path="reject-report",
+        dialog=confirm_dialog(
+            _("Reject this test report"),
+            _("A reason is required and is stored with the staff decision."),
+            ReasonForm,
+            submit=_("Reject"),
+        ),
+    )
+    def reject_report(
+        self, request: HttpRequest, form: BaseDialogForm, object_id: str
+    ) -> HttpResponse:
+        return self._decide_report(
+            request,
+            object_id,
+            VerificationReport.Status.REJECTED,
+            str(form.cleaned_data["reason"]),
+        )
 
     @display(description=_("Verdict"), ordering="verdict", label=BADGE_STATE)
     def verdict_badge(self, obj: VerificationReport) -> str:
@@ -1376,6 +1522,7 @@ class VerificationCreditAdmin(ModelAdmin):
     list_display = ("user", "firmware", "credits_earned", "created_at")
     list_filter = (("created_at", RangeDateTimeFilter),)
     readonly_fields = ("created_at",)
+    autocomplete_fields = ("firmware",)
     raw_id_fields = ("user", "report")
 
 
@@ -1421,7 +1568,12 @@ class DownloadTokenAdmin(NoAddModelAdmin):
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[DownloadToken]:
         """Resolve the generic firmware targets of a page in one query per type."""
-        return super().get_queryset(request).prefetch_related("firmware")
+        queryset = super().get_queryset(request).select_related("content_type")
+        content_type_ids = queryset.values_list("content_type_id", flat=True).distinct()
+        content_types = ContentType.objects.filter(pk__in=content_type_ids)
+        if any(content_type.model_class() is None for content_type in content_types):
+            return queryset
+        return queryset.prefetch_related("firmware")
 
     @display(description=_("Token"))
     def token_short(self, obj: DownloadToken) -> str:
@@ -1568,7 +1720,7 @@ class FlashingToolCategoryAdmin(ImportExportMixin, ModelAdmin):
     search_fields = ("name", "slug", "vendor", "family", "brand__name")
     list_select_related = ("parent", "brand")
     prepopulated_fields: ClassVar[dict[str, Sequence[str]]] = {"slug": ("name",)}
-    autocomplete_fields = ("parent",)
+    autocomplete_fields = ("parent", "brand")
 
     def get_readonly_fields(
         self, request: HttpRequest, obj: FlashingToolCategory | None = None
@@ -1749,6 +1901,71 @@ class FlashingToolAdmin(ImportExportMixin, RichTextAdminMixin, ModelAdmin):
         return super().get_queryset(request).select_related("category")
 
 
+@register(DeviceDriver)
+class DeviceDriverAdmin(ModelAdmin):
+    list_display = (
+        "name",
+        "provider_name",
+        "source_type",
+        "brand",
+        "chipset",
+        "platform",
+        "is_active",
+        "last_verified_on",
+    )
+    list_filter = ("source_type", "platform", "is_active")
+    search_fields = (
+        "name",
+        "slug",
+        "provider_name",
+        "brand__name",
+        "chipset__name",
+        "chipset__vendor__name",
+    )
+    autocomplete_fields = ("brand", "chipset")
+    readonly_fields = ("created_at", "updated_at")
+    prepopulated_fields: ClassVar[dict[str, Sequence[str]]] = {"slug": ("name",)}
+    fieldsets = (
+        (
+            _("Driver source"),
+            {
+                "fields": (
+                    "name",
+                    "slug",
+                    "provider_name",
+                    "source_type",
+                    "platform",
+                    "version",
+                    "description",
+                    "source_url",
+                    "last_verified_on",
+                    "is_active",
+                ),
+                "classes": ["tab"],
+            },
+        ),
+        (
+            _("Compatibility scope"),
+            {
+                "fields": ("brand", "chipset"),
+                "description": _(
+                    "Choose a brand, a chipset, or both. Model matches are derived "
+                    "from the device catalog; verify exact model and operating-system "
+                    "support before publishing."
+                ),
+                "classes": ["tab"],
+            },
+        ),
+        (
+            _("Record history"),
+            {"fields": ("created_at", "updated_at"), "classes": ["tab"]},
+        ),
+    )
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[DeviceDriver]:
+        return super().get_queryset(request).select_related("brand", "chipset__vendor")
+
+
 @register(FlashingGuideTemplate)
 class FlashingGuideTemplateAdmin(ImportExportMixin, ModelAdmin):
     import_export_resource = GuideTemplateResource
@@ -1864,8 +2081,19 @@ class FirmwareLinkReportAdmin(NoAddModelAdmin):
     )
     date_hierarchy = "created_at"
 
+    def get_queryset(self, request: HttpRequest) -> QuerySet[FirmwareLinkReport]:
+        queryset = super().get_queryset(request).select_related("content_type")
+        content_type_ids = queryset.values_list("content_type_id", flat=True).distinct()
+        content_types = ContentType.objects.filter(pk__in=content_type_ids)
+        if any(content_type.model_class() is None for content_type in content_types):
+            return queryset
+        return queryset.prefetch_related("firmware")
+
     @display(description=_("Firmware"))
     def firmware_page(self, obj: FirmwareLinkReport) -> str:
+        """Render the linked firmware or its preserved report name."""
+        if obj.content_type is None or obj.content_type.model_class() is None:
+            return f"{obj.firmware_name} (record removed)"
         firmware = obj.firmware
         if firmware is None:
             return f"{obj.firmware_name} (record removed)"
@@ -1907,7 +2135,7 @@ class ServedDownloadAdmin(ReadOnlyModelAdmin):
         self, request: HttpRequest, _object_id: object | None = None
     ) -> bool:
         """Staff who decide access changes may give a user a fresh allowance."""
-        return bool(request.user.has_perm("firmwares.change_accesschangerequest"))
+        return bool(user_has_perm(request.user, "firmwares.change_accesschangerequest"))
 
     @action(
         description=_("Reset re-download allowance"),

@@ -1,70 +1,105 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% if can_scan %}
-    <form method="post" action="{% url 'seo:run_scan' %}">
-      {% csrf_token %}<input type="hidden" name="next" value="{% url 'seo:inventory' %}">
-      {% staff_button _("Run scan now") tone="primary" %}
-    </form>
-  {% endif %}
+    {% if can_scan %}
+        <form method="post" action="{% url 'seo:run_scan' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'seo:inventory' %}">
+            {% staff_button _("Run scan now") tone="primary" %}
+        </form>
+    {% endif %}
 {% endblock %}
-{% block page_nav %}{% include "seo/_tabs.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "seo/_tabs.html" %}
+{% endblock %}
 {% block page_body %}
-<p class="text-body-secondary mb-0">{% blocktranslate with discovered=discovered_total indexable=indexable_total conflicts=conflict_total scanned=scanned_total %}{{ discovered }} discovered URLs from the URL conf and sitemaps. The last scan recorded {{ indexable }} of {{ scanned }} pages as indexable and {{ conflicts }} open sitemap conflicts. Discovery never makes a page indexable; policy decides. The table below lists what the last scan recorded for each public URL.{% endblocktranslate %}</p>
-
-<form method="get" role="search" aria-label="{% translate 'Filter the inventory' %}" class="c-fbar c-fbar--form">
-  {% staff_input ident="inv-q" name="q" label=_("Search") value=q maxlength=100 placeholder=_("Path, title or object") %}
-  {% staff_select ident="inv-group" name="group" label=_("Object type") %}<option value="">{% translate "All" %}</option>{% for key, label in groups %}<option value="{{ key }}"{% if key == group %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
-  {% staff_select ident="inv-index" name="index" label=_("Indexing") %}<option value="">{% translate "All" %}</option><option value="yes"{% if index == "yes" %} selected{% endif %}>{% translate "Indexable" %}</option><option value="no"{% if index == "no" %} selected{% endif %}>noindex</option>{% endstaff_select %}
-  {% staff_button _("Filter") %}
+    <p class="text-body-secondary mb-0">{% blocktranslate with discovered=discovered_total indexable=indexable_total conflicts=conflict_total scanned=scanned_total %}{{ discovered }} discovered URLs from the URL conf and sitemaps. The last scan recorded {{ indexable }} of {{ scanned }} pages as indexable and {{ conflicts }} open sitemap conflicts. Discovery never makes a page indexable; policy decides. The table below lists what the last scan recorded for each public URL.{% endblocktranslate %}</p>
+    <form method="get"
+          role="search"
+          aria-label="{% translate 'Filter the inventory' %}"
+          class="c-fbar c-fbar--form">
+        {% staff_input ident="inv-q" name="q" label=_("Search") value=q maxlength=100 placeholder=_("Path, title or object") %}
+        {% staff_select ident="inv-group" name="group" label=_("Object type") %}<option value="">{% translate "All" %}</option>{% for key, label in groups %}<option value="{{ key }}"{% if key == group %} selected{% endif %}>{{ label }}</option>{% endfor %}{% endstaff_select %}
+    {% staff_select ident="inv-index" name="index" label=_("Indexing") %}<option value="">{% translate "All" %}</option><option value="yes"{% if index == "yes" %} selected{% endif %}>{% translate "Indexable" %}</option><option value="no"{% if index == "no" %} selected{% endif %}>noindex</option>{% endstaff_select %}
+{% staff_button _("Filter") %}
 </form>
-
 {% if rows %}
-  {% staff_table label=_("Scanned pages") %}
-    <thead><tr><th scope="col">{% translate "Path" %}</th><th scope="col">{% translate "Type" %}</th><th scope="col">{% translate "Title" %}</th><th scope="col">{% translate "Index" %}</th><th scope="col">{% translate "Sitemap" %}</th><th scope="col" class="text-end">{% translate "Words" %}</th><th scope="col" class="text-end">{% translate "Links in" %}</th><th scope="col" class="text-end">{% translate "Links out" %}</th><th scope="col" class="text-end">{% translate "Issues" %}</th></tr></thead>
-    <tbody>
-      {% for row in rows %}
+    {% staff_table label=_("Scanned pages") %}
+    <thead>
         <tr>
-          <td><a href="{% url 'seo:inspect' %}?url={{ row.snapshot.path|urlencode }}">{{ row.snapshot.path }}</a></td>
-          <td>{{ row.snapshot.page_type }}</td>
-          <td>{{ row.snapshot.title }}</td>
-          <td>{% if row.snapshot.indexable %}{% staff_badge "index" "success" %}{% else %}<span title="{{ row.snapshot.noindex_reason }}">{% staff_badge "noindex" "warning" %}</span>{% endif %}</td>
-          <td>{{ row.snapshot.in_sitemap|yesno:"listed,-" }}</td>
-          <td class="text-end">{{ row.snapshot.word_count }}</td>
-          <td class="text-end">{% if row.snapshot.links_out or row.snapshot.links_in %}{{ row.snapshot.links_in }}{% else %}-{% endif %}</td>
-          <td class="text-end">{% if row.snapshot.links_out or row.snapshot.links_in %}{{ row.snapshot.links_out }}{% else %}-{% endif %}</td>
-          <td class="text-end">{% if row.open_issues %}<a href="{% url 'seo:issues' %}?q={{ row.snapshot.path|urlencode }}">{{ row.open_issues }}</a>{% else %}0{% endif %}</td>
+            <th scope="col">{% translate "Path" %}</th>
+            <th scope="col">{% translate "Type" %}</th>
+            <th scope="col">{% translate "Title" %}</th>
+            <th scope="col">{% translate "Index" %}</th>
+            <th scope="col">{% translate "Sitemap" %}</th>
+            <th scope="col" class="text-end">{% translate "Words" %}</th>
+            <th scope="col" class="text-end">{% translate "Links in" %}</th>
+            <th scope="col" class="text-end">{% translate "Links out" %}</th>
+            <th scope="col" class="text-end">{% translate "Issues" %}</th>
         </tr>
-      {% endfor %}
+    </thead>
+    <tbody>
+        {% for row in rows %}
+            <tr>
+                <td><a href="{% url 'seo:inspect' %}?url={{ row.snapshot.path|urlencode }}">{{ row.snapshot.path }}</a></td>
+                <td>{{ row.snapshot.page_type }}</td>
+                <td>{{ row.snapshot.title }}</td>
+                <td>
+                    {% if row.snapshot.indexable %}
+                        {% staff_badge "index" "success" %}
+                    {% else %}
+                        <span title="{{ row.snapshot.noindex_reason }}">{% staff_badge "noindex" "warning" %}</span>
+                    {% endif %}
+                </td>
+                <td>{{ row.snapshot.in_sitemap|yesno:"listed,-" }}</td>
+                <td class="text-end">{{ row.snapshot.word_count }}</td>
+                <td class="text-end">{% if row.snapshot.links_out or row.snapshot.links_in %}{{ row.snapshot.links_in }}{% else %}-{% endif %}</td>
+                <td class="text-end">{% if row.snapshot.links_out or row.snapshot.links_in %}{{ row.snapshot.links_out }}{% else %}-{% endif %}</td>
+                <td class="text-end">{% if row.open_issues %}<a href="{% url 'seo:issues' %}?q={{ row.snapshot.path|urlencode }}">{{ row.open_issues }}</a>{% else %}0{% endif %}</td>
+            </tr>
+        {% endfor %}
     </tbody>
-  {% endstaff_table %}
-  {% staff_pager page label=_("Inventory pages") %}
+{% endstaff_table %}
+{% staff_pager page label=_("Inventory pages") %}
 {% else %}
-  {% staff_empty title=_("No pages scanned yet") %}{% translate "Run a scan to build the inventory." %}{% endstaff_empty %}
+{% staff_empty title=_("No pages scanned yet") %}{% translate "Run a scan to build the inventory." %}{% endstaff_empty %}
 {% endif %}
-
 {% staff_section title=_("Routes and sitemap policy") ident="inv-policy" %}
-  {% staff_table label=_("Routes and sitemap policy") %}
-    <thead><tr><th scope="col">{% translate "Path" %}</th><th scope="col">{% translate "Type" %}</th><th scope="col">{% translate "Index" %}</th><th scope="col">{% translate "Sitemap" %}</th><th scope="col">{% translate "Source" %}</th><th scope="col">{% translate "Notes" %}</th></tr></thead>
-    <tbody>
-      {% for item in items %}
+{% staff_table label=_("Routes and sitemap policy") %}
+<thead>
+    <tr>
+        <th scope="col">{% translate "Path" %}</th>
+        <th scope="col">{% translate "Type" %}</th>
+        <th scope="col">{% translate "Index" %}</th>
+        <th scope="col">{% translate "Sitemap" %}</th>
+        <th scope="col">{% translate "Source" %}</th>
+        <th scope="col">{% translate "Notes" %}</th>
+    </tr>
+</thead>
+<tbody>
+    {% for item in items %}
         <tr>
-          <td><a href="{% url 'seo:inspect' %}?url={{ item.path|urlencode }}">{{ item.path }}</a></td>
-          <td>{{ item.page_type }}</td>
-          <td>{{ item.indexable|yesno:"index,noindex" }}</td>
-          <td>{{ item.in_sitemap|yesno:"listed,-" }}</td>
-          <td>{{ item.source }}</td>
-          <td>{% if item.conflicts %}<strong>{{ item.conflicts|join:", " }}</strong>{% else %}{{ item.reason }}{% endif %}</td>
+            <td><a href="{% url 'seo:inspect' %}?url={{ item.path|urlencode }}">{{ item.path }}</a></td>
+            <td>{{ item.page_type }}</td>
+            <td>{{ item.indexable|yesno:"index,noindex" }}</td>
+            <td>{{ item.in_sitemap|yesno:"listed,-" }}</td>
+            <td>{{ item.source }}</td>
+            <td>{% if item.conflicts %}<strong>{{ item.conflicts|join:", " }}</strong>{% else %}{{ item.reason }}{% endif %}</td>
         </tr>
-      {% endfor %}
-    </tbody>
-  {% endstaff_table %}
-  {% if route_page.has_other_pages %}
-    <nav aria-label="{% translate 'Route pages' %}" class="d-flex flex-wrap align-items-center gap-3">
-      {% if route_page.has_previous %}<a href="?{% if route_query %}{{ route_query }}&amp;{% endif %}route_page={{ route_page.previous_page_number }}">{% translate "Previous" %}</a>{% endif %}
-      <span>{% blocktranslate with number=route_page.number total=route_page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}</span>
-      {% if route_page.has_next %}<a href="?{% if route_query %}{{ route_query }}&amp;{% endif %}route_page={{ route_page.next_page_number }}">{% translate "Next" %}</a>{% endif %}
+    {% endfor %}
+</tbody>
+{% endstaff_table %}
+{% if route_page.has_other_pages %}
+    <nav aria-label="{% translate 'Route pages' %}"
+         class="d-flex flex-wrap align-items-center gap-3">
+        {% if route_page.has_previous %}
+            <a href="?{% if route_query %}{{ route_query }}&amp;{% endif %}route_page={{ route_page.previous_page_number }}">{% translate "Previous" %}</a>
+        {% endif %}
+        <span>{% blocktranslate with number=route_page.number total=route_page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}</span>
+        {% if route_page.has_next %}
+            <a href="?{% if route_query %}{{ route_query }}&amp;{% endif %}route_page={{ route_page.next_page_number }}">{% translate "Next" %}</a>
+        {% endif %}
     </nav>
-  {% endif %}
+{% endif %}
 {% endstaff_section %}
 {% endblock %}

@@ -28,6 +28,7 @@ pytestmark = pytest.mark.django_db
 
 
 def new_entry(wallet: Wallet, **fields: Any) -> LedgerEntry:
+    """Return new entry."""
     values: dict[str, Any] = {
         "wallet": wallet,
         "direction": "credit",
@@ -43,6 +44,7 @@ def new_entry(wallet: Wallet, **fields: Any) -> LedgerEntry:
 def test_saving_a_new_object_with_an_existing_primary_key_cannot_overwrite_a_row(
     user: Any,
 ) -> None:
+    """Saving a new object with an existing primary key cannot overwrite a row."""
     original = services.credit(user, 5, reason=LedgerReason.TOPUP, key="pk:1")
     forged = new_entry(original.wallet, key="pk:forged", amount=999, id=original.pk)
 
@@ -54,6 +56,7 @@ def test_saving_a_new_object_with_an_existing_primary_key_cannot_overwrite_a_row
 
 
 def test_bulk_writes_to_the_ledger_are_refused(user: Any) -> None:
+    """Bulk writes to the ledger are refused."""
     entry = services.credit(user, 5, reason=LedgerReason.TOPUP, key="bulk:1")
 
     with pytest.raises(TypeError):
@@ -71,6 +74,7 @@ def test_bulk_writes_to_the_ledger_are_refused(user: Any) -> None:
 
 
 def test_only_personal_columns_can_be_redacted(user: Any, staff: Any) -> None:
+    """Only personal columns can be redacted."""
     entry = services.adjust(
         user, 5, actor=staff, reason_text="Paid to a@b.example", key="redact:1"
     )
@@ -86,6 +90,7 @@ def test_only_personal_columns_can_be_redacted(user: Any, staff: Any) -> None:
 
 
 def test_wallet_counters_cannot_be_written_outside_a_posting(user: Any) -> None:
+    """Wallet counters cannot be written outside a posting."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="guard:1")
     wallet = Wallet.objects.get(user=user)
 
@@ -105,6 +110,7 @@ def test_wallet_counters_cannot_be_written_outside_a_posting(user: Any) -> None:
 
 
 def test_a_stale_full_save_cannot_write_old_counters_back(user: Any) -> None:
+    """A stale full save cannot write old counters back."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="stale:1")
     stale = Wallet.objects.get(user=user)
     services.credit(user, 25, reason=LedgerReason.TOPUP, key="stale:2")
@@ -116,6 +122,7 @@ def test_a_stale_full_save_cannot_write_old_counters_back(user: Any) -> None:
 
 
 def test_other_wallet_columns_stay_writable(user: Any, other: Any) -> None:
+    """Other wallet columns stay writable."""
     wallet = services.get_wallet(user)
 
     Wallet.objects.filter(pk=wallet.pk).update(is_frozen=True)
@@ -131,6 +138,7 @@ def test_other_wallet_columns_stay_writable(user: Any, other: Any) -> None:
 def test_a_wallet_cannot_be_created_with_credits_that_have_no_ledger_row(
     user: Any,
 ) -> None:
+    """A wallet cannot be created with credits that have no ledger row."""
     with pytest.raises(TypeError):
         Wallet.objects.create(user=user, balance=100)
     with pytest.raises(TypeError):
@@ -141,6 +149,7 @@ def test_a_wallet_cannot_be_created_with_credits_that_have_no_ledger_row(
 
 
 def test_the_posting_window_closes_again(user: Any) -> None:
+    """The posting window closes again."""
     wallet = services.get_wallet(user)
 
     with ledger_posting():
@@ -150,6 +159,7 @@ def test_the_posting_window_closes_again(user: Any) -> None:
 
 
 def test_the_database_refuses_negative_or_over_held_balances(user: Any) -> None:
+    """The database refuses negative or over held balances."""
     services.credit(user, 50, reason=LedgerReason.TOPUP, key="neg:1")
     wallet = Wallet.objects.get(user=user)
 
@@ -172,6 +182,7 @@ def test_the_database_refuses_negative_or_over_held_balances(user: Any) -> None:
 def test_the_database_refuses_malformed_ledger_rows(
     user: Any, fields: dict[str, Any]
 ) -> None:
+    """The database refuses malformed ledger rows."""
     wallet = services.get_wallet(user)
 
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -181,6 +192,7 @@ def test_the_database_refuses_malformed_ledger_rows(
 
 
 def test_the_database_refuses_negative_money_on_requests(user: Any) -> None:
+    """The database refuses negative money on requests."""
     wallet = services.get_wallet(user)
 
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -210,6 +222,7 @@ def test_the_database_refuses_negative_money_on_requests(user: Any) -> None:
 
 def test_the_migrations_match_the_models() -> None:
     # Read the real migration files even when the suite runs with --no-migrations.
+    """The migrations match the models."""
     with override_settings(MIGRATION_MODULES={}):
         loader = MigrationLoader(None, ignore_no_migrations=True)
         detector = MigrationAutodetector(
@@ -229,10 +242,12 @@ class RecordingEditor:
         self.statements: list[str] = []
 
     def execute(self, sql: str) -> None:
+        """Return execute."""
         self.statements.append(" ".join(sql.split()))
 
 
 def test_the_ledger_trigger_is_installed_and_removed_on_postgresql_only() -> None:
+    """The ledger trigger is installed and removed on postgresql only."""
     migration = import_module("apps.wallet.migrations.0003_ledger_integrity")
     sqlite = RecordingEditor("sqlite")
     postgres = RecordingEditor("postgresql")

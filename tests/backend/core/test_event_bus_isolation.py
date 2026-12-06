@@ -10,11 +10,12 @@ from apps.wallet.services import WalletError
 
 
 class Unexpected(Exception):
-    pass
+    """Unexpected used by these tests."""
 
 
 @pytest.mark.parametrize("error", [DomainError, WalletError, ClaimError])
 def test_domain_errors_are_isolated_from_the_publisher(error):
+    """Domain errors are isolated from the publisher."""
     bus = EventBus()
     seen: list[str] = []
 
@@ -36,6 +37,7 @@ def test_domain_errors_are_isolated_from_the_publisher(error):
 
 
 def test_unexpected_errors_still_surface():
+    """Unexpected errors still surface."""
     bus = EventBus()
 
     def broken(_data):

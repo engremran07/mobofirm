@@ -1,7 +1,9 @@
-"""Every icon named by the console shell, navigation and staff pages exists in the bundled Lucide set.
+"""Every icon named by the console shell, navigation and staff pages exists in the
+bundled Lucide set.
 
-The console bundles a tree-shaken registry (``frontend/src/admin/js/icons.js``); a name that is not
-registered renders as an empty box, so the names used server-side are compared with it here.
+The console bundles a tree-shaken registry (``frontend/src/admin/js/icons.js``); a name
+that is not registered renders as an empty box, so the names used server-side are
+compared with it here.
 """
 
 from __future__ import annotations
@@ -12,12 +14,12 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings as django_settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 
 from apps.core import admin_nav_catalog as catalog
 from apps.core.admin_actions import ICON_ALIASES, lucide_icon
+from apps.users.models import CustomUser
 
 ROOT = Path(__file__).resolve().parents[3]
 ICON_SOURCE = (ROOT / "frontend" / "src" / "admin" / "js" / "icons.js").read_text(
@@ -54,12 +56,14 @@ def _console_templates() -> list[Path]:
 
 
 def test_registry_parser_finds_the_bundled_icons():
+    """Registry parser finds the bundled icons."""
     registered = _registered()
 
     assert {"house", "chevron-right", "layout-dashboard", "rows-3"} <= registered
 
 
 def test_navigation_catalogue_icons_are_registered():
+    """Navigation catalogue icons are registered."""
     names = {
         catalog.OVERVIEW_ICON,
         catalog.OTHER_GROUP_ICON,
@@ -73,10 +77,12 @@ def test_navigation_catalogue_icons_are_registered():
 
 
 def test_action_icon_aliases_point_at_registered_icons():
+    """Action icon aliases point at registered icons."""
     assert sorted(set(ICON_ALIASES.values()) - _registered()) == []
 
 
 def test_admin_action_icons_are_registered():
+    """Admin action icons are registered."""
     registered = _registered()
     missing: dict[str, list[str]] = {}
     for path in (ROOT / "apps").rglob("admin*.py"):
@@ -95,10 +101,11 @@ def test_admin_action_icons_are_registered():
         if unknown:
             missing[str(path.relative_to(ROOT))] = unknown
 
-    assert missing == {}
+    assert not missing, missing
 
 
 def test_template_icons_are_registered():
+    """Template icons are registered."""
     registered = _registered()
     missing: dict[str, list[str]] = {}
     for path in _console_templates():
@@ -107,13 +114,14 @@ def test_template_icons_are_registered():
         if unknown:
             missing[path.name] = unknown
 
-    assert missing == {}
+    assert not missing, missing
 
 
 @pytest.mark.django_db
 def test_rendered_shell_and_dashboard_icons_are_registered(settings):
+    """Rendered shell and dashboard icons are registered."""
     settings.STAFF_MFA_REQUIRED = False
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="icon-owner", email="icon-owner@example.test"
     )
     client = Client()

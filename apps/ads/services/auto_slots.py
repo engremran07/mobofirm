@@ -1,9 +1,10 @@
 """Automatic ad slots: in-article paragraphs and in-feed grid tiles.
 
 Both build on the zone system (``apps.ads.services.zones``): a slot is just a zone
-(``in_article``, ``between_items``) whose *position* is detected from the content instead
-of being hand-placed in a template. The placement (data, edited in the placement manager)
-still decides whether the zone is on for a page, which campaign fills it and for whom;
+(``in_article``, ``between_items``) whose *position* is detected from the content
+instead of being hand-placed in a template. The placement (data, edited in the
+placement manager) still decides whether the zone is on for a page, which campaign
+fills it and for whom;
 ``AdPlacement.auto_*`` only tune the spacing.
 
 Article HTML is never regenerated: it is scanned with ``html.parser`` for top-level
@@ -211,6 +212,7 @@ def _is_text_paragraph(block: Block) -> bool:
 
 
 def paragraph_count(blocks: list[Block]) -> int:
+    """Count top-level text paragraphs among the scanned blocks."""
     return sum(1 for block in blocks if _is_text_paragraph(block))
 
 

@@ -28,8 +28,9 @@ def _form(**overrides: str) -> GuideRequestForm:
     return GuideRequestForm(data)
 
 
-@pytest.fixture
-def asker(django_user_model):
+@pytest.fixture(name="asker")
+def fixture_asker(django_user_model):
+    """Provide asker."""
     return django_user_model.objects.create_user(
         username="asker",
         email="asker@example.com",

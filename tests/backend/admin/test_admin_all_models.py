@@ -8,6 +8,7 @@ from django.db import DatabaseError, models, transaction
 from django.test import Client, RequestFactory
 from django.urls import reverse
 
+from apps.core.admin_base import ModelAdmin as MobofirmModelAdmin
 from apps.core.utils.managers import default_manager
 from tests.backend.admin.admin_model_factory import (
     CannotBuild,
@@ -30,6 +31,7 @@ REGISTERED: list[type[models.Model]] = sorted(
 
 @pytest.fixture(name="superuser")
 def superuser_fixture(django_user_model):
+    """Provide superuser."""
     return django_user_model.objects.create_superuser(
         username="all-models-admin",
         email="all-models-admin@example.test",
@@ -39,6 +41,7 @@ def superuser_fixture(django_user_model):
 
 @pytest.fixture(name="client")
 def client_fixture(superuser) -> Client:
+    """Provide client."""
     test_client = Client()
     test_client.force_login(superuser)
     return test_client
@@ -55,6 +58,7 @@ def _request_for(user):
 
 
 def test_allow_list_only_names_registered_models():
+    """Allow list only names registered models."""
     registered = {model._meta.label_lower for model in REGISTERED}
     assert set(UNBUILDABLE) <= registered
     assert all(reason.strip() for reason in UNBUILDABLE.values())
@@ -63,6 +67,7 @@ def test_allow_list_only_names_registered_models():
 @pytest.mark.parametrize("model", REGISTERED, ids=lambda m: m._meta.label_lower)
 @pytest.mark.django_db
 def test_changelist_and_add_form_render(model, client, superuser):
+    """Changelist and add form render."""
     model_admin = admin.site.get_model_admin(model)
     changelist = client.get(reverse(_url_name(model, "changelist")))
     # django-solo serves a singleton's change form at the changelist URL.
@@ -76,6 +81,7 @@ def test_changelist_and_add_form_render(model, client, superuser):
 @pytest.mark.parametrize("model", REGISTERED, ids=lambda m: m._meta.label_lower)
 @pytest.mark.django_db
 def test_change_form_renders_for_a_created_row(model, client, superuser):
+    """Change form renders for a created row."""
     label = model._meta.label_lower
     if label in UNBUILDABLE:
         with pytest.raises((CannotBuild, DatabaseError)), transaction.atomic():
@@ -95,6 +101,7 @@ def test_change_form_renders_for_a_created_row(model, client, superuser):
 @pytest.mark.parametrize("model", REGISTERED, ids=lambda m: m._meta.label_lower)
 @pytest.mark.django_db
 def test_history_and_delete_pages_render_for_a_created_row(model, client, superuser):
+    """History and delete pages render for a created row."""
     label = model._meta.label_lower
     if label in UNBUILDABLE:
         pytest.fail(f"{label}: listed as unbuildable, so history/delete are unverified")
@@ -112,3 +119,15 @@ def test_history_and_delete_pages_render_for_a_created_row(model, client, superu
     if delete_allowed:
         # Rendering the confirmation never deletes anything.
         assert default_manager(model).filter(pk=instance.pk).exists(), label
+
+
+@pytest.mark.parametrize("model", REGISTERED, ids=lambda m: m._meta.label_lower)
+@pytest.mark.django_db
+def test_generic_bulk_delete_requires_explicit_opt_in(model, superuser):
+    """Bulk deletion is available only to admins that explicitly opt in."""
+    model_admin = admin.site.get_model_admin(model)
+    assert isinstance(model_admin, MobofirmModelAdmin), model._meta.label
+
+    actions = model_admin.get_actions(_request_for(superuser))
+
+    assert ("delete_selected" in actions) is model_admin.allow_bulk_delete

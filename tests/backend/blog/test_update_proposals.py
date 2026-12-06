@@ -1,3 +1,5 @@
+"""Tests for update proposals."""
+
 from __future__ import annotations
 
 import pytest
@@ -22,8 +24,9 @@ from apps.tags.models import Tag
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def member(django_user_model):
+@pytest.fixture(name="member")
+def fixture_member(django_user_model):
+    """Provide member."""
     return django_user_model.objects.create_user(
         username="update-proposal-member",
         email="update-proposal-member@example.test",
@@ -31,8 +34,9 @@ def member(django_user_model):
     )
 
 
-@pytest.fixture
-def reviewer(django_user_model):
+@pytest.fixture(name="reviewer")
+def fixture_reviewer(django_user_model):
+    """Provide reviewer."""
     user = django_user_model.objects.create_user(
         username="update-proposal-reviewer",
         email="update-proposal-reviewer@example.test",
@@ -42,8 +46,9 @@ def reviewer(django_user_model):
     return user
 
 
-@pytest.fixture
-def published_post(member):
+@pytest.fixture(name="published_post")
+def fixture_published_post(member):
+    """Provide published post."""
     post = Post.objects.create(
         title="Original guide title",
         summary="Original summary",
@@ -61,6 +66,7 @@ def published_post(member):
 def test_identical_submission_is_idempotent_and_different_open_change_is_refused(
     member, published_post
 ):
+    """Identical submission is idempotent and different open change is refused."""
     changes = {"title": "Suggested guide title"}
 
     created = update_proposals.submit(member, published_post, changes)
@@ -81,6 +87,7 @@ def test_identical_submission_is_idempotent_and_different_open_change_is_refused
 def test_unverified_member_and_automated_post_cannot_receive_proposals(
     django_user_model, member, published_post
 ):
+    """Unverified member and automated post cannot receive proposals."""
     unverified = django_user_model.objects.create_user(
         username="unverified-proposal-member",
         email="unverified-proposal-member@example.test",
@@ -105,6 +112,7 @@ def test_unverified_member_and_automated_post_cannot_receive_proposals(
 def test_staff_can_correct_and_approve_fields_with_revision_history(
     member, reviewer, published_post
 ):
+    """Staff can correct and approve fields with revision history."""
     tag = Tag.objects.create(
         name="Recovery", slug="recovery", is_curated=True, is_active=True
     )
@@ -137,6 +145,7 @@ def test_staff_can_correct_and_approve_fields_with_revision_history(
 def test_rejection_requires_a_reason_and_preserves_the_public_post(
     member, reviewer, published_post
 ):
+    """Rejection requires a reason and preserves the public post."""
     proposal = update_proposals.submit(
         member, published_post, {"title": "Suggested guide title"}
     ).proposal
@@ -163,6 +172,7 @@ def test_rejection_requires_a_reason_and_preserves_the_public_post(
 def test_stale_proposal_does_not_overwrite_newer_editorial_content(
     member, reviewer, published_post
 ):
+    """Stale proposal does not overwrite newer editorial content."""
     proposal = update_proposals.submit(
         member, published_post, {"title": "Member suggestion"}
     ).proposal
@@ -184,6 +194,7 @@ def test_stale_proposal_does_not_overwrite_newer_editorial_content(
 def test_only_staff_with_blog_post_permission_can_review(
     member, django_user_model, published_post
 ):
+    """Only staff with blog post permission can review."""
     staff_without_permission = django_user_model.objects.create_user(
         username="update-proposal-no-permission",
         email="update-proposal-no-permission@example.test",
@@ -205,6 +216,7 @@ def test_only_staff_with_blog_post_permission_can_review(
 def test_member_form_submits_proposal_without_changing_the_live_article(
     member, published_post
 ):
+    """Member form submits proposal without changing the live article."""
     client = Client()
     client.force_login(member)
     url = reverse("blog:propose_update", kwargs={"slug": published_post.slug})
@@ -235,6 +247,7 @@ def test_member_form_submits_proposal_without_changing_the_live_article(
 def test_public_proposal_form_requires_csrf_and_hides_automated_posts(
     member, published_post
 ):
+    """Public proposal form requires CSRF and hides automated posts."""
     strict = Client(enforce_csrf_checks=True)
     strict.force_login(member)
     url = reverse("blog:propose_update", kwargs={"slug": published_post.slug})
@@ -269,6 +282,7 @@ def test_public_proposal_form_requires_csrf_and_hides_automated_posts(
 def test_staff_console_reviews_an_edited_proposal_and_requires_post_permission(
     member, reviewer, django_user_model, published_post
 ):
+    """Staff console reviews an edited proposal and requires post permission."""
     proposal = update_proposals.submit(
         member, published_post, {"title": "Member suggested title"}
     ).proposal
@@ -309,6 +323,7 @@ def test_staff_console_reviews_an_edited_proposal_and_requires_post_permission(
 
 
 def test_member_can_see_only_their_own_proposal_status(member, published_post):
+    """Member can see only their own proposal status."""
     other = type(member).objects.create_user(
         username="other-update-proposal-member",
         email="other-update-proposal-member@example.test",

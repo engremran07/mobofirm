@@ -6,7 +6,6 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
@@ -30,6 +29,7 @@ from apps.gamification.models import (
     XPRule,
     XPTransaction,
 )
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 PASSWORD = "Pass-12345!"
@@ -37,6 +37,7 @@ PASSWORD = "Pass-12345!"
 
 @pytest.fixture(autouse=True)
 def fresh_cache():
+    """Provide fresh cache."""
     cache.clear()
     yield
     cache.clear()
@@ -62,6 +63,7 @@ def _alice_user(make_user):
 
 
 def approved_event(user, firmware_id="7", requests=()):
+    """Return approved event."""
     return {
         "uploader": user,
         "firmware_type": "official",
@@ -71,6 +73,7 @@ def approved_event(user, firmware_id="7", requests=()):
 
 
 def bonus_xp(user) -> int:
+    """Return bonus xp."""
     return sum(
         XPTransaction.objects.filter(user=user, event_key="badge.earned").values_list(
             "xp", flat=True
@@ -79,6 +82,7 @@ def bonus_xp(user) -> int:
 
 
 def test_defaults_are_seeded_without_overwriting_admin_edits():
+    """Defaults are seeded without overwriting admin edits."""
     assert XPRule.objects.filter(event_key=FIRMWARE_APPROVED).exists()
     assert Level.objects.count() == 5
     assert Badge.objects.filter(slug="first-upload").exists()
@@ -88,6 +92,7 @@ def test_defaults_are_seeded_without_overwriting_admin_edits():
 
 
 def test_badge_metric_choices_cover_all_event_counts():
+    """Badge metric choices cover all event counts."""
     choice_keys = {key for key, _label in METRIC_CHOICES}
     fixed_metrics = {METRIC_XP_TOTAL, METRIC_STREAK}
 
@@ -95,6 +100,7 @@ def test_badge_metric_choices_cover_all_event_counts():
 
 
 def test_award_is_idempotent_and_mirrors_reputation(alice):
+    """Award is idempotent and mirrors reputation."""
     first = services.award(alice, FIRMWARE_APPROVED, key="k1")
     again = services.award(alice, FIRMWARE_APPROVED, key="k1")
     assert first is not None
@@ -107,6 +113,7 @@ def test_award_is_idempotent_and_mirrors_reputation(alice):
 
 
 def test_disabled_unknown_and_inactive_are_refused_quietly(alice, make_user):
+    """Disabled unknown and inactive are refused quietly."""
     XPRule.objects.filter(event_key=FIRMWARE_APPROVED).update(is_enabled=False)
     assert services.award(alice, FIRMWARE_APPROVED, key="a") is None
     assert services.award(alice, "nope.event", key="b") is None
@@ -117,6 +124,7 @@ def test_disabled_unknown_and_inactive_are_refused_quietly(alice, make_user):
 
 
 def test_daily_cap_limits_awards_per_day(alice):
+    """Daily cap limits awards per day."""
     XPRule.objects.filter(event_key=COMMENT_APPROVED).update(daily_cap=2)
     results = [services.award(alice, COMMENT_APPROVED, key=f"c{i}") for i in range(4)]
     assert [r is not None for r in results] == [True, True, False, False]
@@ -128,6 +136,7 @@ def test_daily_cap_limits_awards_per_day(alice):
 
 
 def test_badges_are_earned_once_with_bonus_xp_and_a_notification(alice):
+    """Badges are earned once with bonus xp and a notification."""
     from apps.users.models import Notification
 
     services.award(alice, FIRMWARE_APPROVED, key="k1")
@@ -148,6 +157,7 @@ def test_badges_are_earned_once_with_bonus_xp_and_a_notification(alice):
 
 
 def test_badge_bonus_xp_can_unlock_xp_badges_in_the_same_pass(alice):
+    """Badge bonus xp can unlock xp badges in the same pass."""
     Badge.objects.filter(slug="first-upload").update(xp_bonus=600)
     services.award(alice, FIRMWARE_APPROVED, key="k1")
     held = set(
@@ -157,6 +167,7 @@ def test_badge_bonus_xp_can_unlock_xp_badges_in_the_same_pass(alice):
 
 
 def test_streak_counts_consecutive_days(alice):
+    """Streak counts consecutive days."""
     services.award(alice, FIRMWARE_APPROVED, key="d1")
     streak = alice.streak
     assert streak.count == 1
@@ -171,6 +182,7 @@ def test_streak_counts_consecutive_days(alice):
 
 
 def test_firmware_approved_event_rewards_the_uploader_once(alice):
+    """Firmware approved event rewards the uploader once."""
     event_bus.publish(FIRMWARE_APPROVED, approved_event(alice, requests=[11, 12]))
     event_bus.publish(FIRMWARE_APPROVED, approved_event(alice, requests=[11, 12]))
     events = list(
@@ -184,11 +196,13 @@ def test_firmware_approved_event_rewards_the_uploader_once(alice):
 
 
 def test_firmware_approved_without_an_uploader_is_ignored():
+    """Firmware approved without an uploader is ignored."""
     event_bus.publish(FIRMWARE_APPROVED, approved_event(None))
     assert not XPTransaction.objects.exists()
 
 
 def test_published_blog_posts_earn_xp_once_and_only_when_they_earn_rewards(alice):
+    """Published blog posts earn xp once and only when they earn rewards."""
     payload = {"post_id": 5, "author": alice, "earns_rewards": True}
     event_bus.publish("blog.post_published", payload)
     event_bus.publish("blog.post_published", payload)
@@ -203,6 +217,7 @@ def test_published_blog_posts_earn_xp_once_and_only_when_they_earn_rewards(alice
 
 
 def test_wallet_credit_events_for_referrals_and_bounties_earn_xp(alice):
+    """Wallet credit events for referrals and bounties earn xp."""
     for event_key, key in (
         ("referral.verified", "ref-1"),
         ("referral.verified", "ref-1"),
@@ -222,6 +237,7 @@ def test_wallet_credit_events_for_referrals_and_bounties_earn_xp(alice):
 
 
 def test_generic_award_event_validates_its_payload(alice):
+    """Generic award event validates its payload."""
     event_bus.publish(
         "gamification.award_xp",
         {"user_id": alice.pk, "event_key": COMMENT_APPROVED, "key": "g1"},
@@ -239,6 +255,7 @@ def test_generic_award_event_validates_its_payload(alice):
 
 
 def test_approved_comment_earns_xp_once_and_pending_does_not(alice):
+    """Approved comment earns xp once and pending does not."""
     from apps.blog.models import Post, PostStatus
     from apps.comments.models import Comment
 
@@ -263,6 +280,7 @@ def test_approved_comment_earns_xp_once_and_pending_does_not(alice):
 
 
 def test_comment_handler_ignores_anonymous_and_deleted():
+    """Comment handler ignores anonymous and deleted."""
     from apps.gamification.handlers import on_comment_saved
 
     on_comment_saved(
@@ -281,6 +299,7 @@ def test_comment_handler_ignores_anonymous_and_deleted():
 def test_badge_credits_are_paid_through_the_wallet_once(
     alice, django_capture_on_commit_callbacks
 ):
+    """Badge credits are paid through the wallet once."""
     from apps.wallet.api import balance
 
     Badge.objects.filter(slug="first-upload").update(credits=7)
@@ -293,6 +312,7 @@ def test_badge_credits_are_paid_through_the_wallet_once(
 
 
 def test_leaderboard_ranks_hides_private_and_inactive_users(make_user):
+    """Leaderboard ranks hides private and inactive users."""
     from apps.users.profile_models import Profile
 
     top, mid, hidden, ghost = (make_user(n) for n in ("top", "mid", "hidden", "ghost"))
@@ -300,7 +320,7 @@ def test_leaderboard_ranks_hides_private_and_inactive_users(make_user):
         for i in range(count):
             services.award(user, FIRMWARE_APPROVED, key=f"{user.pk}-{i}")
     Profile.objects.create(user=hidden, is_public=False)
-    get_user_model().objects.filter(pk=ghost.pk).update(is_active=False)
+    CustomUser.objects.filter(pk=ghost.pk).update(is_active=False)
     cache.clear()
     rows = services.leaderboard("all")
     assert [r.username for r in rows] == ["top", "mid"]
@@ -315,6 +335,7 @@ def test_leaderboard_ranks_hides_private_and_inactive_users(make_user):
 
 
 def test_public_pages_render_and_progress_needs_login(client, alice):
+    """Public pages render and progress needs login."""
     assert client.get(reverse("gamification:badges")).status_code == 200
     page = client.get("/leaderboard/").content.decode()
     assert "Nobody is ranked yet" in page
@@ -334,6 +355,7 @@ def test_public_pages_render_and_progress_needs_login(client, alice):
 
 
 def test_user_badges_tag_renders_badges_and_hides_for_empty_users(alice, make_user):
+    """User badges tag renders badges and hides for empty users."""
     from django.template import Context, Template
 
     template = Template("{% load gamification_tags %}{% user_badges person %}")
@@ -348,6 +370,7 @@ def test_user_badges_tag_renders_badges_and_hides_for_empty_users(alice, make_us
 
 
 def test_api_contract(alice):
+    """API contract."""
     entry = api.award(alice, FIRMWARE_APPROVED, key="api-1")
     assert entry is not None
     assert api.total_xp(alice) >= entry.xp
@@ -357,7 +380,7 @@ def test_api_contract(alice):
 
 @pytest.fixture(name="staff_client")
 def _staff_client() -> Client:
-    admin = get_user_model().objects.create_superuser(
+    admin = CustomUser.objects.create_superuser(
         username="gam-admin", email="gam-admin@example.com", password=PASSWORD
     )
     client = Client()
@@ -366,6 +389,7 @@ def _staff_client() -> Client:
 
 
 def test_staff_can_award_a_badge_by_hand_through_the_admin(staff_client, alice):
+    """Staff can award a badge by hand through the admin."""
     badge = Badge.objects.get(slug="week-streak")
     response = staff_client.post(
         reverse("admin:gamification_userbadge_add"),
@@ -385,6 +409,7 @@ def test_staff_can_award_a_badge_by_hand_through_the_admin(staff_client, alice):
 
 
 def test_xp_rules_are_editable_but_not_creatable(staff_client):
+    """Xp rules are editable but not creatable."""
     assert staff_client.get(reverse("admin:gamification_xprule_add")).status_code == 403
     rule = XPRule.objects.get(event_key=FIRMWARE_APPROVED)
     change = staff_client.get(

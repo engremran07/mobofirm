@@ -19,6 +19,7 @@ from apps.ads.models import (
 
 
 def seed() -> str:
+    """Seed."""
     out = StringIO()
     call_command("seed_ad_test_profile", stdout=out)
     return out.getvalue()
@@ -30,7 +31,10 @@ def seed() -> str:
     SECURE_SSL_REDIRECT=False,
 )
 class SeedAdTestProfileTests(TestCase):
+    """Seed ad test profile tests."""
+
     def test_creates_a_paused_campaign_and_draft_placements_for_the_main_zones(self):
+        """Creates a paused campaign and draft placements for the main zones."""
         message = seed()
 
         campaign = Campaign.objects.get(name="Test profile (house)")
@@ -79,6 +83,7 @@ class SeedAdTestProfileTests(TestCase):
         self.assertIn("Nothing is switched on", message)
 
     def test_is_idempotent(self):
+        """Is idempotent."""
         seed()
         counts = (
             Campaign.objects.count(),
@@ -100,6 +105,7 @@ class SeedAdTestProfileTests(TestCase):
         )
 
     def test_does_not_touch_the_master_switch_and_serves_nothing(self):
+        """Does not touch the master switch and serves nothing."""
         row = AdsSettings.get_solo()
         row.ads_enabled = True
         row.save()
@@ -113,6 +119,7 @@ class SeedAdTestProfileTests(TestCase):
         self.assertEqual(AdEvent.objects.count(), 0)
 
     def test_serves_once_deliberately_switched_on(self):
+        """Serves once deliberately switched on."""
         row = AdsSettings.get_solo()
         row.ads_enabled = True
         row.save()
@@ -127,6 +134,7 @@ class SeedAdTestProfileTests(TestCase):
         self.assertIn("Mobofirm house ad", html)
 
     def test_keeps_a_staff_made_placement_instead_of_duplicating_it(self):
+        """Keeps a staff made placement instead of duplicating it."""
         mine = AdPlacement.objects.create(
             name="Mine", code="mine", slug="mine", zone="header", is_enabled=True
         )

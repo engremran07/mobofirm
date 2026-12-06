@@ -53,6 +53,9 @@ class DownloadPolicy:
     hotlink_protection: bool
     link_encryption: bool
     link_ttl_seconds: int
+    external_window_hours: int
+    guest_external_max_files: int
+    guest_external_max_size_gb: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +205,9 @@ def _download_policy(row: SiteSettings) -> DownloadPolicy:
         link_ttl_seconds=_first_int(
             row.download_link_ttl_seconds, "FIRMWARE_DOWNLOAD_LINK_TTL_SECONDS", 600
         ),
+        external_window_hours=row.download_external_window_hours,
+        guest_external_max_files=row.download_guest_external_max_files,
+        guest_external_max_size_gb=row.download_guest_external_max_size_gb,
     )
 
 

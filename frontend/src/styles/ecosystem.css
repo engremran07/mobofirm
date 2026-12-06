@@ -173,7 +173,7 @@
   align-items: start;
 }
 
-@media (min-width: 62rem) {
+@media (width >= 62rem) {
   .eco-article--toc {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }
@@ -212,6 +212,10 @@
 .eco-prose ul,
 .eco-prose ol {
   padding-left: 1.4rem;
+}
+
+.eco-toc li {
+  padding: 0.2rem 0;
 }
 
 .eco-prose li + li {
@@ -270,10 +274,6 @@
   list-style: none;
 }
 
-.eco-toc li {
-  padding: 0.2rem 0;
-}
-
 .eco-toc li.is-nested {
   padding-left: 0.9rem;
   font-size: 0.92rem;
@@ -325,6 +325,7 @@
 }
 
 /* ---- Storage status ---- */
+
 /* ---- My files library ---- */
 .library-file-name {
   overflow-wrap: anywhere;

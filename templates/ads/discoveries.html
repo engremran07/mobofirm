@@ -1,66 +1,101 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
-{% block page_actions %}{% url 'ads:placement_manager' as placements_url %}{% staff_button _("Placement manager") href=placements_url %}{% endblock %}
-{% block page_nav %}{% include "ads/_nav.html" %}{% endblock %}
+{% block page_actions %}
+    {% url 'ads:placement_manager' as placements_url %}{% staff_button _("Placement manager") href=placements_url %}
+{% endblock %}
+{% block page_nav %}
+    {% include "ads/_nav.html" %}
+{% endblock %}
 {% block page_body %}
-{% with encoded_query=query|urlencode %}
-{% staff_tabs label=_("Suggestion status") %}
-  {% for value, label, count in status_tabs %}
-    {% if count is not None %}{% blocktranslate asvar tab_label %}{{ label }} ({{ count }}){% endblocktranslate %}{% else %}{% translate label as tab_label %}{% endif %}
-    {% staff_tab "?q="|add:encoded_query|add:"&status=" tab_label append=value active=status %}
-  {% endfor %}
-{% endstaff_tabs %}
-{% endwith %}
-
-<form method="get" role="search" aria-label="{% translate 'Filter suggestions' %}" class="c-fbar c-fbar--form">
-  <input type="hidden" name="status" value="{{ status }}">
-  {% staff_input ident="sg-q" name="q" label=_("Template path") value=query placeholder=_("Template path") maxlength=120 hide_label=True %}
-  {% staff_button _("Filter") %}
-</form>
-
-{% if discoveries %}
-  {% url 'ads:approve_discoveries' as approve_url %}{% url 'ads:reject_discoveries' as reject_url %}
-  <form id="discoveries-form" method="get" action="{{ reject_url }}" class="d-flex flex-column gap-3">
-    {% staff_row %}
-      {% staff_button _("Approve selected") dialog_url=approve_url include="#discoveries-form" tone="primary" size="sm" %}
-      {% staff_button _("Reject selected") dialog_url=reject_url include="#discoveries-form" tone="danger" size="sm" %}
-    {% endstaff_row %}
-    {% staff_table label=_("Suggested placements") %}
-      <thead><tr><th scope="col"><span class="visually-hidden">{% translate "Select" %}</span></th><th scope="col">{% translate "Template" %}</th><th scope="col">{% translate "Suggestion" %}</th><th scope="col" class="text-end">{% translate "Confidence" %}</th><th scope="col">{% translate "Status" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
-      <tbody>
-        {% for discovery in discoveries %}
-          {% with key=discovery.pk|stringformat:"s" %}
-          <tr>
-            <td>{% if discovery.status == "pending" %}{% blocktranslate with name=discovery.placement_name asvar select_label %}Select {{ name }}{% endblocktranslate %}{% staff_check ident="select-"|add:key name="id" value=key label=select_label hide_label=True %}{% endif %}</td>
-            <th scope="row"><code>{{ discovery.scan_result.template_path }}</code></th>
-            <td><strong>{{ discovery.placement_name }}</strong><br><small class="text-body-secondary">{{ discovery.description }}</small>{% if discovery.rationale %}<br><small class="text-body-secondary">{{ discovery.rationale }}</small>{% endif %}</td>
-            <td class="text-end">{{ discovery.confidence|floatformat:0 }}%</td>
-            <td>{% if discovery.status == "approved" %}{% staff_badge discovery.get_status_display "success" %}{% elif discovery.status == "rejected" %}{% staff_badge discovery.get_status_display "danger" %}{% else %}{% staff_badge discovery.get_status_display "warning" %}{% endif %}{% if discovery.placement %}<br><a href="{% url 'admin:ads_adplacement_change' discovery.placement_id %}">{% translate "Placement" %}</a>{% endif %}</td>
-            <td>
-              {% if discovery.status == "pending" %}
-                {% staff_row %}
-                  {% staff_button _("Approve") form="approve-"|add:key size="sm" %}
-                  {% url 'ads:reject_discoveries' as row_reject_url %}
-                  {% staff_button _("Reject") dialog_url=row_reject_url|add:"?id="|add:key tone="danger" size="sm" %}
-                {% endstaff_row %}
-              {% endif %}
-            </td>
-          </tr>
-          {% endwith %}
+    {% with encoded_query=query|urlencode %}
+        {% staff_tabs label=_("Suggestion status") %}
+        {% for value, label, count in status_tabs %}
+            {% if count is not None %}{% blocktranslate asvar tab_label %}{{ label }} ({{ count }}){% endblocktranslate %}{% else %}{% translate label as tab_label %}{% endif %}
+            {% staff_tab "?q="|add:encoded_query|add:"&status=" tab_label append=value active=status %}
         {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-  </form>
-  {% for discovery in discoveries %}{% if discovery.status == "pending" %}
-    <form id="approve-{{ discovery.pk }}" method="post" action="{% url 'ads:approve_discovery' discovery.pk %}">{% csrf_token %}</form>
-  {% endif %}{% endfor %}
-  {% staff_pager page label=_("Pages") %}
+    {% endstaff_tabs %}
+{% endwith %}
+<form method="get"
+      role="search"
+      aria-label="{% translate 'Filter suggestions' %}"
+      class="c-fbar c-fbar--form">
+    <input type="hidden" name="status" value="{{ status }}">
+    {% staff_input ident="sg-q" name="q" label=_("Template path") value=query placeholder=_("Template path") maxlength=120 hide_label=True %}
+    {% staff_button _("Filter") %}
+</form>
+{% if discoveries %}
+    {% url 'ads:approve_discoveries' as approve_url %}{% url 'ads:reject_discoveries' as reject_url %}
+    <form id="discoveries-form"
+          method="get"
+          action="{{ reject_url }}"
+          class="d-flex flex-column gap-3">
+        {% staff_row %}
+        {% staff_button _("Approve selected") dialog_url=approve_url include="#discoveries-form" tone="primary" size="sm" %}
+        {% staff_button _("Reject selected") dialog_url=reject_url include="#discoveries-form" tone="danger" size="sm" %}
+{% endstaff_row %}
+{% staff_table label=_("Suggested placements") %}
+<thead>
+    <tr>
+        <th scope="col"><span class="visually-hidden">{% translate "Select" %}</span></th>
+        <th scope="col">{% translate "Template" %}</th>
+        <th scope="col">{% translate "Suggestion" %}</th>
+        <th scope="col" class="text-end">{% translate "Confidence" %}</th>
+        <th scope="col">{% translate "Status" %}</th>
+        <th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>
+    </tr>
+</thead>
+<tbody>
+    {% for discovery in discoveries %}
+        {% with key=discovery.pk|stringformat:"s" %}
+            <tr>
+                <td>{% if discovery.status == "pending" %}{% blocktranslate with name=discovery.placement_name asvar select_label %}Select {{ name }}{% endblocktranslate %}{% staff_check ident="select-"|add:key name="id" value=key label=select_label hide_label=True %}{% endif %}</td>
+                <th scope="row"><code>{{ discovery.scan_result.template_path }}</code></th>
+                <td><strong>{{ discovery.placement_name }}</strong><br><small class="text-body-secondary">{{ discovery.description }}</small>{% if discovery.rationale %}<br><small class="text-body-secondary">{{ discovery.rationale }}</small>{% endif %}</td>
+                <td class="text-end">{{ discovery.confidence|floatformat:0 }}%</td>
+                <td>
+                    {% if discovery.status == "approved" %}
+                        {% staff_badge discovery.get_status_display "success" %}
+                    {% elif discovery.status == "rejected" %}
+                        {% staff_badge discovery.get_status_display "danger" %}
+                    {% else %}
+                        {% staff_badge discovery.get_status_display "warning" %}
+                    {% endif %}
+                    {% if discovery.placement %}
+                        <br>
+                        <a href="{% url 'admin:ads_adplacement_change' discovery.placement_id %}">{% translate "Placement" %}</a>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if discovery.status == "pending" %}
+                        {% staff_row %}
+                        {% staff_button _("Approve") form="approve-"|add:key size="sm" %}
+                        {% url 'ads:reject_discoveries' as row_reject_url %}
+                        {% staff_button _("Reject") dialog_url=row_reject_url|add:"?id="|add:key tone="danger" size="sm" %}
+                    {% endstaff_row %}
+        {% endif %}
+        </td>
+        </tr>
+    {% endwith %}
+    {% endfor %}
+</tbody>
+{% endstaff_table %}
+</form>
+{% for discovery in discoveries %}
+    {% if discovery.status == "pending" %}
+        <form id="approve-{{ discovery.pk }}"
+              method="post"
+              action="{% url 'ads:approve_discovery' discovery.pk %}">
+            {% csrf_token %}
+        </form>
+    {% endif %}
+{% endfor %}
+{% staff_pager page label=_("Pages") %}
 {% else %}
-  {% if status == "pending" %}
+{% if status == "pending" %}
     {% url 'ads:placement_manager' as placements_url %}
     {% staff_empty title=_("No suggestions are waiting") %}{% translate "Run a scan in the" %} <a href="{{ placements_url }}">{% translate "placement manager" %}</a> {% translate "to find new ad spots." %}{% endstaff_empty %}
-  {% else %}
-    {% staff_empty %}{% translate "Nothing here." %}{% endstaff_empty %}
-  {% endif %}
+{% else %}
+{% staff_empty %}{% translate "Nothing here." %}{% endstaff_empty %}
+{% endif %}
 {% endif %}
 {% endblock %}

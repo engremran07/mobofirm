@@ -14,6 +14,7 @@ from apps.comments.models import Comment
 from apps.comments.services.decisions import moderate_comment
 from apps.core.admin_dialogs import StaffDialogView
 from apps.core.dialogs import DialogError, DialogForm
+from apps.core.permissions import user_has_perm, user_is_staff
 
 COPY: dict[str, dict[str, Any]] = {
     "reject": {
@@ -64,7 +65,9 @@ class ModerationDialog(StaffDialogView):
     def has_permission(self, request: HttpRequest) -> bool:
         """Staff holding ``comments.change_comment``."""
         user = request.user
-        return bool(user.is_staff and user.has_perm("comments.change_comment"))
+        return bool(
+            user_is_staff(user) and user_has_perm(user, "comments.change_comment")
+        )
 
     def get_context_data(self, form: DialogForm) -> dict[str, Any]:
         """Add the per-action copy and the comment."""

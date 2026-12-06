@@ -120,6 +120,41 @@ def test_all_named_views_load_without_browser_errors(live_server):
                     f"elements={overflowing_elements}"
                 )
 
+        def visit_route(
+            page: Page,
+            route_name: str,
+            kwargs: dict[str, str | int | float],
+            width: int,
+            *,
+            wait_for_runtime: bool,
+        ) -> None:
+            current_route[0] = f"{route_name} at {width}px"
+            url = f"{live_server.url}{reverse(route_name, kwargs=kwargs or None)}"
+            try:
+                if route_name == "seo_public:sitemap_gz":
+                    sitemap_response = page.request.get(url, timeout=15_000)
+                    if sitemap_response.status >= 400:
+                        report_failure(
+                            f"HTTP {sitemap_response.status} for {sitemap_response.url}"
+                        )
+                    return
+                response = page.goto(url, wait_until="load", timeout=15_000)
+                if not is_html(response):
+                    return
+                check_horizontal_overflow(page, width)
+                if (
+                    wait_for_runtime
+                    and page.locator(
+                        'script[type="module"][src*="/static/build/assets/site-"]'
+                    ).count()
+                ):
+                    page.wait_for_function(
+                        "() => Boolean(window.htmx && window.Alpine)",
+                        timeout=5_000,
+                    )
+            except PlaywrightError as error:
+                report_failure(f"navigation or runtime initialization failed: {error}")
+
         def visit_batches(width: int, height: int, *, wait_for_runtime: bool) -> None:
             # A fresh context per batch keeps the browser's memory bounded
             # (a single long-lived tab exhausted Chromium's resources).
@@ -127,38 +162,13 @@ def test_all_named_views_load_without_browser_errors(live_server):
                 context, page = open_context(width, height)
                 try:
                     for route_name, kwargs in routes[start : start + ROUTE_BATCH_SIZE]:
-                        current_route[0] = f"{route_name} at {width}px"
-                        url = (
-                            f"{live_server.url}"
-                            f"{reverse(route_name, kwargs=kwargs or None)}"
+                        visit_route(
+                            page,
+                            route_name,
+                            kwargs,
+                            width,
+                            wait_for_runtime=wait_for_runtime,
                         )
-                        try:
-                            if route_name == "seo_public:sitemap_gz":
-                                sitemap_response = page.request.get(url, timeout=15_000)
-                                if sitemap_response.status >= 400:
-                                    report_failure(
-                                        f"HTTP {sitemap_response.status} for "
-                                        f"{sitemap_response.url}"
-                                    )
-                                continue
-                            response = page.goto(url, wait_until="load", timeout=15_000)
-                            if not is_html(response):
-                                continue
-                            check_horizontal_overflow(page, width)
-                            if (
-                                wait_for_runtime
-                                and page.locator(
-                                    'script[type="module"][src*="/static/build/site.js"]'
-                                ).count()
-                            ):
-                                page.wait_for_function(
-                                    "() => Boolean(window.htmx && window.Alpine)",
-                                    timeout=5_000,
-                                )
-                        except PlaywrightError as error:
-                            report_failure(
-                                f"navigation or runtime initialization failed: {error}"
-                            )
                 finally:
                     context.close()
 
@@ -184,12 +194,14 @@ def test_all_named_views_load_without_browser_errors(live_server):
             ):
                 report_failure("Escape did not close mobile navigation")
 
-            current_route[0] = "homepage HTMX search"
-            page.locator("#catalog-query").fill("no-such-device")
-            results = page.locator("#search-results .empty-state")
+            current_route[0] = "homepage search suggestions"
+            page.locator("#home-search").fill("no-such-device")
+            results = page.locator("#home-search-results .combobox-empty")
             results.wait_for(state="visible", timeout=5_000)
-            if "No matching devices were found" not in results.inner_text():
-                report_failure("HTMX search returned an unexpected empty state")
+            if "No matches" not in results.inner_text():
+                report_failure("Search suggestions returned an unexpected empty state")
+            if page.locator(".site-header [role='combobox']").count():
+                report_failure("Search combobox remains in the public header")
         except PlaywrightError as error:
             report_failure(f"frontend interaction failed: {error}")
         finally:

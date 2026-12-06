@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -21,6 +21,9 @@ from solo.models import SingletonModel
 
 from apps.core.editor import sanitize_stored_html
 from apps.core.utils.sanitize import is_same_origin_path
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class PostStatus(models.TextChoices):
@@ -79,6 +82,17 @@ class PostQuerySet(models.QuerySet):
         return self.filter(status=PostStatus.PUBLISHED, publish_at__lte=timezone.now())
 
 
+class PostManager(models.Manager["Post"]):
+    """Default post manager exposing the :class:`PostQuerySet` filters."""
+
+    def get_queryset(self) -> PostQuerySet:
+        return PostQuerySet(self.model, using=self._db)
+
+    def live(self) -> PostQuerySet:
+        """Posts readers may see: published and not scheduled for the future."""
+        return self.get_queryset().live()
+
+
 class PostSeries(models.Model):
     """An ordered collection of posts read in sequence (a multi-part guide)."""
 
@@ -110,7 +124,11 @@ class PostSeries(models.Model):
 
 
 class Post(models.Model):
-    objects = PostQuerySet.as_manager()
+    if TYPE_CHECKING:
+        revisions: RelatedManager[PostRevision]
+        update_proposals: RelatedManager[PostUpdateProposal]
+
+    objects = PostManager()
 
     # Set by the pre_save signal so the post_save hook can detect a first publication.
     was_published_before_save: bool = False
@@ -140,6 +158,7 @@ class Post(models.Model):
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="posts"
     )
+    author_id: int
     category = models.ForeignKey(
         Category,
         on_delete=models.SET_NULL,
@@ -148,6 +167,7 @@ class Post(models.Model):
         related_name="posts",
         db_index=True,  # HIGH: Heavily filtered in category_detail view
     )
+    category_id: int | None
     firmware_brand = models.ForeignKey(
         "firmwares.Brand",
         on_delete=models.SET_NULL,
@@ -156,6 +176,7 @@ class Post(models.Model):
         related_name="blog_posts",
         help_text="Auto-linked brand for firmware-related blog posts.",
     )
+    firmware_brand_id: int | None
     firmware_model = models.ForeignKey(
         "firmwares.Model",
         on_delete=models.SET_NULL,
@@ -164,6 +185,7 @@ class Post(models.Model):
         related_name="blog_posts",
         help_text="Auto-linked model for firmware-related blog posts.",
     )
+    firmware_model_id: int | None
     tags = models.ManyToManyField("tags.Tag", blank=True, related_name="posts")
     status = models.CharField(
         max_length=20,
@@ -171,6 +193,10 @@ class Post(models.Model):
         default=PostStatus.DRAFT,
         db_index=True,
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     publish_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True)
     is_published = models.BooleanField(default=False)
@@ -186,6 +212,10 @@ class Post(models.Model):
         default=PostSource.EDITORIAL,
         db_index=True,
     )
+    if TYPE_CHECKING:
+
+        def get_content_source_display(self) -> str: ...
+
     allow_comments = models.BooleanField(default=True)
     noindex = models.BooleanField(
         default=False,
@@ -244,6 +274,7 @@ class Post(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    price_approved_by_id: int | None
     price_approved_at = models.DateTimeField(null=True, blank=True)
     published_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -253,6 +284,7 @@ class Post(models.Model):
         related_name="+",
         help_text="The staff member who published or scheduled this post.",
     )
+    published_by_id: int | None
     guide_request = models.ForeignKey(
         "blog.GuideRequest",
         null=True,
@@ -261,6 +293,7 @@ class Post(models.Model):
         related_name="solutions",
         help_text="The approved guide request this post answers.",
     )
+    guide_request_id: int | None
 
     series = models.ForeignKey(
         PostSeries,
@@ -418,6 +451,7 @@ class PostSlugHistory(models.Model):
     post = models.ForeignKey(
         Post, on_delete=models.CASCADE, related_name="slug_history"
     )
+    post_id: int
     slug = models.SlugField(max_length=240, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -436,11 +470,13 @@ class PostCoAuthor(models.Model):
     post = models.ForeignKey(
         Post, on_delete=models.CASCADE, related_name="coauthor_links"
     )
+    post_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="coauthored_post_links",
     )
+    user_id: int
     position = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
@@ -465,11 +501,13 @@ class PostBookmark(models.Model):
     """A member's saved article (reading list); one row per user and post."""
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="bookmarks")
+    post_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="post_bookmarks",
     )
+    user_id: int
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -488,9 +526,11 @@ class PostLike(models.Model):
     """One like per user and post."""
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="likes")
+    post_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_likes"
     )
+    user_id: int
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -510,6 +550,10 @@ class GuideRequest(models.Model):
     Staff review every request first: it is private until approved, and only an
     approved request is public and can carry a credit bounty (``apps.bounty``).
     """
+
+    if TYPE_CHECKING:
+        followers: RelatedManager[GuideRequestFollower]
+        solutions: RelatedManager[Post]
 
     class Kind(models.TextChoices):
         METHOD = "method", "Flashing method"
@@ -531,6 +575,7 @@ class GuideRequest(models.Model):
         on_delete=models.CASCADE,
         related_name="guide_requests",
     )
+    requester_id: int
     title = models.CharField(
         max_length=200,
         validators=[MinLengthValidator(8)],
@@ -587,6 +632,7 @@ class GuideRequest(models.Model):
         on_delete=models.SET_NULL,
         related_name="guide_requests",
     )
+    brand_id: int | None
     firmware_model = models.ForeignKey(
         "firmwares.Model",
         null=True,
@@ -594,6 +640,7 @@ class GuideRequest(models.Model):
         on_delete=models.SET_NULL,
         related_name="guide_requests",
     )
+    firmware_model_id: int | None
     variant = models.ForeignKey(
         "firmwares.Variant",
         null=True,
@@ -601,6 +648,7 @@ class GuideRequest(models.Model):
         on_delete=models.SET_NULL,
         related_name="guide_requests",
     )
+    variant_id: int | None
     chipset = models.ForeignKey(
         "firmwares.Chipset",
         null=True,
@@ -608,9 +656,14 @@ class GuideRequest(models.Model):
         on_delete=models.SET_NULL,
         related_name="guide_requests",
     )
+    chipset_id: int | None
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -681,11 +734,13 @@ class GuideRequestFollower(models.Model):
     request = models.ForeignKey(
         GuideRequest, on_delete=models.CASCADE, related_name="followers"
     )
+    request_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="followed_guide_requests",
     )
+    user_id: int
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -726,6 +781,7 @@ class PostRevision(models.Model):
     post = models.ForeignKey(
         "blog.Post", on_delete=models.CASCADE, related_name="revisions"
     )
+    post_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -756,6 +812,7 @@ class PostUpdateProposal(models.Model):
     post = models.ForeignKey(
         Post, on_delete=models.CASCADE, related_name="update_proposals"
     )
+    post_id: int
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -849,7 +906,7 @@ class BlogSettings(SingletonModel):
         ),
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Blog Settings"
 
     def __str__(self) -> str:
@@ -865,6 +922,7 @@ class PostTranslation(models.Model):
     post = models.ForeignKey(
         "blog.Post", on_delete=models.CASCADE, related_name="translations"
     )
+    post_id: int
     language = models.CharField(max_length=10, db_index=True)
     title = models.CharField(max_length=200, blank=True, default="")
     summary = models.TextField(

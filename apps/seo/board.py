@@ -44,7 +44,7 @@ class BoardFilter:
             "code": self.code,
             "q": self.query,
         }
-        values.update({k: v for k, v in overrides.items()})
+        values.update(dict(overrides))
         return urlencode({k: v for k, v in values.items() if v})
 
 

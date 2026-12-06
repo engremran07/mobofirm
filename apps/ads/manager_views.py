@@ -1,7 +1,8 @@
 """Staff placement manager, discovery queue and test profile (staff console shell).
 
-Every screen renders through ``render_admin_page``; every state change is a POST with CSRF
-that redirects back (PRG). Confirmations are app-owned dialogs (``apps.ads.dialogs``).
+Every screen renders through ``render_admin_page``; every state change is a POST with
+CSRF that redirects back (PRG). Confirmations are app-owned dialogs
+(``apps.ads.dialogs``).
 """
 
 from __future__ import annotations
@@ -84,6 +85,7 @@ def _nav(active: str) -> dict[str, object]:
 
 @staff_gate(MANAGE)
 def placement_manager_view(request: HttpRequest) -> HttpResponse:
+    """Render the scanned-template placement manager for authorized staff."""
     query = request.GET.get("q", "").strip()
     kind = request.GET.get("type", "").strip()
     state = request.GET.get("state", "").strip()
@@ -104,7 +106,10 @@ def placement_manager_view(request: HttpRequest) -> HttpResponse:
         request,
         "ads/placement_manager.html",
         title="Placement manager",
-        subtitle="Scanned templates and the ad zones they declare. Place an ad without touching template code.",
+        subtitle=(
+            "Scanned templates and the ad zones they declare. Place an ad "
+            "without touching template code."
+        ),
         context={
             **_nav("placements"),
             "page": page,
@@ -123,6 +128,7 @@ def placement_manager_view(request: HttpRequest) -> HttpResponse:
 @staff_gate(MANAGE)
 @require_POST
 def run_scan(request: HttpRequest) -> HttpResponse:
+    """Scan templates for placement suggestions and report the outcome."""
     result = scanner.scan_templates_for_placements()
     if result.get("status") == "success":
         messages.success(
@@ -138,6 +144,7 @@ def run_scan(request: HttpRequest) -> HttpResponse:
 @staff_gate(MANAGE)
 @require_POST
 def toggle_placement(request: HttpRequest, pk: int) -> HttpResponse:
+    """Enable or disable a placement selected by an authorized staff member."""
     placement = get_object_or_404(AdPlacement, pk=pk, is_deleted=False)
     turn_on = request.POST.get("action") == "enable"
     placement.is_enabled = turn_on
@@ -153,6 +160,7 @@ def toggle_placement(request: HttpRequest, pk: int) -> HttpResponse:
 @staff_gate(MANAGE)
 @require_POST
 def set_test_profile(request: HttpRequest) -> HttpResponse:
+    """Set the current staff member's public test-ad profile state."""
     turn_on = request.POST.get("state") == "on"
     zone_service.set_test_profile(request, turn_on)
     messages.success(
@@ -166,6 +174,7 @@ def set_test_profile(request: HttpRequest) -> HttpResponse:
 
 @staff_gate(MANAGE)
 def discoveries_view(request: HttpRequest) -> HttpResponse:
+    """Render scanned placement discoveries with status and search filters."""
     status = request.GET.get("status", "pending")
     if status not in {"pending", "approved", "rejected", "all"}:
         status = "pending"
@@ -186,7 +195,10 @@ def discoveries_view(request: HttpRequest) -> HttpResponse:
         request,
         "ads/discoveries.html",
         title="Scan suggestions",
-        subtitle="Suggested ad spots found by the template scan. Approve to create a placement.",
+        subtitle=(
+            "Suggested ad spots found by the template scan. "
+            "Approve to create a placement."
+        ),
         context={
             **_nav("discoveries"),
             "page": page,
@@ -206,6 +218,7 @@ def discoveries_view(request: HttpRequest) -> HttpResponse:
 @staff_gate(MANAGE)
 @require_POST
 def approve_discovery(request: HttpRequest, pk: int) -> HttpResponse:
+    """Approve a pending discovery and report the result to staff."""
     result = scanner.approve_discovery(pk, request.user)
     if result["status"] == "success":
         messages.success(request, "Suggestion approved; the placement is ready.")

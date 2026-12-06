@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
@@ -13,6 +12,7 @@ from playwright.sync_api import expect
 from apps.blog.models import Post, PostStatus
 from apps.distribution.models import DistributionSettings, VideoJob
 from apps.site_settings.services import clear_site_settings_cache
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie
 from tests.frontend.console_browser_support import (
     ConsoleServer,
@@ -35,7 +35,7 @@ def configured_site_url(live_server, settings):
 
 def _server(live_server) -> ConsoleServer:
     """Create the staff user and published content used by this browser test."""
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="library-admin",
         email="library-admin@example.test",
         email_verified_at=timezone.now(),

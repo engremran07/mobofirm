@@ -7,7 +7,8 @@ that app is installed; until then earnings are recorded and credited later.
 
 from __future__ import annotations
 
-from typing import ClassVar
+import uuid
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.core.validators import MinValueValidator
@@ -16,6 +17,9 @@ from django.db.models import F, Q
 from django.urls import reverse
 
 from .validators import MAX_URL_LENGTH, validate_https_url_field
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 MAX_BIO_LENGTH = 2000
 MAX_DISPLAY_NAME_LENGTH = 100
@@ -44,11 +48,18 @@ class SocialPlatform(models.TextChoices):
 class SellerProfile(models.Model):
     """Seller identity attached to a user; ``verified`` is set by staff review."""
 
+    if TYPE_CHECKING:
+        earnings: RelatedManager[SellerEarning]
+        listings: RelatedManager[Listing]
+        social_links: RelatedManager[SellerSocialLink]
+        verifications: RelatedManager[SellerVerification]
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="seller_profile",
     )
+    user_id: int
     display_name = models.CharField(max_length=MAX_DISPLAY_NAME_LENGTH)
     bio = models.TextField(
         max_length=MAX_BIO_LENGTH,
@@ -98,6 +109,10 @@ class SellerSocialLink(models.Model):
     platform = models.CharField(
         max_length=12, choices=SocialPlatform.choices, default=SocialPlatform.OTHER
     )
+    if TYPE_CHECKING:
+
+        def get_platform_display(self) -> str: ...
+
     url = models.URLField(
         max_length=MAX_URL_LENGTH, validators=[validate_https_url_field]
     )
@@ -127,6 +142,7 @@ class SellerVerification(models.Model):
     seller = models.ForeignKey(
         SellerProfile, on_delete=models.CASCADE, related_name="verifications"
     )
+    seller_id: int
     evidence = models.TextField(
         max_length=2000,
         help_text="Public links or a description that lets staff confirm the seller.",
@@ -179,6 +195,7 @@ class Listing(models.Model):
         on_delete=models.SET_NULL,
         related_name="marketplace_listings",
     )
+    firmware_id: uuid.UUID | None
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True, default="")
     price = models.DecimalField(

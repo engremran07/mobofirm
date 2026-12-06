@@ -35,6 +35,7 @@ def firmware(name: str, tier: str = "free") -> OfficialFirmware:
     return OfficialFirmware.objects.create(
         original_file_name=name,
         stored_file_path=f"/firmware/{name}",
+        file_size=1024,
         brand=brand,
         model=model,
         variant=variant,
@@ -175,5 +176,5 @@ def test_pricing_rows_and_the_unlock_panel_flow(live_server) -> None:
         expect(ready.get_by_role("link", name="Go to the download")).to_be_visible()
         context.close()
 
-    assert natives == []
-    assert failures == []
+    assert not natives
+    assert not failures

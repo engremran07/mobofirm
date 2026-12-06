@@ -26,8 +26,10 @@ from apps.wallet import registry
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def make_user(django_user_model):
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model):
+    """Provide a user factory."""
+
     def build(name: str, *, credits: int = 0, **extra):
         user = django_user_model.objects.create_user(
             username=name,
@@ -45,8 +47,9 @@ def make_user(django_user_model):
     return build
 
 
-@pytest.fixture
-def reviewer(make_user):
+@pytest.fixture(name="reviewer")
+def fixture_reviewer(make_user):
+    """Provide reviewer."""
     staff = make_user("reviewer", is_staff=True)
     staff.user_permissions.add(
         *Permission.objects.filter(
@@ -57,6 +60,7 @@ def reviewer(make_user):
 
 
 def pending(user, title="Unlock bootloader on Mediatek tablets"):
+    """Return pending."""
     return guide_requests.create_request(
         user,
         guide_requests.RequestText(
@@ -73,6 +77,7 @@ def pending(user, title="Unlock bootloader on Mediatek tablets"):
 
 
 def test_review_queue_lists_and_approves_through_the_admin(make_user, reviewer, client):
+    """Review queue lists and approves through the admin."""
     item = pending(make_user("asker"))
     client.force_login(reviewer)
 
@@ -87,6 +92,7 @@ def test_review_queue_lists_and_approves_through_the_admin(make_user, reviewer, 
 
 
 def test_admin_approve_and_reject_actions(make_user, reviewer, client):
+    """Admin approve and reject actions."""
     first = pending(make_user("asker"))
     second = pending(make_user("asker2"), title="Second distinct request about tools")
     client.force_login(reviewer)
@@ -108,6 +114,7 @@ def test_admin_approve_and_reject_actions(make_user, reviewer, client):
 
 
 def test_post_admin_shows_access_tab_and_buyers_read_only(make_user, reviewer, client):
+    """Post admin shows access tab and buyers read only."""
     reviewer.is_superuser = True
     reviewer.save()
     post = Post.objects.create(
@@ -136,6 +143,7 @@ def test_post_admin_shows_access_tab_and_buyers_read_only(make_user, reviewer, c
 
 
 def test_price_change_in_admin_records_the_approver(make_user, reviewer, rf):
+    """Price change in admin records the approver."""
     post = Post.objects.create(
         title="Premium article",
         body="<p>Long enough body for the premium article.</p>",
@@ -161,6 +169,7 @@ def test_price_change_in_admin_records_the_approver(make_user, reviewer, rf):
 
 
 def test_featured_purchase_sink_is_declared_and_derived():
+    """Featured purchase sink is declared and derived."""
     sink = registry.spend_sinks()["blog.featured_purchase"]
 
     assert sink.app == "blog"
@@ -168,6 +177,7 @@ def test_featured_purchase_sink_is_declared_and_derived():
 
 
 def test_blog_reward_events_are_declared():
+    """Blog reward events are declared."""
     events = registry.reward_events()
 
     assert {"blog.post_published", "blog.post_published.featured"} <= set(events)
@@ -178,6 +188,7 @@ def test_blog_reward_events_are_declared():
 
 
 def test_purchased_page_lists_what_the_shop_reports(make_user, client):
+    """Purchased page lists what the shop reports."""
     buyer = make_user("buyer")
     post = Post.objects.create(
         title="Bought premium article",
@@ -202,6 +213,7 @@ def test_purchased_page_lists_what_the_shop_reports(make_user, client):
 
 
 def test_purchased_page_requires_sign_in(client):
+    """Purchased page requires sign in."""
     assert client.get(reverse("blog:purchased")).status_code == 302
 
 
@@ -209,6 +221,7 @@ def test_purchased_page_requires_sign_in(client):
 
 
 def test_guide_bounty_pages_and_listing(make_user, reviewer, client):
+    """Guide bounty pages and listing."""
     asker = make_user("asker")
     funder = make_user("funder", credits=300)
     item = guide_requests.approve(pending(asker).pk, reviewer=reviewer)
@@ -228,6 +241,7 @@ def test_guide_bounty_pages_and_listing(make_user, reviewer, client):
 
 
 def test_bounty_create_prefills_the_guide_target(make_user, reviewer, client):
+    """Bounty create prefills the guide target."""
     item = guide_requests.approve(pending(make_user("asker")).pk, reviewer=reviewer)
     client.force_login(make_user("funder", credits=100))
 
@@ -238,6 +252,7 @@ def test_bounty_create_prefills_the_guide_target(make_user, reviewer, client):
 
 
 def test_posting_a_guide_bounty_through_the_form(make_user, reviewer, client):
+    """Posting a guide bounty through the form."""
     item = guide_requests.approve(pending(make_user("asker")).pk, reviewer=reviewer)
     funder = make_user("funder", credits=100)
     client.force_login(funder)
@@ -254,6 +269,7 @@ def test_posting_a_guide_bounty_through_the_form(make_user, reviewer, client):
 def test_request_page_without_bounty_app_hides_the_bounty_ui(
     make_user, reviewer, client
 ):
+    """Request page without bounty app hides the bounty UI."""
     item = guide_requests.approve(pending(make_user("asker")).pk, reviewer=reviewer)
     real_get = AppService.get
 

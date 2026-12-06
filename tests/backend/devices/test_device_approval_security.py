@@ -1,14 +1,18 @@
-from django.contrib.auth import get_user_model
+"""Tests for device approval security."""
+
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from apps.devices.models import Device
 from apps.devices.services import hash_browser_key
+from apps.users.models import CustomUser
 
 
 class DeviceApprovalSecurityTests(TestCase):
+    """Device approval security tests."""
+
     def setUp(self):
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="device_approval_user",
             email="device-approval@example.com",
             password="test-password",
@@ -27,6 +31,7 @@ class DeviceApprovalSecurityTests(TestCase):
         session.save()
 
     def test_approval_is_not_performed_by_get(self):
+        """Approval is not performed by get."""
         response = self.client.get(reverse("users:device_approval_needed"))
 
         self.assertRedirects(
@@ -38,6 +43,7 @@ class DeviceApprovalSecurityTests(TestCase):
         self.assertFalse(self.device.is_trusted)
 
     def test_browser_only_approval_is_rejected(self):
+        """Browser only approval is rejected."""
         page = self.client.get(reverse("devices:my_devices"))
 
         self.assertEqual(page.status_code, 200)
@@ -56,6 +62,7 @@ class DeviceApprovalSecurityTests(TestCase):
         self.assertFalse(self.device.is_trusted)
 
     def test_dismissing_prompt_requires_csrf_and_does_not_approve(self):
+        """Dismissing prompt requires CSRF and does not approve."""
         self.client.get(reverse("devices:my_devices"))
         csrf = self.client.cookies["csrftoken"].value
         response = self.client.post(
@@ -72,6 +79,7 @@ class DeviceApprovalSecurityTests(TestCase):
         self.assertFalse(self.device.is_trusted)
 
     def test_approval_post_requires_csrf(self):
+        """Approval post requires CSRF."""
         response = self.client.post(
             reverse("devices:acknowledge_new_device"),
             {"decision": "approve"},

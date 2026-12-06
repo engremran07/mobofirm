@@ -1,8 +1,8 @@
 """Validation and rendering of admin-authored creative markup.
 
-FINDING-0018: HTML and script creatives are parsed (not pattern matched) so a compromised
-or careless staff member cannot inject arbitrary JavaScript that would run on every page
-read by visitors (stored XSS).
+FINDING-0018: HTML and script creatives are parsed (not pattern matched), so
+a compromised or careless staff member cannot inject arbitrary JavaScript that would
+run on every page read by visitors (stored XSS).
 """
 
 from __future__ import annotations
@@ -112,6 +112,17 @@ def safe_click_url(url: str) -> str:
     return url.strip() if parts.scheme in {"http", "https"} and parts.netloc else ""
 
 
+def _validated_creative_code(
+    creative: AdCreative, code: str, creative_kind: str
+) -> str:
+    if validate_ad_creative_code(code):
+        return code
+    logger.error(
+        "Ad creative %s rejected by validator (id=%s)", creative_kind, creative.pk
+    )
+    return ""
+
+
 def render_creative(creative: AdCreative, *, click_href: str = "") -> str:
     """Render one creative to HTML; invalid markup renders as an empty string.
 
@@ -121,17 +132,9 @@ def render_creative(creative: AdCreative, *, click_href: str = "") -> str:
     kind = creative.creative_type
     html = creative.html or creative.html_code
     if kind in {"html", "native"} and html:
-        if not validate_ad_creative_code(html):
-            logger.error("Ad creative HTML rejected by validator (id=%s)", creative.pk)
-            return ""
-        return html
+        return _validated_creative_code(creative, html, "HTML")
     if kind == "script" and creative.script_code:
-        if not validate_ad_creative_code(creative.script_code):
-            logger.error(
-                "Ad creative script rejected by validator (id=%s)", creative.pk
-            )
-            return ""
-        return creative.script_code
+        return _validated_creative_code(creative, creative.script_code, "script")
     if kind == "banner" and creative.image_url:
         destination = click_href or safe_click_url(creative.click_url)
         image = (

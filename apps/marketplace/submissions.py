@@ -143,7 +143,7 @@ def submissions_for(
                 file_name=pending.original_file_name,
                 variant_label=_variant_label(pending),
                 tier=tier,
-                tier_label=AccessTier(tier).label,
+                tier_label=str(AccessTier(tier).label),
                 proposed_price=pending.proposed_price,
                 approved_price=pending.approved_price,
                 price_note=_price_note(
@@ -151,7 +151,7 @@ def submissions_for(
                 ),
                 status=pending.admin_decision,
                 status_label=DECISION_LABELS.get(
-                    pending.admin_decision, pending.admin_decision.title()
+                    pending.admin_decision or "", (pending.admin_decision or "").title()
                 ),
                 status_tone=DECISION_TONES.get(pending.admin_decision, ""),
                 reason=pending.admin_notes
@@ -209,7 +209,7 @@ def public_files_for(
                     title=title or firmware.original_file_name,
                     file_name=firmware.original_file_name,
                     category=FIRMWARE_TYPE_DISPLAY[key],
-                    tier_label=AccessTier(firmware.access_tier).label,
+                    tier_label=str(AccessTier(firmware.access_tier).label),
                     url=reverse(
                         "firmwares:firmware_detail",
                         kwargs={"firmware_type": key, "firmware_id": firmware.pk},

@@ -2,7 +2,6 @@
 
 // App-owned dialogs (templates/components/dialog.html, modules/dialogs.js).
 // Core owns this shell only; apps supply the content. Tokens only, no inline styles.
-//
 // Anatomy: header (title + close) / body (scrolls, edge shadows) / sticky footer actions.
 // Sizes: sm (default) md lg xl, and a bottom sheet below 576px. States: danger, inline
 // (no-JavaScript page), loading (HTMX request or submit in flight).
@@ -10,6 +9,7 @@
 .app-dialog {
   --app-dialog-width: 30rem;
   --app-dialog-from: translateY(0.75rem) scale(0.98);
+
   width: min(var(--app-dialog-width), calc(100vw - 2rem));
   max-width: none;
   max-height: calc(100dvh - 2rem);
@@ -38,11 +38,14 @@
   border-top: 0.25rem solid var(--mf-danger);
 }
 
+.app-dialog--sm {
+  --app-dialog-width: 32rem;
+}
+
 .app-dialog::backdrop,
 .device-registration-dialog::backdrop,
 .sheet-ui::backdrop {
   background: var(--mf-overlay);
-  -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
 }
 
@@ -198,9 +201,10 @@ html:has(dialog:modal) {
 }
 
 // Below 576px a modal becomes a bottom sheet with a drag-handle affordance.
-@media (max-width: 575.98px) {
+@media (width <= 575.98px) {
   .app-dialog:not(.app-dialog--inline) {
     --app-dialog-from: translateY(100%);
+
     width: 100vw;
     max-height: 92dvh;
     margin: auto 0 0;

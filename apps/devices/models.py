@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -23,6 +23,7 @@ class Device(models.Model):
         related_name="devices",
         db_index=True,  # CRITICAL: Heavily queried in my_devices view
     )
+    user_id: int
     browser_key_hash = models.CharField(
         max_length=64,
         blank=True,
@@ -127,6 +128,7 @@ class DeviceBrowserLink(models.Model):
     device = models.ForeignKey(
         Device, on_delete=models.CASCADE, related_name="browser_links"
     )
+    device_id: uuid.UUID
     browser_key_hash = models.CharField(max_length=64)
     first_linked_at = models.DateTimeField(default=timezone.now)
     verified_at = models.DateTimeField(
@@ -186,7 +188,7 @@ class DeviceConfig(SingletonModel):
         help_text="Per-app device security overrides keyed by DEVICE_APP_NAME.",
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Device Config"
 
     def __str__(self) -> str:
@@ -216,6 +218,7 @@ class DeviceEvent(models.Model):
     device = models.ForeignKey(
         Device, null=True, blank=True, on_delete=models.SET_NULL, related_name="events"
     )
+    device_id: uuid.UUID | None
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -223,6 +226,7 @@ class DeviceEvent(models.Model):
         on_delete=models.SET_NULL,
         related_name="device_events",
     )
+    user_id: int | None
     event_type = models.CharField(max_length=50, choices=EVENT_CHOICES)
     ip_hash = models.CharField(max_length=64, blank=True, default="")
     geo_region = models.CharField(max_length=100, blank=True, default="")
@@ -268,7 +272,12 @@ class DeviceSlotReset(models.Model):
         on_delete=models.CASCADE,
         related_name="device_slot_resets",
     )
+    user_id: int
     method = models.CharField(max_length=12, choices=Method.choices, db_index=True)
+    if TYPE_CHECKING:
+
+        def get_method_display(self) -> str: ...
+
     key = models.CharField(max_length=200, unique=True)
     devices_released = models.PositiveIntegerField(default=0)
     credits_spent = models.PositiveIntegerField(default=0)
@@ -310,10 +319,15 @@ class DeviceSlotRequest(models.Model):
         on_delete=models.CASCADE,
         related_name="device_slot_requests",
     )
+    user_id: int
     message = models.CharField(max_length=500, blank=True, default="")
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     created_at = models.DateTimeField(default=timezone.now)
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolved_by = models.ForeignKey(
@@ -358,6 +372,7 @@ class DeviceResetAllowance(models.Model):
         on_delete=models.CASCADE,
         related_name="device_reset_allowances",
     )
+    user_id: int
     key = models.CharField(max_length=200, unique=True)
     source = models.CharField(max_length=32)
     created_at = models.DateTimeField(default=timezone.now)

@@ -27,18 +27,21 @@ from apps.firmwares.services import approve_pending_firmware
 
 @pytest.fixture(autouse=True)
 def stage(settings):
+    """Provide stage."""
     with tempfile.TemporaryDirectory() as directory:
         settings.FIRMWARE_STORAGE_ROOT = Path(directory)
         yield
 
 
 def client_for(user):
+    """Return client for."""
     client = Client()
     client.force_login(user)
     return client
 
 
 def payload(catalog, **extra):
+    """Return payload."""
     values = {
         "brand": catalog.brand.pk,
         "model": catalog.model.pk,
@@ -59,6 +62,7 @@ class TestOptionalVariant:
     """The variant is required only when the chosen model has active variants."""
 
     def test_a_model_without_variants_accepts_an_upload_without_one(self, make_user):
+        """A model without variants accepts an upload without one."""
         brand = Brand.objects.create(name="Plain", slug="plain")
         model = Model.objects.create(
             brand=brand, name="No Variants", slug="no-variants"
@@ -76,6 +80,7 @@ class TestOptionalVariant:
         assert pending.uploaded_variant is None
 
     def test_a_model_with_active_variants_needs_one(self, make_user, catalog):
+        """A model with active variants needs one."""
         data = payload(catalog)
         data.pop("variant")
 
@@ -90,6 +95,7 @@ class TestOptionalVariant:
     def test_inactive_variants_do_not_make_the_variant_required(
         self, make_user, catalog
     ):
+        """Inactive variants do not make the variant required."""
         Variant.objects.filter(pk=catalog.variant.pk).update(is_active=False)
         data = payload(catalog)
         data.pop("variant")
@@ -102,6 +108,7 @@ class TestOptionalVariant:
         assert PendingFirmware.objects.get().uploaded_variant is None
 
     def test_the_fragment_adapts_to_the_chosen_model(self, make_user, catalog):
+        """The fragment adapts to the chosen model."""
         brand = Brand.objects.create(name="Plain", slug="plain")
         bare = Model.objects.create(brand=brand, name="Bare", slug="bare")
         client = client_for(make_user("fragment-user"))
@@ -121,6 +128,7 @@ class TestOptionalVariant:
     def test_the_fragment_keeps_the_chosen_variant_of_the_model_only(
         self, make_user, catalog
     ):
+        """The fragment keeps the chosen variant of the model only."""
         other = Model.objects.create(brand=catalog.brand, name="Other", slug="other")
         foreign = Variant.objects.create(model=other, name="Foreign", slug="foreign")
         client = client_for(make_user("keeper"))
@@ -139,6 +147,7 @@ class TestOptionalVariant:
 
     @pytest.mark.usefixtures("catalog")
     def test_the_page_renders_the_state_of_a_preselected_model(self, make_user):
+        """The page renders the state of a preselected model."""
         brand = Brand.objects.create(name="Plain", slug="plain")
         bare = Model.objects.create(brand=brand, name="Bare", slug="bare")
 
@@ -151,6 +160,7 @@ class TestOptionalVariant:
     def test_a_variantless_upload_can_be_approved_and_published(
         self, make_user, django_user_model
     ):
+        """A variantless upload can be approved and published."""
         brand = Brand.objects.create(name="Plain", slug="plain")
         model = Model.objects.create(brand=brand, name="Solo", slug="solo")
         data = payload(types.SimpleNamespace(brand=brand, model=model, variant=None))
@@ -167,6 +177,7 @@ class TestOptionalVariant:
         assert (firmware.model, firmware.variant) == (model, None)
 
     def test_the_fragment_needs_a_signed_in_user(self):
+        """The fragment needs a signed in user."""
         response = Client().get(reverse("firmwares:upload_variant_field"))
 
         assert response.status_code == 302
@@ -174,15 +185,19 @@ class TestOptionalVariant:
 
 @pytest.mark.django_db
 class TestUploadPage:
+    """Upload page tests."""
+
     url = "/firmwares/contribute/"
 
     def test_anonymous_visitors_are_sent_to_sign_in(self):
+        """Anonymous visitors are sent to sign in."""
         response = Client().get(reverse("firmwares:contribute"))
 
         assert response.status_code == 302
         assert "/login" in response["Location"]
 
     def test_the_page_offers_the_cascade_and_request_links(self, make_user):
+        """The page offers the cascade and request links."""
         response = client_for(make_user("page-user")).get(
             reverse("firmwares:contribute")
         )
@@ -198,6 +213,7 @@ class TestUploadPage:
     def test_non_sellers_see_access_control_locked_to_free_with_a_seller_link(
         self, make_user
     ):
+        """Non sellers see access control locked to free with a seller link."""
         response = client_for(make_user("page-user-2")).get(
             reverse("firmwares:contribute")
         )
@@ -223,6 +239,7 @@ class TestUploadPage:
         ) in body
 
     def test_the_become_seller_link_follows_the_marketplace_flag(self, make_user):
+        """The become seller link follows the marketplace flag."""
         from apps.core.models import AppRegistry
 
         registry = AppRegistry.get_solo()
@@ -241,6 +258,7 @@ class TestUploadPage:
     def test_sellers_get_the_live_tier_select_and_the_price_field(
         self, make_user, sellers
     ):
+        """Sellers get the live tier select and the price field."""
         seller = make_user("seller-page")
         sellers.add(seller.pk)
 
@@ -255,6 +273,7 @@ class TestUploadPage:
     def test_a_valid_upload_is_pending_and_linked_to_the_exact_variant(
         self, make_user, catalog
     ):
+        """A valid upload is pending and linked to the exact variant."""
         user = make_user("uploader")
 
         response = client_for(user).post(reverse("firmwares:upload"), payload(catalog))
@@ -272,6 +291,7 @@ class TestUploadPage:
 
     @pytest.mark.parametrize("missing", ["brand", "model", "variant"])
     def test_every_level_of_the_cascade_is_required(self, make_user, catalog, missing):
+        """Every level of the cascade is required."""
         data = payload(catalog)
         data.pop(missing)
 
@@ -283,6 +303,7 @@ class TestUploadPage:
         assert not PendingFirmware.objects.exists()
 
     def test_a_variant_of_another_model_is_refused(self, make_user, catalog):
+        """A variant of another model is refused."""
         other = Model.objects.create(brand=catalog.brand, name="Other", slug="other")
         foreign = Variant.objects.create(model=other, name="Intl", slug="intl")
 
@@ -294,6 +315,7 @@ class TestUploadPage:
         assert not PendingFirmware.objects.exists()
 
     def test_a_model_of_another_brand_is_refused(self, make_user, catalog):
+        """A model of another brand is refused."""
         other = Brand.objects.create(name="Other", slug="other")
 
         response = client_for(make_user("wrong-brand")).post(
@@ -304,6 +326,7 @@ class TestUploadPage:
         assert not PendingFirmware.objects.exists()
 
     def test_normal_users_cannot_make_an_upload_paid(self, make_user, catalog):
+        """Normal users cannot make an upload paid."""
         response = client_for(make_user("sneaky")).post(
             reverse("firmwares:upload"),
             payload(catalog, access_tier="paid", proposed_price="9.00"),
@@ -314,6 +337,7 @@ class TestUploadPage:
         assert (pending.access_tier, pending.proposed_price) == (AccessTier.FREE, None)
 
     def test_unverified_users_are_not_allowed_to_upload(self, make_user, catalog):
+        """Unverified users are not allowed to upload."""
         response = client_for(make_user("unverified", verified=False)).post(
             reverse("firmwares:upload"), payload(catalog)
         )
@@ -324,6 +348,7 @@ class TestUploadPage:
     def test_sellers_may_propose_a_paid_tier_but_never_set_the_price(
         self, make_user, catalog, sellers
     ):
+        """Sellers may propose a paid tier but never set the price."""
         seller = make_user("seller")
         sellers.add(seller.pk)
         client = client_for(seller)
@@ -342,6 +367,7 @@ class TestUploadPage:
         assert pending.approved_price is None
 
     def test_a_paid_proposal_needs_a_price(self, make_user, catalog, sellers):
+        """A paid proposal needs a price."""
         seller = make_user("seller-no-price")
         sellers.add(seller.pk)
 
@@ -356,6 +382,7 @@ class TestUploadPage:
     def test_a_paid_proposal_must_be_above_zero(
         self, make_user, catalog, sellers, amount
     ):
+        """A paid proposal must be above zero."""
         seller = make_user("seller-bad-price")
         sellers.add(seller.pk)
 
@@ -371,6 +398,7 @@ class TestUploadPage:
     def test_sellers_may_submit_a_featured_or_free_file_without_a_price(
         self, make_user, catalog, sellers
     ):
+        """Sellers may submit a featured or free file without a price."""
         seller = make_user("seller-featured")
         sellers.add(seller.pk)
 
@@ -386,6 +414,7 @@ class TestUploadPage:
         )
 
     def test_non_sellers_may_choose_a_featured_upload(self, make_user, catalog):
+        """Non sellers may choose a featured upload."""
         response = client_for(make_user("featured-member")).post(
             reverse("firmwares:contribute"),
             payload(catalog, access_tier="featured"),
@@ -399,6 +428,7 @@ class TestUploadPage:
         )
 
     def test_a_forged_paid_tier_from_a_non_seller_is_ignored(self, make_user, catalog):
+        """A forged paid tier from a non seller is ignored."""
         response = client_for(make_user("forger-paid")).post(
             reverse("firmwares:contribute"),
             payload(catalog, access_tier="paid", proposed_price="5.00"),
@@ -412,6 +442,7 @@ class TestUploadPage:
     def test_the_service_refuses_paid_from_a_non_seller_even_if_the_form_is_bypassed(
         self, make_user
     ):
+        """The service refuses paid from a non seller even if the form is bypassed."""
         from apps.firmwares.services import FirmwareUploadError, resolve_submission_tier
 
         user = make_user("service-forger")
@@ -426,6 +457,7 @@ class TestUploadPage:
     def test_firmware_contributions_list_only_the_users_own_submissions(
         self, make_user, catalog
     ):
+        """Firmware contributions list only the users own submissions."""
         owner, other = make_user("owner-uploads"), make_user("other-uploads")
         client_for(owner).post(reverse("firmwares:contribute"), payload(catalog))
 
@@ -438,6 +470,7 @@ class TestUploadPage:
     def test_a_reviewer_can_lower_a_featured_choice_with_a_reason_the_member_reads(
         self, make_user, catalog, django_user_model, django_capture_on_commit_callbacks
     ):
+        """A reviewer can lower a featured choice with a reason the member reads."""
         from apps.users.models import Notification
 
         owner = make_user("featured-owner")
@@ -472,6 +505,7 @@ class TestUploadPage:
     def test_a_reviewer_cannot_make_a_non_sellers_file_paid(
         self, make_user, catalog, django_user_model
     ):
+        """A reviewer cannot make a non sellers file paid."""
         client_for(make_user("not-a-seller")).post(
             reverse("firmwares:contribute"), payload(catalog, access_tier="featured")
         )

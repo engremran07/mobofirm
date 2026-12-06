@@ -8,9 +8,9 @@ argument-hint: "[path]"
 1. Identify changed files, their owning app, actual callers, and applicable
    architecture/governance requirements. Treat repository source and tests as
    evidence; do not infer missing features from configuration examples.
-2. Check input validation, authentication/authorization, IDOR boundaries,
-   CSRF, escaping, CSP, outbound host allow-lists, credential encryption,
-   secret-safe logs, raw IP/User-Agent handling, and bounded resource use.
+2. Check input validation, authentication/authorization, IDOR boundaries, CSRF,
+   escaping, CSP, outbound host allow-lists, credential encryption, secret-safe
+   logs, raw IP/User-Agent handling, and bounded resource use.
 3. Check provider and AI-related changes against existing policy and product
    approval. Provider-backed AI code is not part of approved product scope;
    retained SEO crawler controls and deterministic firmware-to-blog automation

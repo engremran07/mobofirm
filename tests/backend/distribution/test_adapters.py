@@ -24,6 +24,7 @@ VIDEO = f"{SITE}/media/distribution/video/x.mp4"
 
 
 def make_ctx(channel, fetcher, *, text=None, media=None, **job):
+    """Make ctx."""
     stored = services.stored_values(channel)
     secrets = [stored.get(f.name, "") for f in channel.adapter.secret_fields()]
     defaults = {
@@ -44,15 +45,18 @@ def make_ctx(channel, fetcher, *, text=None, media=None, **job):
 
 
 def publish(channel, fetcher, **kwargs):
+    """Publish."""
     ctx = make_ctx(channel, fetcher, **kwargs)
     return channel.adapter.publish(ctx), ctx
 
 
 def form(call):
+    """Return form."""
     return {k: v[0] for k, v in parse_qs(call["body"].decode()).items()}
 
 
 def adapter_for(kind: str) -> channels.Adapter:
+    """Return adapter for."""
     found = channels.get_adapter(kind)
     assert found is not None, kind
     return found
@@ -62,12 +66,14 @@ def adapter_for(kind: str) -> channels.Adapter:
 
 
 def test_every_platform_choice_has_exactly_one_adapter():
+    """Every platform choice has exactly one adapter."""
     kinds = {value for value, _label in Channel.Kind.choices}
     assert kinds == set(channels.adapters())
     assert len(kinds) == 17
 
 
 def test_each_adapter_declares_requirements_and_guidance():
+    """Each adapter declares requirements and guidance."""
     for kind, adapter in channels.adapters().items():
         assert adapter.label and adapter.how_to, kind
         assert adapter.media in {MEDIA_TEXT, MEDIA_IMAGE, MEDIA_VIDEO}, kind
@@ -80,6 +86,7 @@ def test_each_adapter_declares_requirements_and_guidance():
 
 
 def test_media_requirements_match_the_platform_rules():
+    """Media requirements match the platform rules."""
     expected = {
         "youtube": MEDIA_VIDEO,
         "tiktok": MEDIA_VIDEO,
@@ -98,6 +105,7 @@ def test_media_requirements_match_the_platform_rules():
 def test_credentials_are_required_and_complete_values_pass(
     kind, make_channel, default_values
 ):
+    """Credentials are required and complete values pass."""
     assert Channel(kind=kind, name="empty").configuration_problem
     complete = make_channel(kind)
     assert complete.configuration_problem == ""
@@ -115,12 +123,14 @@ def test_credentials_are_required_and_complete_values_pass(
 
 
 def test_clearing_credentials_makes_the_channel_incomplete(make_channel):
+    """Clearing credentials makes the channel incomplete."""
     channel = make_channel("mastodon")
     services.apply_values(channel, {}, clear_secrets=True)
     assert "Access token" in channel.configuration_problem
 
 
 def test_single_secret_platforms_keep_the_legacy_plain_layout(make_channel):
+    """Single secret platforms keep the legacy plain layout."""
     telegram = make_channel("telegram")
     assert decrypt_secret(telegram.secret_encrypted) == "123:BOT-TOKEN"
     x = make_channel("x", values={"refresh_token": "r-1234", "client_id": "cid-1234"})
@@ -132,6 +142,7 @@ def test_single_secret_platforms_keep_the_legacy_plain_layout(make_channel):
 
 
 def test_a_blank_secret_keeps_the_stored_one(make_channel):
+    """A blank secret keeps the stored one."""
     channel = make_channel("telegram")
     services.apply_values(channel, {"chat_id": "@other", "bot_token": ""})
     assert channel.target == "@other"
@@ -142,6 +153,7 @@ def test_a_blank_secret_keeps_the_stored_one(make_channel):
 
 
 def test_webhook_is_signed_only_with_a_secret(make_channel):
+    """Webhook is signed only with a secret."""
     plain = make_channel("webhook")
     job = ShareJob(
         content_kind="firmware",
@@ -164,6 +176,7 @@ def test_webhook_is_signed_only_with_a_secret(make_channel):
 
 
 def test_telegram_sends_a_photo_only_when_the_caption_fits(make_channel):
+    """Telegram sends a photo only when the caption fits."""
     channel = make_channel("telegram")
     adapter = channel.adapter
     values = services.stored_values(channel)
@@ -186,6 +199,7 @@ def test_telegram_sends_a_photo_only_when_the_caption_fits(make_channel):
 
 
 def test_discord_never_pings_and_embeds_the_card(make_channel):
+    """Discord never pings and embeds the card."""
     channel = make_channel("discord")
     adapter = channel.adapter
     values = services.stored_values(channel)
@@ -203,6 +217,7 @@ def test_discord_never_pings_and_embeds_the_card(make_channel):
 
 
 def test_slack_accepts_only_slack_webhooks(make_channel):
+    """Slack accepts only slack webhooks."""
     channel = make_channel("slack")
     request = channel.adapter.request(
         channel, ShareJob(text="hi"), services.stored_values(channel)
@@ -224,6 +239,7 @@ def test_slack_accepts_only_slack_webhooks(make_channel):
 def test_x_refreshes_its_token_and_persists_the_rotated_refresh_token(
     make_channel, make_content, net
 ):
+    """X refreshes its token and persists the rotated refresh token."""
     make_channel(
         "x",
         values={
@@ -254,6 +270,7 @@ def test_x_refreshes_its_token_and_persists_the_rotated_refresh_token(
 
 
 def test_x_uses_the_access_token_directly_without_a_refresh_token(make_channel, net):
+    """X uses the access token directly without a refresh token."""
     channel = make_channel("x")
     fetcher = net.Fetcher(net.ok({"data": {"id": "t2"}}))
     outcome, _ctx = publish(channel, fetcher)
@@ -267,6 +284,7 @@ def test_x_uses_the_access_token_directly_without_a_refresh_token(make_channel, 
 def test_mastodon_posts_to_the_configured_server_with_an_idempotency_key(
     make_channel, net
 ):
+    """Mastodon posts to the configured server with an idempotency key."""
     channel = make_channel("mastodon")
     fetcher = net.Fetcher(net.ok({"id": "109"}))
     outcome, _ctx = publish(channel, fetcher)
@@ -288,6 +306,7 @@ def test_mastodon_posts_to_the_configured_server_with_an_idempotency_key(
 def test_bluesky_signs_in_then_creates_a_record_with_byte_correct_facets(
     make_channel, net
 ):
+    """Bluesky signs in then creates a record with byte correct facets."""
     channel = make_channel("bluesky")
     text = "Café firmware https://mobofirm.example/go/abc2345/ #Acme"
     fetcher = net.Fetcher(
@@ -315,6 +334,7 @@ def test_bluesky_signs_in_then_creates_a_record_with_byte_correct_facets(
 
 
 def test_facebook_posts_text_or_a_photo(make_channel, net):
+    """Facebook posts text or a photo."""
     channel = make_channel("facebook")
     fetcher = net.Fetcher(net.ok({"id": "1_2"}))
     outcome, _ctx = publish(channel, fetcher, media=MediaRefs())
@@ -331,6 +351,7 @@ def test_facebook_posts_text_or_a_photo(make_channel, net):
 
 
 def test_linkedin_posts_an_article_share_with_versioned_headers(make_channel, net):
+    """Linkedin posts an article share with versioned headers."""
     channel = make_channel("linkedin")
     fetcher = net.Fetcher(net.ok(b"", status=201, **{"x-restli-id": "urn:li:share:1"}))
     outcome, _ctx = publish(channel, fetcher)
@@ -346,6 +367,7 @@ def test_linkedin_posts_an_article_share_with_versioned_headers(make_channel, ne
 
 
 def test_pinterest_creates_a_pin_from_the_image(make_channel, net):
+    """Pinterest creates a pin from the image."""
     channel = make_channel("pinterest")
     fetcher = net.Fetcher(net.ok({"id": "pin1"}, status=201))
     outcome, _ctx = publish(channel, fetcher)
@@ -360,6 +382,7 @@ def test_pinterest_creates_a_pin_from_the_image(make_channel, net):
 
 
 def test_reddit_exchanges_the_refresh_token_then_submits_a_link(make_channel, net):
+    """Reddit exchanges the refresh token then submits a link."""
     channel = make_channel("reddit")
     fetcher = net.Fetcher(
         net.ok({"access_token": "reddit-access"}),
@@ -382,6 +405,7 @@ def test_reddit_exchanges_the_refresh_token_then_submits_a_link(make_channel, ne
 
 
 def test_reddit_errors_in_a_200_response_are_not_success(make_channel, net):
+    """Reddit errors in a 200 response are not success."""
     channel = make_channel("reddit")
     token = net.ok({"access_token": "reddit-access"})
     gone = net.ok({"json": {"errors": [["SUBREDDIT_NOEXIST", "no such sub", "sr"]]}})
@@ -396,6 +420,7 @@ def test_reddit_errors_in_a_200_response_are_not_success(make_channel, net):
 
 
 def test_instagram_feed_creates_a_container_then_publishes(make_channel, net):
+    """Instagram feed creates a container then publishes."""
     channel = make_channel("instagram")
     fetcher = net.Fetcher(net.ok({"id": "c1"}), net.ok({"id": "m1"}))
     outcome, ctx = publish(channel, fetcher)
@@ -410,15 +435,14 @@ def test_instagram_feed_creates_a_container_then_publishes(make_channel, net):
 def test_instagram_reel_waits_for_processing_and_never_recreates_the_container(
     make_channel, net
 ):
+    """Instagram reel waits for processing and never recreates the container."""
     channel = make_channel("instagram", values={"format": "reel"})
-    ctx = make_ctx(
-        channel,
-        net.Fetcher(net.ok({"id": "c7"}), net.ok({"status_code": "IN_PROGRESS"})),
-    )
+    fetcher = net.Fetcher(net.ok({"id": "c7"}), net.ok({"status_code": "IN_PROGRESS"}))
+    ctx = make_ctx(channel, fetcher)
     waiting = channel.adapter.publish(ctx)
     assert not waiting.ok and waiting.retryable and waiting.code == "processing"
-    assert form(ctx.http.fetcher.calls[0])["media_type"] == "REELS"
-    assert form(ctx.http.fetcher.calls[0])["video_url"] == VIDEO
+    assert form(fetcher.calls[0])["media_type"] == "REELS"
+    assert form(fetcher.calls[0])["video_url"] == VIDEO
     assert ctx.state == {"creation_id": "c7"}
     retry = net.Fetcher(net.ok({"status_code": "FINISHED"}), net.ok({"id": "m7"}))
     ctx.http.fetcher = retry
@@ -428,6 +452,7 @@ def test_instagram_reel_waits_for_processing_and_never_recreates_the_container(
 
 
 def test_instagram_reel_rejected_by_the_platform_is_terminal(make_channel, net):
+    """Instagram reel rejected by the platform is terminal."""
     channel = make_channel("instagram", values={"format": "reel"})
     fetcher = net.Fetcher(net.ok({"id": "c8"}), net.ok({"status_code": "ERROR"}))
     outcome, ctx = publish(channel, fetcher)
@@ -436,6 +461,7 @@ def test_instagram_reel_rejected_by_the_platform_is_terminal(make_channel, net):
 
 
 def test_threads_resumes_at_the_publish_step_after_a_failure(make_channel, net):
+    """Threads resumes at the publish step after a failure."""
     channel = make_channel("threads")
     ctx = make_ctx(channel, net.Fetcher(net.ok({"id": "c9"}), net.reply(500)))
     first = channel.adapter.publish(ctx)
@@ -450,12 +476,14 @@ def test_threads_resumes_at_the_publish_step_after_a_failure(make_channel, net):
 
 
 def test_whatsapp_sends_the_template_to_each_opted_in_number_once(make_channel, net):
+    """Whatsapp sends the template to each opted in number once."""
     channel = make_channel("whatsapp")
-    ctx = make_ctx(channel, net.Fetcher(net.ok({"messages": [{}]}), net.reply(500)))
+    fetcher = net.Fetcher(net.ok({"messages": [{}]}), net.reply(500))
+    ctx = make_ctx(channel, fetcher)
     first = channel.adapter.publish(ctx)
     assert not first.ok and first.retryable
     assert ctx.state["sent_to"] == ["+15551234567"]
-    body = json.loads(ctx.http.fetcher.calls[0]["body"])
+    body = json.loads(fetcher.calls[0]["body"])
     assert body["template"]["name"] == "news_update"
     assert body["template"]["components"][0]["parameters"][1]["text"] == LINK
     resume = net.Fetcher(net.ok({"messages": [{}]}))
@@ -465,6 +493,7 @@ def test_whatsapp_sends_the_template_to_each_opted_in_number_once(make_channel, 
 
 
 def test_whatsapp_needs_valid_recipients(make_channel):
+    """Whatsapp needs valid recipients."""
     channel = make_channel(
         "whatsapp", values={"recipients": "not a number"}, name="wa2", enabled=False
     )
@@ -475,6 +504,7 @@ def test_whatsapp_needs_valid_recipients(make_channel):
 
 
 def test_tiktok_pulls_the_video_url_and_defaults_to_private(make_channel, net):
+    """Tiktok pulls the video URL and defaults to private."""
     channel = make_channel("tiktok", values={"privacy_level": ""})
     fetcher = net.Fetcher(
         net.ok({"data": {"publish_id": "p1"}, "error": {"code": "ok"}})
@@ -494,6 +524,7 @@ def test_tiktok_pulls_the_video_url_and_defaults_to_private(make_channel, net):
 
 
 def test_youtube_uploads_the_generated_video_as_a_short(make_channel, net):
+    """Youtube uploads the generated video as a short."""
     channel = make_channel("youtube")
     media = MediaRefs(
         video_url=VIDEO, video_name="v.mp4", reader=lambda name: b"VIDEOBYTES"
@@ -513,6 +544,7 @@ def test_youtube_uploads_the_generated_video_as_a_short(make_channel, net):
 
 
 def test_youtube_without_a_video_never_calls_the_api(make_channel, net):
+    """Youtube without a video never calls the API."""
     channel = make_channel("youtube")
     fetcher = net.Fetcher()
     outcome, _ctx = publish(channel, fetcher, media=MediaRefs())
@@ -520,6 +552,7 @@ def test_youtube_without_a_video_never_calls_the_api(make_channel, net):
 
 
 def test_youtube_refuses_oversized_uploads(make_channel, net, monkeypatch):
+    """Youtube refuses oversized uploads."""
     monkeypatch.setattr(platforms, "MAX_UPLOAD_BYTES", 5)
     channel = make_channel("youtube")
     media = MediaRefs(
@@ -534,6 +567,7 @@ def test_youtube_refuses_oversized_uploads(make_channel, net, monkeypatch):
 
 
 def test_media_problems_name_what_is_missing(make_channel):
+    """Media problems name what is missing."""
     for kind, media, fragment in (
         ("instagram", MediaRefs(), "image"),
         ("pinterest", MediaRefs(), "image"),
@@ -583,6 +617,7 @@ CHECKS: dict[str, tuple[dict[str, dict[str, Any]], str]] = {
 
 @pytest.mark.parametrize("kind", sorted(CHECKS))
 def test_test_connection_succeeds_with_a_read_only_call(kind, make_channel, net):
+    """Test connection succeeds with a read only call."""
     routes, expected = CHECKS[kind]
     channel = make_channel(kind)
     fetcher = net.Fetcher(routes={k: net.ok(v) for k, v in routes.items()})
@@ -597,6 +632,7 @@ def test_test_connection_succeeds_with_a_read_only_call(kind, make_channel, net)
 
 
 def test_a_failed_connection_test_is_recorded_without_secrets(make_channel, net):
+    """A failed connection test is recorded without secrets."""
     channel = make_channel("telegram")
     fetcher = net.Fetcher(net.ok({"description": "bad 123:BOT-TOKEN"}, status=401))
     outcome = services.check_connection(channel, fetcher=fetcher)
@@ -608,6 +644,7 @@ def test_a_failed_connection_test_is_recorded_without_secrets(make_channel, net)
 
 @pytest.mark.parametrize("kind", ["slack", "linkedin"])
 def test_platforms_without_a_read_only_check_say_so(kind, make_channel, net):
+    """Platforms without a read only check say so."""
     channel = make_channel(kind)
     fetcher = net.Fetcher()
     outcome = services.check_connection(channel, fetcher=fetcher)
@@ -618,6 +655,7 @@ def test_platforms_without_a_read_only_check_say_so(kind, make_channel, net):
 
 
 def test_discord_connection_check_uses_the_webhook_host_allowlist(make_channel, net):
+    """Discord connection check uses the webhook host allowlist."""
     channel = make_channel("discord")
     fetcher = net.Fetcher(routes={"discord.com": net.ok({"id": "1"})})
 
@@ -630,6 +668,7 @@ def test_discord_connection_check_uses_the_webhook_host_allowlist(make_channel, 
 
 
 def test_an_incomplete_channel_fails_the_connection_test_locally(net):
+    """An incomplete channel fails the connection test locally."""
     channel = Channel.objects.create(name="bare", kind="mastodon")
     fetcher = net.Fetcher()
     outcome = services.check_connection(channel, fetcher=fetcher)
@@ -640,6 +679,7 @@ def test_an_incomplete_channel_fails_the_connection_test_locally(net):
 
 
 def test_preview_is_a_dry_run_that_flags_limits_and_media(make_channel):
+    """Preview is a dry run that flags limits and media."""
     channel = make_channel("x")
     values = services.stored_values(channel)
     preview = channel.adapter.preview("x" * 400, values, MediaRefs())
@@ -652,12 +692,14 @@ def test_preview_is_a_dry_run_that_flags_limits_and_media(make_channel):
 
 
 def test_x_counts_every_link_as_23_characters(make_channel):
+    """X counts every link as 23 characters."""
     adapter = make_channel("x").adapter
     text = "hello https://mobofirm.example/go/abc2345/very/long/path/that/would/not/fit"
     assert channels.visible_length(text, adapter.url_length) == len("hello ") + 23
 
 
 def test_build_preview_composes_a_sample_post(make_channel):
+    """Build preview composes a sample post."""
     channel = make_channel("mastodon", use_composer=True)
     result = services.build_preview(channel)
     assert result is not None and result.sample

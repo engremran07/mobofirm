@@ -1,15 +1,20 @@
+"""Tests for generated metadata migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
 
-from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from apps.users.models import CustomUser
+
 
 class GeneratedMetadataMigrationTests(TransactionTestCase):
+    """Generated metadata migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("seo", "0005_sitemap_robots_wellknown"),
     )
@@ -18,6 +23,7 @@ class GeneratedMetadataMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -27,10 +33,11 @@ class GeneratedMetadataMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_generation_flag_is_preserved_and_unused_vectors_are_removed(self):
+        """Generation flag is preserved and unused vectors are removed."""
         old_apps = self.migrate(self.migrate_from)
         old_seo_model = old_apps.get_model("seo", "SEOModel")
         old_linkable_entity = old_apps.get_model("seo", "LinkableEntity")
-        content_type = ContentType.objects.get_for_model(get_user_model())
+        content_type = ContentType.objects.get_for_model(CustomUser)
 
         metadata = old_seo_model.objects.create(
             content_type_id=content_type.pk,

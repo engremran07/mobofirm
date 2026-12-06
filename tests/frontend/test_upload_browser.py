@@ -120,7 +120,7 @@ def test_a_file_upload_becomes_a_pending_free_submission(live_server):
             note.get_by_role("link", name="Become a seller").get_attribute("href")
             == "/marketplace/sell/"
         )
-        assert page.locator("input[name='proposed_price']").count() == 0
+        assert not page.locator("input[name='proposed_price']").count()
         page.get_by_role("button", name="Submit for review").click()
         page.wait_for_load_state("load")
         assert page.locator(".invalid-feedback").count() >= 1
@@ -169,7 +169,7 @@ def test_sellers_pick_a_tier_and_the_amount_appears_only_for_paid(live_server):
         tier = page.locator("select[name='access_tier']")
         price = page.locator("input[name='proposed_price']")
         assert tier.is_enabled() and tier.input_value() == "free"
-        assert page.locator("[data-upload-access-note]").count() == 0
+        assert not page.locator("[data-upload-access-note]").count()
         assert price.is_hidden()
 
         tier.select_option("featured")

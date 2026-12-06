@@ -1,3 +1,5 @@
+"""Tests for review field migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -6,8 +8,14 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from tests.backend.firmwares.migration_helpers import (
+    migrate_firmware_to_pre_privacy_state,
+)
+
 
 class FirmwareReviewFieldMigrationTests(TransactionTestCase):
+    """Firmware review field migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("firmwares", "0011_firmwarelinkreport"),
     )
@@ -16,16 +24,24 @@ class FirmwareReviewFieldMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
+
+    def migrate_to_source(self):
+        """Migrate to source."""
+        return migrate_firmware_to_pre_privacy_state(
+            lambda: self.migrate(self.migrate_from)
+        )
 
     def tearDown(self):
         self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
         super().tearDown()
 
     def test_existing_request_and_submission_suggestions_are_preserved(self):
-        old_apps = self.migrate(self.migrate_from)
+        """Existing request and submission suggestions are preserved."""
+        old_apps = self.migrate_to_source()
         old_brand_request = old_apps.get_model("firmwares", "BrandCreationRequest")
         old_pending_firmware = old_apps.get_model("firmwares", "PendingFirmware")
 
@@ -57,7 +73,7 @@ class FirmwareReviewFieldMigrationTests(TransactionTestCase):
         self.assertEqual(migrated_pending.suggested_category, "official")
         self.assertEqual(migrated_pending.suggested_subtype, "release")
 
-        restored_apps = self.migrate(self.migrate_from)
+        restored_apps = self.migrate_to_source()
         restored_request = restored_apps.get_model(
             "firmwares", "BrandCreationRequest"
         ).objects.get(pk=request.pk)

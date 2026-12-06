@@ -62,6 +62,8 @@ def register_economy(request: pytest.FixtureRequest) -> None:
 
 @pytest.fixture(name="make_user")
 def user_factory(django_user_model: Any) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, staff: bool = False, verified: bool = True) -> Any:
         return django_user_model.objects.create_user(
             username=username,
@@ -77,16 +79,19 @@ def user_factory(django_user_model: Any) -> Callable[..., Any]:
 
 @pytest.fixture(name="user")
 def verified_member(make_user: Callable[..., Any]) -> Any:
+    """Provide user."""
     return make_user("alice")
 
 
 @pytest.fixture(name="other")
 def second_member(make_user: Callable[..., Any]) -> Any:
+    """Provide other."""
     return make_user("bob")
 
 
 @pytest.fixture(name="staff")
 def wallet_staff(make_user: Callable[..., Any]) -> Any:
+    """Provide staff."""
     return make_user("wallet_staff", staff=True)
 
 

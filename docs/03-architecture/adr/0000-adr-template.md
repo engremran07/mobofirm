@@ -11,7 +11,8 @@ Describe the problem, constraints, implementation evidence, and approval state.
 
 ## Decision
 
-Record one clear decision. If it is not approved, mark it Proposed and do not implement it as a settled requirement.
+Record one clear decision. If it is not approved, mark it Proposed and do not
+implement it as a settled requirement.
 
 ## Options considered
 
@@ -21,8 +22,10 @@ Record one clear decision. If it is not approved, mark it Proposed and do not im
 
 ## Consequences
 
-Document app boundaries, security/privacy impact, data/migration impact, operational implications, and required follow-up.
+Document app boundaries, security/privacy impact, data/migration impact,
+operational implications, and required follow-up.
 
 ## Validation and rollback
 
-List the tests or operational evidence required and how to reverse the decision safely.
+List the tests or operational evidence required and how to reverse the decision
+safely.

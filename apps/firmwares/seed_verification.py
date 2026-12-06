@@ -33,7 +33,9 @@ from .seeding import (
     EXTERNAL_HOST,
     catalogue_name,
     chipset_slug,
+    firmware_plans,
     model_slug,
+    plan_file_size,
     variant_chipset_key,
 )
 
@@ -91,6 +93,7 @@ def _verify_firmware(
                     model=model, is_verified=True, is_active=True
                 )
             )
+            plans = {plan.file_name: plan for plan in firmware_plans(brand_seed, seed)}
             check(
                 len(files) >= MINIMUM_FIRMWARE_PER_MODEL,
                 f"{brand.name} {model.name} has fewer than "
@@ -123,9 +126,12 @@ def _verify_firmware(
                     and firmware.security_patch <= today,
                     f"{label} has a missing or future date.",
                 )
+                plan = plans.get(firmware.original_file_name)
+                check(plan is not None, f"{label} is not a planned seed listing.")
+                check(not firmware.file_hash, f"{label} carries a fabricated checksum.")
                 check(
-                    not firmware.file_hash and firmware.file_size is None,
-                    f"{label} carries a fabricated size or checksum.",
+                    plan is not None and firmware.file_size == plan_file_size(plan),
+                    f"{label} does not carry its plan's file size.",
                 )
             result.models += 1
             result.firmware += len(files)

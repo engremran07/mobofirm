@@ -38,7 +38,7 @@ class RedownloadPolicy:
     @property
     def unlimited(self) -> bool:
         """Whether neither a time window nor a count limits re-downloads."""
-        return self.window_days == 0 and self.max_redownloads == 0
+        return not self.window_days and not self.max_redownloads
 
     def describe(self) -> str:
         """Human text of the allowance, e.g. ``30 days / 5 re-downloads``."""

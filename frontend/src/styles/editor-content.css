@@ -28,13 +28,16 @@
 [class*="mf-bg-"] {
   border-radius: 0.2em;
   padding-inline: 0.15em;
-  -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
 
 .mf-font-sans { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .mf-font-serif { font-family: Georgia, "Times New Roman", serif; }
-.mf-font-mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.95em; }
+
+.mf-font-mono {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.95em;
+}
 .mf-size-sm { font-size: 0.875em; }
 .mf-size-lg { font-size: 1.25em; }
 

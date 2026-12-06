@@ -1,3 +1,5 @@
+"""Django startup registration for SEO content and sitemap providers."""
+
 from django.apps import AppConfig
 from django.utils.module_loading import autodiscover_modules
 

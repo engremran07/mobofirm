@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.contrib.auth import get_user_model
 from django.db.models import JSONField, Value
 from django.urls import reverse
 from django.utils import timezone
@@ -24,6 +23,7 @@ from apps.marketplace.models import (
     SellerProfile,
     SellerVerification,
 )
+from apps.users.models import CustomUser
 from apps.users.profile_models import Profile
 from apps.users.services.profile_completion import is_profile_complete
 
@@ -36,7 +36,7 @@ BIO = (
 
 
 def _member(username: str = "reseller", **extra: Any):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username=username,
         email=f"{username}@example.test",
         password="Reseller-pass-8431!",
@@ -80,6 +80,7 @@ LEGACY_SHAPES = {
 
 @pytest.mark.parametrize("stored", LEGACY_SHAPES.values(), ids=LEGACY_SHAPES.keys())
 def test_post_succeeds_and_keeps_interests_for_every_stored_shape(client, stored):
+    """Post succeeds and keeps interests for every stored shape."""
     user = _member()
     profile = Profile.objects.create(user=user)
     _set_stored(profile, stored)
@@ -102,6 +103,7 @@ def test_post_succeeds_and_keeps_interests_for_every_stored_shape(client, stored
 
 
 def test_other_profile_keys_survive_the_merge(client):
+    """Other profile keys survive the merge."""
     user = _member()
     Profile.objects.create(
         user=user, social_links={"twitter": "https://x.com/me", "interests": ["old"]}
@@ -116,6 +118,7 @@ def test_other_profile_keys_survive_the_merge(client):
 
 
 def test_a_user_without_a_profile_row_can_post(client):
+    """A user without a profile row can post."""
     user = _member()
     client.force_login(user)
 
@@ -127,6 +130,7 @@ def test_a_user_without_a_profile_row_can_post(client):
 
 @pytest.mark.parametrize("stored", LEGACY_SHAPES.values(), ids=LEGACY_SHAPES.keys())
 def test_get_renders_for_every_stored_shape(client, stored):
+    """Get renders for every stored shape."""
     user = _member()
     _set_stored(Profile.objects.create(user=user), stored)
     client.force_login(user)

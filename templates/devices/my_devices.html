@@ -1,83 +1,84 @@
 {% extends "base.html" %}
 {% block title %}Registered devices | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block content %}
-<section class="site-container py-5">
-  {% url 'users:dashboard' as account_url %}
-  {% include "components/breadcrumbs.html" with current="Registered devices" parent_label="Account" parent_url=account_url %}
-  
-  <p class="section-eyebrow">Account security</p>
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-    <h1 class="h2 mb-0">Registered devices</h1>
-    {% if options %}<a class="btn btn-outline-primary" href="#slot-options">Free a device slot</a>{% endif %}
-  </div>
-  <p class="muted">
-    A device is registered with a platform credential held by its operating system. Browser-only registration is not allowed. The private key stays on your device; Mobofirm stores only its public key.
-  </p>
-
-  <div class="row g-3 my-3" aria-label="Device registration summary">
-    <div class="col-sm-6">
-      <article class="surface-card p-3">
-        <p class="muted mb-1">Approved devices</p>
-        <p class="h3 numeric mb-0">{{ active_devices }} / {{ max_devices }}</p>
-      </article>
-    </div>
-    <div class="col-sm-6">
-      <article class="surface-card p-3">
-        <p class="muted mb-1">All registrations and history</p>
-        <p class="h3 numeric mb-0">{{ total_devices }}</p>
-      </article>
-    </div>
-  </div>
-
-  <p class="small muted">
-    A device credential is tied to this site's relying-party address and may be available from multiple browsers on the same operating-system profile. Reset choices appear here once all {{ max_devices }} approved device slots are in use ({{ active_devices }} currently used). A reset returns registrations to awaiting verification; it does not delete history.
-  </p>
-  {% load device_tags %}{% if not request.session.device_registration_prompt %}{% device_os_identity %}{% endif %}
-  {% if options %}{% include "devices/includes/slot_options.html" %}{% endif %}
-
-  <div class="d-grid gap-3 mt-4">
-    {% for device in devices %}
-      <article class="surface-card p-3">
-        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
-          <div>
-            <h2 class="h5 mb-1">
-              {{ device.display_name|default:"Device profile" }}
-              {% if current_device and device.pk == current_device.pk %}
-                <span class="badge text-bg-primary">Current device</span>
-              {% endif %}
-            </h2>
-            <p class="small muted mb-2">
-              {{ device.os_family|default:"Unknown operating system" }}
-              · {% if device.os_credential_id_hash %}Platform credential registered{% else %}Legacy browser profile (not device-verified){% endif %}
-            </p>
-          </div>
-          <p class="mb-0">
-            {% if device.revoked_at %}
-              <span class="badge text-bg-secondary">Revoked</span>
-            {% elif device.is_blocked %}
-              <span class="badge text-bg-danger">Blocked</span>
-            {% elif not device.os_credential_id_hash %}
-              <span class="badge text-bg-secondary">Legacy record</span>
-            {% elif device.is_trusted %}
-              <span class="badge text-bg-success">Approved</span>
-            {% else %}
-              <span class="badge text-bg-warning">Awaiting approval</span>
-            {% endif %}
-          </p>
+    <section class="site-container py-5">
+        {% url 'users:dashboard' as account_url %}
+        {% include "components/breadcrumbs.html" with current="Registered devices" parent_label="Account" parent_url=account_url %}
+        <p class="section-eyebrow">Account security</p>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <h1 class="h2 mb-0">Registered devices</h1>
+            {% if options %}<a class="btn btn-outline-primary" href="#slot-options">Free a device slot</a>{% endif %}
         </div>
-        {% if not device.os_credential_id_hash %}
-          <p class="small muted mb-2">
-            This record was created by the older browser-only flow. It does not satisfy the current device-credential requirement.
-          </p>
-        {% endif %}
-        <p class="small muted mb-0">
-          First seen {{ device.first_seen_at|date:"M j, Y H:i" }} UTC
-          · Last seen {{ device.last_seen_at|date:"M j, Y H:i" }} UTC
+        <p class="muted">
+            A device is registered with a platform credential held by its operating system. Browser-only registration is not allowed. The private key stays on your device; Mobofirm stores only its public key.
         </p>
-      </article>
-    {% empty %}
-      {% include "components/empty_state.html" with title="No device registrations are associated with this account yet" %}
-    {% endfor %}
-  </div>
-</section>
+        <div class="row g-3 my-3" aria-label="Device registration summary">
+            <div class="col-sm-6">
+                <article class="surface-card p-3">
+                    <p class="muted mb-1">Approved devices</p>
+                    <p class="h3 numeric mb-0">{{ active_devices }} / {{ max_devices }}</p>
+                </article>
+            </div>
+            <div class="col-sm-6">
+                <article class="surface-card p-3">
+                    <p class="muted mb-1">All registrations and history</p>
+                    <p class="h3 numeric mb-0">{{ total_devices }}</p>
+                </article>
+            </div>
+        </div>
+        <p class="small muted">
+            A device credential is tied to this site's relying-party address and may be available from multiple browsers on the same operating-system profile. Reset choices appear here once all {{ max_devices }} approved device slots are in use ({{ active_devices }} currently used). A reset returns registrations to awaiting verification; it does not delete history.
+        </p>
+        {% load device_tags %}
+        {% if not request.session.device_registration_prompt %}
+            {% device_os_identity %}
+        {% endif %}
+        {% if options %}
+            {% include "devices/includes/slot_options.html" %}
+        {% endif %}
+        <div class="d-grid gap-3 mt-4">
+            {% for device in devices %}
+                <article class="surface-card p-3">
+                    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                        <div>
+                            <h2 class="h5 mb-1">
+                                {{ device.display_name|default:"Device profile" }}
+                                {% if current_device and device.pk == current_device.pk %}
+                                    <span class="badge text-bg-primary">Current device</span>
+                                {% endif %}
+                            </h2>
+                            <p class="small muted mb-2">
+                                {{ device.os_family|default:"Unknown operating system" }}
+                                · {% if device.os_credential_id_hash %}Platform credential registered{% else %}Legacy browser profile (not device-verified){% endif %}
+                            </p>
+                        </div>
+                        <p class="mb-0">
+                            {% if device.revoked_at %}
+                                <span class="badge text-bg-secondary">Revoked</span>
+                            {% elif device.is_blocked %}
+                                <span class="badge text-bg-danger">Blocked</span>
+                            {% elif not device.os_credential_id_hash %}
+                                <span class="badge text-bg-secondary">Legacy record</span>
+                            {% elif device.is_trusted %}
+                                <span class="badge text-bg-success">Approved</span>
+                            {% else %}
+                                <span class="badge text-bg-warning">Awaiting approval</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                    {% if not device.os_credential_id_hash %}
+                        <p class="small muted mb-2">
+                            This record was created by the older browser-only flow. It does not satisfy the current device-credential requirement.
+                        </p>
+                    {% endif %}
+                    <p class="small muted mb-0">
+                        First seen {{ device.first_seen_at|date:"M j, Y H:i" }} UTC
+                        · Last seen {{ device.last_seen_at|date:"M j, Y H:i" }} UTC
+                    </p>
+                </article>
+            {% empty %}
+                {% include "components/empty_state.html" with title="No device registrations are associated with this account yet" %}
+            {% endfor %}
+        </div>
+    </section>
 {% endblock %}

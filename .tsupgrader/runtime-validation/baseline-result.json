@@ -1,0 +1,114 @@
+{
+  "planHash": "0eb5d61a605876def51c19b00c86af92bf3bb591c1dbd69c063267ce3228c812",
+  "phase": "baseline",
+  "recordedAtUtc": "2026-12-06T04:16:51.6242019Z",
+  "retryCount": 0,
+  "resetBaseline": true,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 15598,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "npm-check",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E check\r\n\u003E npm run lint:styles \u0026\u0026 npm run build \u0026\u0026 npm run check:offline\r\n\r\nnpm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E lint:styles\r\n\u003E stylelint \u0022frontend/src/**/*.{css,scss}\u0022\r\n\r\nnpm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E build\r\n\u003E npm run build:public \u0026\u0026 npm run build:admin\r\n\r\nnpm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E build:public\r\n\u003E vite build\r\n\r\n\u001B[36mvite v8.3.8 \u001B[32mbuilding client environment for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u2713 2163 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\nstatic/build/.vite/manifest.json                             4.23 kB \u2502 gzip:  0.77 kB\r\nstatic/build/assets/summernote-tk6LuLER.woff2                6.93 kB\r\nstatic/build/assets/summernote-MGhHcnpK.woff                 8.32 kB\r\nstatic/build/assets/summernote-BDPkqvsB.ttf                 13.89 kB\r\nstatic/build/assets/summernote-jt9apK1s.eot                 14.06 kB\r\nstatic/build/assets/editor-content-D75lvs1h.css              2.92 kB \u2502 gzip:  0.87 kB\r\nstatic/build/assets/tokens-tTJr5NmQ.css                     15.06 kB \u2502 gzip:  4.49 kB\r\nstatic/build/assets/editor-core-BhmRiN8g.css                38.41 kB \u2502 gzip:  7.23 kB\r\nstatic/build/assets/site-QxQzjBv2.css                      431.38 kB \u2502 gzip: 62.38 kB\r\nstatic/build/assets/theme-init-DM46zWxL.js                   0.56 kB \u2502 gzip:  0.32 kB\r\nstatic/build/assets/chunks/mfa-setup-2Su4DCqc.js             0.62 kB \u2502 gzip:  0.36 kB\r\nstatic/build/assets/chunks/catalog-filters-D84M7eY8.js       1.54 kB \u2502 gzip:  0.64 kB\r\nstatic/build/assets/editor-87MyA2CR.js                       1.58 kB \u2502 gzip:  0.85 kB\r\nstatic/build/assets/chunks/profile-locale-DjeqehfQ.js        1.64 kB \u2502 gzip:  0.84 kB\r\nstatic/build/assets/chunks/catalog-wizard-CibrhpwP.js        2.05 kB \u2502 gzip:  0.91 kB\r\nstatic/build/assets/chunks/upload-form-D2-GfPqY.js           2.15 kB \u2502 gzip:  0.79 kB\r\nstatic/build/assets/chunks/download-countdown-BRzi8lgo.js    2.72 kB \u2502 gzip:  1.16 kB\r\nstatic/build/assets/chunks/password-checklist-Doi-y9ds.js    3.18 kB \u2502 gzip:  1.32 kB\r\nstatic/build/assets/chunks/inline-validation-lkedXNf8.js     5.09 kB \u2502 gzip:  2.15 kB\r\nstatic/build/assets/site-cTLWPp5x.js                       185.49 kB \u2502 gzip: 60.33 kB\r\nstatic/build/assets/editor-core-DVFkbKrf.js                295.35 kB \u2502 gzip: 81.48 kB\r\n\r\n\u001B[32m\u2713 built in 1.70s\u001B[39m\r\nnpm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E build:admin\r\n\u003E vite build --mode admin\r\n\r\n\u001B[36mvite v8.3.8 \u001B[32mbuilding client environment for admin...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u2713 2140 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\nstatic/build/admin/.vite/manifest.json                   0.41 kB \u2502 gzip:  0.18 kB\r\nstatic/build/admin/assets/console-styles-ClCkjB4d.css  244.14 kB \u2502 gzip: 39.71 kB\r\nstatic/build/admin/assets/console-main-CDNeKDYh.js     235.27 kB \u2502 gzip: 74.11 kB\r\n\r\n\u001B[32m\u2713 built in 2.90s\u001B[39m\r\nnpm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E check:offline\r\n\u003E node scripts/check-offline.mjs\r\n\r\nOffline asset check passed for D:\\Ninfinity\\static\\build and D:\\Ninfinity\\static\\build\\admin\r\n",
+        "durationMs": 21049
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "....                                                                     [100%]\r\n4 passed in 0.21s\r\n",
+        "durationMs": 3082
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "ci"
+        ],
+        "cwd": "D:\\Ninfinity",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v25.5.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.8.0",
+        "cleanup": {
+          "RootProcessId": 4916,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "npm-check",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "check"
+        ],
+        "cwd": "D:\\Ninfinity",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v25.5.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.8.0",
+        "cleanup": {
+          "RootProcessId": 18380,
+          "Completed": true,
+          "ProcessesObserved": 32,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "D:\\Ninfinity\\.venv\\Scripts\\python.exe",
+        "args": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/backend/core/test_public_assets.py"
+        ],
+        "cwd": "D:\\Ninfinity",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": null,
+        "nodeVersion": null,
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 7488,
+          "Completed": true,
+          "ProcessesObserved": 3,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}

@@ -19,13 +19,16 @@ from apps.shop.tasks import expire_packages
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def pro(pro_tier) -> PackageTier:
+@pytest.fixture(name="pro")
+def fixture_pro(pro_tier) -> PackageTier:
+    """Provide pro."""
     return pro_tier
 
 
-@pytest.fixture
-def gold(db) -> PackageTier:
+@pytest.fixture(name="gold")
+def fixture_gold(db) -> PackageTier:
+    """Provide gold."""
+    del db  # requested for its side effect
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -38,7 +41,11 @@ def gold(db) -> PackageTier:
 
 
 class TestOnlinePaymentsDisabled:
-    def test_the_flag_is_off_and_visible_in_the_ui(self, client, pro):
+    """Online payments disabled tests."""
+
+    @pytest.mark.usefixtures("pro")
+    def test_the_flag_is_off_and_visible_in_the_ui(self, client):
+        """The flag is off and visible in the UI."""
         assert services.ONLINE_PAYMENTS_ENABLED is False
 
         for name, kwargs in (
@@ -49,13 +56,17 @@ class TestOnlinePaymentsDisabled:
             assert "Online payments are not available" in response.content.decode()
 
     def test_no_payment_provider_routes_remain(self):
+        """No payment provider routes remain."""
         names = {route.name for route in shop_urls.urlpatterns if route.name}
 
         assert not {name for name in names if "stripe" in name or "webhook" in name}
 
 
 class TestOrderFlow:
+    """Order flow tests."""
+
     def test_create_order_is_pending_and_priced_from_the_package(self, user, pro):
+        """Create order is pending and priced from the package."""
         order = services.create_order(user, pro)
 
         assert (order.status, order.total) == (Order.Status.PENDING, Decimal("9.00"))
@@ -64,6 +75,7 @@ class TestOrderFlow:
         assert not UserPackage.objects.filter(user=user).exists()
 
     def test_repeated_requests_reuse_the_pending_order(self, user, pro, gold):
+        """Repeated requests reuse the pending order."""
         first = services.create_order(user, pro)
         again = services.create_order(user, pro)
         other = services.create_order(user, gold)
@@ -74,6 +86,7 @@ class TestOrderFlow:
     def test_unavailable_free_and_default_packages_are_rejected(
         self, user, pro, default_tier
     ):
+        """Unavailable free and default packages are rejected."""
         PackageTier.objects.filter(pk=pro.pk).update(is_public=False)
         pro.refresh_from_db()
         with pytest.raises(services.OrderError, match="not available"):
@@ -87,6 +100,7 @@ class TestOrderFlow:
             services.create_order(user, free_paid)
 
     def test_mark_paid_provisions_once_and_is_idempotent(self, user, staff, pro):
+        """Mark paid provisions once and is idempotent."""
         order = services.create_order(user, pro)
 
         services.mark_order_paid(order.pk, staff_user=staff, reference="BANK-1")
@@ -106,6 +120,7 @@ class TestOrderFlow:
         assert held.expires_at - held.started_at == timedelta(days=30)
 
     def test_the_order_snapshot_decides_the_duration(self, user, staff, pro):
+        """The order snapshot decides the duration."""
         order = services.create_order(user, pro)
         PackageTier.objects.filter(pk=pro.pk).update(duration_days=0)
 
@@ -114,6 +129,7 @@ class TestOrderFlow:
         assert UserPackage.objects.get(user=user).expires_at is not None
 
     def test_lifetime_packages_never_expire(self, user, staff):
+        """Lifetime packages never expire."""
         forever = PackageTier.objects.create(
             name="Forever", slug="forever", price=Decimal(99), duration_days=0
         )
@@ -126,6 +142,7 @@ class TestOrderFlow:
     def test_cancelled_orders_cannot_be_paid_and_paid_orders_cannot_be_cancelled(
         self, user, staff, pro, gold
     ):
+        """Cancelled orders cannot be paid and paid orders cannot be cancelled."""
         cancelled = services.create_order(user, pro)
         services.cancel_order(cancelled.pk, staff_user=staff)
         with pytest.raises(services.OrderError):
@@ -136,9 +153,9 @@ class TestOrderFlow:
         with pytest.raises(services.OrderError):
             services.cancel_order(paid.pk, staff_user=staff)
 
-    def test_activating_a_package_expires_the_previous_one(
-        self, user, pro, gold, default_tier
-    ):
+    @pytest.mark.usefixtures("default_tier")
+    def test_activating_a_package_expires_the_previous_one(self, user, pro, gold):
+        """Activating a package expires the previous one."""
         first = services.activate_package(user, pro)
         services.activate_package(user, gold)
 
@@ -146,7 +163,9 @@ class TestOrderFlow:
         assert first.status == UserPackage.Status.EXPIRED
         assert UserPackage.objects.filter(user=user, status="active").count() == 1
 
-    def test_renewing_the_same_package_stacks_the_period(self, user, staff, pro):
+    @pytest.mark.usefixtures("staff")
+    def test_renewing_the_same_package_stacks_the_period(self, user, pro):
+        """Renewing the same package stacks the period."""
         first = services.activate_package(user, pro)
 
         renewed = services.activate_package(user, pro)
@@ -155,11 +174,13 @@ class TestOrderFlow:
         assert renewed.expires_at == first.expires_at + timedelta(days=30)
 
     def test_database_allows_only_one_live_package_per_user(self, user, pro, gold):
+        """Database allows only one live package per user."""
         UserPackage.objects.create(user=user, package=pro)
         with pytest.raises(IntegrityError), transaction.atomic():
             UserPackage.objects.create(user=user, package=gold)
 
     def test_expiry_task_expires_overdue_packages(self, user, staff, pro):
+        """Expiry task expires overdue packages."""
         past = timezone.now() - timedelta(days=1)
         overdue = UserPackage.objects.create(user=user, package=pro, expires_at=past)
         UserPackage.objects.create(user=staff, package=pro)
@@ -173,7 +194,10 @@ class TestOrderFlow:
 
 
 class TestPackageAdministrationServices:
+    """Package administration services tests."""
+
     def test_deactivating_keeps_holders_and_blocks_orders(self, user, pro):
+        """Deactivating keeps holders and blocks orders."""
         services.activate_package(user, pro)
 
         services.set_package_active(pro, active=False)
@@ -185,14 +209,15 @@ class TestPackageAdministrationServices:
         assert services.create_order(user, pro)
 
     def test_the_default_package_cannot_be_deactivated_or_archived(self, default_tier):
+        """The default package cannot be deactivated or archived."""
         with pytest.raises(services.OrderError):
             services.set_package_active(default_tier, active=False)
         with pytest.raises(services.OrderError):
             services.archive_package(default_tier)
 
-    def test_archiving_hides_the_package_and_cancels_pending_orders(
-        self, user, other, pro
-    ):
+    @pytest.mark.usefixtures("other")
+    def test_archiving_hides_the_package_and_cancels_pending_orders(self, user, pro):
+        """Archiving hides the package and cancels pending orders."""
         pending = services.create_order(user, pro)
 
         services.archive_package(pro)
@@ -203,6 +228,7 @@ class TestPackageAdministrationServices:
         assert pending.status == Order.Status.CANCELLED
 
     def test_duplicate_makes_a_hidden_inactive_non_default_copy(self, default_tier):
+        """Duplicate makes a hidden inactive non default copy."""
         copy = services.duplicate_package(default_tier)
         second = services.duplicate_package(default_tier)
 
@@ -214,14 +240,20 @@ class TestPackageAdministrationServices:
 
 
 class TestPublicViews:
-    def test_public_pages_render(self, client, pro, default_tier):
+    """Public views tests."""
+
+    @pytest.mark.usefixtures("default_tier", "pro")
+    def test_public_pages_render(self, client):
+        """Public pages render."""
         for name, kwargs in (
             ("shop:pricing", {}),
             ("shop:package_detail", {"slug": "pro"}),
         ):
             assert client.get(reverse(name, kwargs=kwargs)).status_code == 200
 
-    def test_pricing_is_the_canonical_plans_page(self, client, pro, default_tier):
+    @pytest.mark.usefixtures("default_tier", "pro")
+    def test_pricing_is_the_canonical_plans_page(self, client):
+        """Pricing is the canonical plans page."""
         assert reverse("shop:pricing") == "/pricing/"
         assert reverse("shop:index") == "/pricing/"
         assert reverse("shop:package_detail", kwargs={"slug": "pro"}) == (
@@ -244,18 +276,21 @@ class TestPublicViews:
         ],
     )
     def test_every_old_shop_address_redirects_permanently(self, client, old, new):
+        """Every old shop address redirects permanently."""
         response = client.get(old)
 
         assert response.status_code == 301
         assert response["Location"] == new
 
     def test_old_shop_writes_are_redirected_without_losing_the_method(self, client):
+        """Old shop writes are redirected without losing the method."""
         response = client.post("/shop/packages/pro/order/", {"x": "1"})
 
         assert response.status_code == 308
         assert response["Location"] == "/pricing/packages/pro/order/"
 
     def test_inactive_and_hidden_packages_are_not_public(self, client, pro):
+        """Inactive and hidden packages are not public."""
         PackageTier.objects.filter(pk=pro.pk).update(is_active=False)
 
         assert (
@@ -267,12 +302,15 @@ class TestPublicViews:
         assert "Pro" not in client.get(reverse("shop:pricing")).content.decode()
 
     def test_account_pages_require_login(self, client):
+        """Account pages require login."""
         for name in ("shop:my_package", "shop:order_history"):
             assert client.get(reverse(name)).status_code == 302
 
+    @pytest.mark.usefixtures("pro")
     def test_placing_an_order_requires_post_login_verified_email_and_csrf(
-        self, client, make_user, pro
+        self, client, make_user
     ):
+        """Placing an order requires post login verified email and CSRF."""
         url = reverse("shop:place_order", kwargs={"slug": "pro"})
         assert client.get(url).status_code == 405
         assert client.post(url).status_code == 302
@@ -297,6 +335,7 @@ class TestPublicViews:
     def test_default_and_unknown_packages_cannot_be_ordered(
         self, client, user, default_tier
     ):
+        """Default and unknown packages cannot be ordered."""
         client.force_login(user)
 
         for slug in (default_tier.slug, "nope"):
@@ -304,6 +343,7 @@ class TestPublicViews:
             assert response.status_code == 404
 
     def test_order_history_only_shows_own_orders(self, client, user, other, pro, gold):
+        """Order history only shows own orders."""
         mine = services.create_order(user, pro)
         services.create_order(other, gold)
         client.force_login(user)
@@ -313,9 +353,9 @@ class TestPublicViews:
         assert f"#{mine.pk}" in response.content.decode()
         assert len(response.context["orders"]) == 1
 
-    def test_my_package_shows_the_package_summary_and_history(
-        self, client, user, pro, default_tier
-    ):
+    @pytest.mark.usefixtures("default_tier")
+    def test_my_package_shows_the_package_summary_and_history(self, client, user, pro):
+        """My package shows the package summary and history."""
         services.activate_package(user, pro)
         client.force_login(user)
 

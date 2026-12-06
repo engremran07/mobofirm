@@ -21,6 +21,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django.utils.text import slugify
 
+from .catalog import get_firmware_model, get_public_firmware_queryset
 from .catalog_lookup import (
     NAME_MAX,
     REQUEST_MODELS,
@@ -44,7 +45,7 @@ from .models import (
 )
 from .notifications import notify_users
 from .references import content_type_for
-from .tracking_models import FirmwareRequest
+from .tracking_models import FirmwareRequest, FirmwareRequestSupport
 from .variant_rules import clean_text, normalize_variant_code, parse_memory
 
 logger = logging.getLogger(__name__)
@@ -185,6 +186,57 @@ def _decide(pending: Any, reviewer: Any, verdict: Verdict) -> None:
     transaction.on_commit(send)
 
 
+def support_firmware_request(user: Any, request: FirmwareRequest) -> FirmwareRequest:
+    """Add ``user`` to an open firmware request once."""
+    if request.status == "fulfilled":
+        raise CatalogRequestError(
+            "This firmware has already been added. Check the model page.",
+            existing=request,
+        )
+    if request.status == "rejected":
+        reason = f" Reason: {request.admin_notes}" if request.admin_notes else ""
+        raise CatalogRequestError(
+            f"This request was declined by the reviewers.{reason}", existing=request
+        )
+    with transaction.atomic():
+        _support, created = FirmwareRequestSupport.objects.get_or_create(
+            request=request, user=user
+        )
+        if created:
+            request.increment_request()
+    request.refresh_from_db()
+    return request
+
+
+def _ensure_model_firmware_request(model: Model, request: ModelCreationRequest) -> None:
+    """Open or join normal Official firmware demand after model approval."""
+    official_model = get_firmware_model("official")
+    if (
+        official_model is not None
+        and get_public_firmware_queryset(official_model).filter(model=model).exists()
+    ):
+        return
+
+    firmware_request, _created = FirmwareRequest.objects.get_or_create(
+        brand=model.brand,
+        model=model,
+        variant_name="",
+        firmware_type="official",
+        defaults={
+            "requested_by": request.requested_by,
+            "request_count": 0,
+            "urgency": 2,
+        },
+    )
+    if firmware_request.status in {"fulfilled", "rejected"}:
+        raise ValidationError(
+            "Resolve the existing closed Official firmware request before approving "
+            "this model request."
+        )
+    if request.requested_by_id is not None:
+        support_firmware_request(request.requested_by, firmware_request)
+
+
 def _lock_pending(model_class: Any, pk: int) -> Any:
     locked = model_class.objects.select_for_update().get(pk=pk)
     if locked.status != "pending":
@@ -260,6 +312,7 @@ def approve_model_request(
             )
             model.full_clean()
             model.save()
+        _ensure_model_firmware_request(model, locked)
         subject = f"the model “{model.name}” ({locked.brand.name})"
         _decide(locked, reviewer, Verdict("approved", note, subject, model, created))
     logger.info("Model request %s approved as model %s", request.pk, model.pk)

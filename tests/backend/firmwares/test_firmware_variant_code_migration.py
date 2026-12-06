@@ -1,3 +1,5 @@
+"""Tests for firmware variant code migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -6,8 +8,14 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from tests.backend.firmwares.migration_helpers import (
+    migrate_firmware_to_pre_privacy_state,
+)
+
 
 class FirmwareVariantCodeMigrationTests(TransactionTestCase):
+    """Firmware variant code migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("firmwares", "0013_normalize_chipset_vendors"),
     )
@@ -16,16 +24,24 @@ class FirmwareVariantCodeMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
+
+    def migrate_to_source(self):
+        """Migrate to source."""
+        return migrate_firmware_to_pre_privacy_state(
+            lambda: self.migrate(self.migrate_from)
+        )
 
     def tearDown(self):
         self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
         super().tearDown()
 
     def test_existing_firmware_variant_codes_are_backfilled_and_reversible(self):
-        old_apps = self.migrate(self.migrate_from)
+        """Existing firmware variant codes are backfilled and reversible."""
+        old_apps = self.migrate_to_source()
         Brand = old_apps.get_model("firmwares", "Brand")
         Model = old_apps.get_model("firmwares", "Model")
         Variant = old_apps.get_model("firmwares", "Variant")
@@ -98,7 +114,7 @@ class FirmwareVariantCodeMigrationTests(TransactionTestCase):
             "SM-DEF",
         )
 
-        restored_apps = self.migrate(self.migrate_from)
+        restored_apps = self.migrate_to_source()
         Firmware = restored_apps.get_model("firmwares", "OfficialFirmware")
         restored = Firmware.objects.get(pk=firmware.pk)
         self.assertEqual(restored.variant_id, variant.pk)

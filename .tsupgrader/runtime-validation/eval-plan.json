@@ -1,0 +1,35 @@
+{
+  "projectType": "other",
+  "setup": [
+    {
+      "command": "npm",
+      "args": ["ci"],
+      "timeoutSeconds": 600
+    }
+  ],
+  "assertions": [
+    {
+      "name": "npm-check",
+      "kind": "process",
+      "command": "npm",
+      "args": ["run", "check"],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 900
+    },
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "D:\\Ninfinity\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "pytest",
+        "-q",
+        "tests/backend/core/test_public_assets.py"
+      ],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 900
+    }
+  ]
+}

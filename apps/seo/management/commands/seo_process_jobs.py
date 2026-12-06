@@ -1,3 +1,5 @@
+"""Process pending SEO outbox jobs within bounded queue limits."""
+
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand

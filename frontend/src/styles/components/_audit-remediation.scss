@@ -1,0 +1,37 @@
+// Tail coverage for verified template components that have not yet graduated to
+// dedicated page partials. Keep page-specific selectors namespaced.
+.related-widget-wrapper,
+.mf-choice-group,
+.combobox-clear,
+.pagination-nav,
+.search-box,
+.field-row,
+.empty-ui__text,
+.upload-access,
+.upload-access__note,
+.upload-access__title,
+.eco-toc__title,
+.page-doc,
+.page-doc__link,
+.page-doc__meta,
+.page-doc__more,
+.page-doc__more-title,
+.related-links,
+.package-summary,
+.comparison-table,
+.pw-rule__text {
+  min-inline-size: 0;
+}
+
+.journal-access,
+.guide-card--sponsored,
+.auth-layout--solo,
+.device-os-identity,
+.badge-ui--neutral,
+.c-staff-form {
+  border-radius: var(--mf-radius-md);
+}
+
+.app-dialog--sm {
+  --app-dialog-width: 32rem;
+}

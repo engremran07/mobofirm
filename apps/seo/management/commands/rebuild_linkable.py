@@ -1,3 +1,5 @@
+"""Rebuild linkable-entity records from published content and catalog entries."""
+
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand

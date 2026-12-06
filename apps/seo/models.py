@@ -1,3 +1,5 @@
+"""Persistent SEO metadata, crawl observations, issues, and link records."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
@@ -15,6 +17,7 @@ from solo.models import SingletonModel
 from apps.core.models import AuditFieldsModel, SoftDeleteModel, TimestampedModel
 
 if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
     from django_stubs_ext import StrOrPromise
 
 
@@ -29,7 +32,7 @@ class SEOModel(TimestampedModel, SoftDeleteModel, AuditFieldsModel):
     locked = models.BooleanField(default=False)
     is_generated = models.BooleanField(default=False)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta, SoftDeleteModel.Meta, AuditFieldsModel.Meta):
         unique_together = ("content_type", "object_id")
 
     def __str__(self) -> str:
@@ -67,7 +70,7 @@ class SitemapEntry(TimestampedModel):
     last_status = models.PositiveIntegerField(null=True, blank=True)
     last_checked_at = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
 
     def __str__(self) -> str:
@@ -80,7 +83,7 @@ class Redirect(TimestampedModel):
     is_permanent = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["source"]
 
     def __str__(self) -> str:
@@ -115,7 +118,7 @@ class LinkableEntity(TimestampedModel):
     keywords = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         unique_together = ("content_type", "object_id")
         indexes = (models.Index(fields=["content_type", "object_id"]),)
 
@@ -142,9 +145,11 @@ class LinkSuggestion(TimestampedModel):
     source = models.ForeignKey(
         LinkableEntity, on_delete=models.CASCADE, related_name="suggestions_from"
     )
+    source_id: int
     target = models.ForeignKey(
         LinkableEntity, on_delete=models.CASCADE, related_name="suggestions_to"
     )
+    target_id: int
     score = models.FloatField(default=0.0)
     is_applied = models.BooleanField(default=False)
     locked = models.BooleanField(default=False)
@@ -169,7 +174,7 @@ class LinkSuggestion(TimestampedModel):
     )
     decided_at = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         unique_together = ("source", "target")
 
     def __str__(self) -> str:
@@ -287,7 +292,7 @@ class SEOSettings(SingletonModel):
         blank=True, default="", max_length=4000, help_text="Body of /humans.txt."
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "SEO Settings"
 
     def __str__(self) -> str:
@@ -340,7 +345,7 @@ class SeoKeywordHistory(TimestampedModel):
     )
     source = models.CharField(max_length=100, blank=True, default="manual")
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         db_table = "seo_seokeywordhistory"
         verbose_name = "SEO Keyword History"
         verbose_name_plural = "SEO Keyword History"
@@ -366,7 +371,7 @@ class SeoEntity(TimestampedModel):
     source_object = GenericForeignKey("source_content_type", "source_object_id")
     is_active = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         db_table = "seo_seoentity"
         verbose_name = "SEO Entity"
         verbose_name_plural = "SEO Entities"
@@ -387,7 +392,7 @@ class SeoEntityEdge(TimestampedModel):
     relation_type = models.CharField(max_length=100, db_index=True)
     weight = models.FloatField(default=0.0)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         db_table = "seo_seoentityedge"
         verbose_name = "SEO Entity Edge"
         verbose_name_plural = "SEO Entity Edges"
@@ -405,7 +410,7 @@ class InterlinkExclusion(TimestampedModel):
     reason = models.CharField(max_length=255, blank=True, default="")
     is_active = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         db_table = "seo_interlinkexclusion"
         verbose_name = "Interlink Exclusion"
         verbose_name_plural = "Interlink Exclusions"
@@ -418,6 +423,9 @@ class InterlinkExclusion(TimestampedModel):
 
 class CrawlRun(TimestampedModel):
     """One bounded crawl of the deployed site, fetched through ``SafeFetcher``."""
+
+    if TYPE_CHECKING:
+        observations: RelatedManager[PageObservation]
 
     class Status(models.TextChoices):
         RUNNING = "running", "Running"
@@ -467,7 +475,7 @@ class CrawlRun(TimestampedModel):
         related_name="seo_crawl_runs",
     )
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
 
     def __str__(self) -> str:
@@ -597,7 +605,7 @@ class Issue(TimestampedModel):
     )
     ignored_at = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["severity", "code", "url"]
         indexes = (
             models.Index(fields=["status", "severity"], name="seo_issue_open_idx"),
@@ -633,7 +641,7 @@ class PageSnapshot(TimestampedModel):
     )
     scanned_at = models.DateTimeField(default=timezone.now)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["path"]
         indexes = (
             models.Index(fields=["group", "indexable"], name="seo_snap_group_idx"),
@@ -689,7 +697,7 @@ class ChangeLedger(TimestampedModel):
     verified_at = models.DateTimeField(null=True, blank=True)
     rolled_back_at = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         permissions: ClassVar[list[tuple[str, StrOrPromise]]] = [
             ("approve_changeledger", "Can approve or reject proposed SEO changes"),
@@ -725,7 +733,7 @@ class SEOJob(TimestampedModel):
     finished_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True, default="")
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         indexes = (
             models.Index(fields=["status", "available_at"], name="seo_job_due_idx"),

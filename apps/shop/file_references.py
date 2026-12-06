@@ -24,6 +24,7 @@ import logging
 from typing import Any
 
 from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
 from django.db.models.signals import post_delete
 
 from .models import QuotaConsumption
@@ -54,6 +55,7 @@ FIRMWARE_MODEL_LABELS: tuple[str, ...] = (
 RECEIVER_UID = "shop_purge_file_references_v1"
 
 
+@transaction.atomic
 def purge_file_references(firmware: Any) -> dict[str, int]:
     """Delete the unlock tickets and quota rows of a deleted file; returns the counts.
 

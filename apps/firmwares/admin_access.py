@@ -48,6 +48,7 @@ from apps.core.admin_forms import (
     ConsoleTextareaWidget,
     ConsoleTextInputWidget,
 )
+from apps.core.permissions import user_has_perm
 
 from . import access_changes, access_requests, auto_feature
 from .access_change_models import (
@@ -445,7 +446,7 @@ class AccessChangeLogAdmin(ReadOnlyModelAdmin):
         self, request: HttpRequest, _object_id: object | None = None
     ) -> bool:
         """Staff who decide access change requests may also revert a change."""
-        return bool(request.user.has_perm("firmwares.change_accesschangerequest"))
+        return bool(user_has_perm(request.user, "firmwares.change_accesschangerequest"))
 
     @display(description=_("Change"))
     def change(self, obj: AccessChangeLog) -> str:

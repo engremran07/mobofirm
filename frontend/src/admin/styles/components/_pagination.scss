@@ -26,6 +26,8 @@
     list-style: none;
   }
 
+  .c-pager__item { display: inline-flex; }
+
   .c-pager__link {
     display: inline-grid;
     place-items: center;
@@ -40,14 +42,21 @@
     border-radius: var(--mf-radius-sm);
     transition: background-color var(--mf-duration-fast) var(--mf-ease-out), border-color var(--mf-duration-fast) var(--mf-ease-out);
 
-    &:hover { color: var(--mf-text); background: var(--mf-hover); }
+    &:hover {
+      color: var(--mf-text);
+      background: var(--mf-hover);
+    }
 
     &[aria-current="page"] {
       color: var(--mf-accent-ink);
       background: var(--mf-accent-strong);
     }
 
-    &[aria-disabled="true"] { color: var(--mf-text-muted); opacity: 0.55; pointer-events: none; }
+    &[aria-disabled="true"] {
+      color: var(--mf-text-muted);
+      opacity: 0.55;
+      pointer-events: none;
+    }
   }
 
   .c-pager__gap {

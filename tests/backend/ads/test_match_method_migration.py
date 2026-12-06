@@ -1,3 +1,5 @@
+"""Tests for match method migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -8,6 +10,8 @@ from django.test import TransactionTestCase
 
 
 class MatchMethodMigrationTests(TransactionTestCase):
+    """Match method migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("ads", "0016_deterministic_ads_fields"),
     )
@@ -16,6 +20,7 @@ class MatchMethodMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -25,6 +30,7 @@ class MatchMethodMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_existing_recommendation_assignment_is_renamed_reversibly(self):
+        """Existing recommendation assignment is renamed reversibly."""
         old_apps = self.migrate(self.migrate_from)
         provider = old_apps.get_model("ads", "AffiliateProvider").objects.create(
             name="Migration provider",

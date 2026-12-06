@@ -11,6 +11,7 @@ COMMENT_APPROVED: Final = "comment.approved"
 REFERRAL_REWARDED: Final = "referral.rewarded"
 BOUNTY_FULFILLED: Final = "bounty.fulfilled"
 BLOG_PUBLISHED: Final = "blog.post_published"
+FIRMWARE_TEST_REVIEWED: Final = "firmware.test_feedback_reviewed"
 
 BADGE_EARNED_REWARD_KEY: Final = "gamification.badge_earned"
 
@@ -32,6 +33,12 @@ XP_EVENTS: Final[dict[str, XPEvent]] = {
         XPEvent(REFERRAL_REWARDED, "A person you referred verified their account", 25),
         XPEvent(BOUNTY_FULFILLED, "You fulfilled a bounty", 75),
         XPEvent(BLOG_PUBLISHED, "An article or guide of yours was published", 40),
+        XPEvent(
+            FIRMWARE_TEST_REVIEWED,
+            "Firmware test feedback was approved",
+            10,
+            10,
+        ),
     )
 }
 
@@ -45,6 +52,7 @@ METRIC_EVENT_COUNTS: Final[dict[str, str]] = {
     "referrals_rewarded": REFERRAL_REWARDED,
     "bounties_fulfilled": BOUNTY_FULFILLED,
     "posts_published": BLOG_PUBLISHED,
+    "firmware_tests_reviewed": FIRMWARE_TEST_REVIEWED,
 }
 
 DEFAULT_LEVELS: Final = (

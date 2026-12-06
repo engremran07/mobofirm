@@ -10,7 +10,6 @@ from __future__ import annotations
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core import signing
 from django.test import TestCase, override_settings
@@ -27,6 +26,7 @@ from apps.ads.models import (
     TemplateAdExclusion,
 )
 from apps.ads.services import zones as zone_service
+from apps.users.models import CustomUser
 
 PAGE = "firmwares/library_hub.html"
 MOBILE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
@@ -36,7 +36,8 @@ LANDING = "https://advertiser.example/offer"
 
 
 def make_user(name: str, *, staff: bool = False, perms: tuple[str, ...] = ()):
-    user = get_user_model().objects.create_user(
+    """Make user."""
+    user = CustomUser.objects.create_user(
         email=f"{name}@example.com",
         username=name,
         password="pass-12345-xyz",
@@ -53,6 +54,8 @@ def make_user(name: str, *, staff: bool = False, perms: tuple[str, ...] = ()):
     SECURE_SSL_REDIRECT=False,
 )
 class ZoneServingBase(TestCase):
+    """Zone serving base used by these tests."""
+
     def setUp(self) -> None:
         settings_row = AdsSettings.get_solo()
         settings_row.ads_enabled = True
@@ -78,19 +81,24 @@ class ZoneServingBase(TestCase):
         )
 
     def home(self, **extra) -> str:
+        """Return home."""
         response = self.client.get("/", **extra)
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
     def impressions(self) -> int:
+        """Return impressions."""
         return AdEvent.objects.filter(event_type="impression").count()
 
 
 class ZoneRenderingTests(ZoneServingBase):
+    """Zone rendering tests."""
+
     @patch(CONSENT, return_value=True)
     def test_placed_zone_renders_labelled_reserved_banner_and_counts_impression(
         self, _consent
     ):
+        """Placed zone renders labelled reserved banner and counts impression."""
         html = self.home()
 
         self.assertIn('data-ad-zone="header"', html)
@@ -104,6 +112,7 @@ class ZoneRenderingTests(ZoneServingBase):
     def test_banner_link_goes_through_the_tracking_redirect_not_the_advertiser(
         self, _consent
     ):
+        """Banner link goes through the tracking redirect not the advertiser."""
         html = self.home()
 
         go = reverse(
@@ -115,6 +124,7 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_zone_is_ignored_for_templates_without_a_placement(self, _consent):
+        """Zone is ignored for templates without a placement."""
         self.placement.template_reference = "blog/post_list.html"
         self.placement.save()
 
@@ -123,11 +133,13 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=False)
     def test_no_advertising_consent_renders_nothing_and_records_nothing(self, _consent):
+        """No advertising consent renders nothing and records nothing."""
         self.assertNotIn("data-ad-zone", self.home())
         self.assertEqual(self.impressions(), 0)
 
     @patch(CONSENT, return_value=True)
     def test_ads_switched_off_renders_nothing(self, _consent):
+        """Ads switched off renders nothing."""
         row = AdsSettings.get_solo()
         row.ads_enabled = False
         row.save()
@@ -137,6 +149,7 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_disabled_placement_renders_nothing(self, _consent):
+        """Disabled placement renders nothing."""
         self.placement.is_enabled = False
         self.placement.save()
 
@@ -144,12 +157,14 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_excluded_template_renders_nothing(self, _consent):
+        """Excluded template renders nothing."""
         TemplateAdExclusion.objects.create(template_path=PAGE, reason="ad-free")
 
         self.assertNotIn("data-ad-zone", self.home())
 
     @patch(CONSENT, return_value=True)
     def test_zone_without_an_eligible_creative_collapses(self, _consent):
+        """Zone without an eligible creative collapses."""
         self.assignment.is_enabled = False
         self.assignment.save()
 
@@ -157,6 +172,7 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_inactive_campaign_is_not_served(self, _consent):
+        """Inactive campaign is not served."""
         self.campaign.is_active = False
         self.campaign.save()
 
@@ -164,6 +180,7 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_fallback_creative_fills_a_zone_with_no_assignment(self, _consent):
+        """Fallback creative fills a zone with no assignment."""
         self.assignment.delete()
         self.placement.fallback_creative = self.creative
         self.placement.save()
@@ -174,6 +191,7 @@ class ZoneRenderingTests(ZoneServingBase):
     def test_site_wide_placement_fills_every_page_but_never_account_pages(
         self, _consent
     ):
+        """Site wide placement fills every page but never account pages."""
         self.placement.template_reference = ""
         self.placement.save()
 
@@ -183,6 +201,7 @@ class ZoneRenderingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_a_creative_with_unsafe_markup_never_renders(self, _consent):
+        """A creative with unsafe markup never renders."""
         bad = AdCreative.objects.create(
             campaign=self.campaign,
             name="Bad",
@@ -196,8 +215,11 @@ class ZoneRenderingTests(ZoneServingBase):
 
 
 class DeviceTargetingTests(ZoneServingBase):
+    """Device targeting tests."""
+
     @patch(CONSENT, return_value=True)
     def test_mobile_only_placement(self, _consent):
+        """Mobile only placement."""
         self.placement.device_target = "mobile"
         self.placement.save()
 
@@ -206,6 +228,7 @@ class DeviceTargetingTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_desktop_only_placement(self, _consent):
+        """Desktop only placement."""
         self.placement.device_target = "desktop"
         self.placement.save()
 
@@ -214,8 +237,11 @@ class DeviceTargetingTests(ZoneServingBase):
 
 
 class RotationAndCapTests(ZoneServingBase):
+    """Rotation and cap tests."""
+
     @patch(CONSENT, return_value=True)
     def test_daily_cap_stops_serving_once_reached(self, _consent):
+        """Daily cap stops serving once reached."""
         self.campaign.daily_cap = 2
         self.campaign.save()
 
@@ -228,6 +254,7 @@ class RotationAndCapTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_total_cap_counts_all_days(self, _consent):
+        """Total cap counts all days."""
         self.campaign.total_cap = 1
         self.campaign.save()
         self.home()
@@ -237,6 +264,7 @@ class RotationAndCapTests(ZoneServingBase):
 
     @patch(CONSENT, return_value=True)
     def test_rotation_serves_every_assigned_creative_over_time(self, _consent):
+        """Rotation serves every assigned creative over time."""
         second = AdCreative.objects.create(
             campaign=self.campaign,
             name="Banner two",
@@ -253,7 +281,10 @@ class RotationAndCapTests(ZoneServingBase):
 
 
 class ClickRedirectTests(ZoneServingBase):
+    """Click redirect tests."""
+
     def url(self, creative: AdCreative | None = None) -> str:
+        """Return URL."""
         return reverse(
             "ads:click_redirect",
             kwargs={
@@ -266,6 +297,7 @@ class ClickRedirectTests(ZoneServingBase):
     def test_redirects_to_the_stored_advertiser_url_and_counts_the_click(
         self, _consent
     ):
+        """Redirects to the stored advertiser URL and counts the click."""
         response = self.client.get(self.url())
 
         self.assertEqual(response.status_code, 302)
@@ -276,6 +308,7 @@ class ClickRedirectTests(ZoneServingBase):
     def test_without_consent_the_visitor_still_arrives_but_nothing_is_stored(
         self, _consent
     ):
+        """Without consent the visitor still arrives but nothing is stored."""
         response = self.client.get(self.url())
 
         self.assertEqual(response.status_code, 302)
@@ -283,6 +316,7 @@ class ClickRedirectTests(ZoneServingBase):
 
     @patch("apps.ads.views._has_ads_consent", return_value=True)
     def test_creative_not_assigned_to_the_placement_is_not_found(self, _consent):
+        """Creative not assigned to the placement is not found."""
         other = AdCreative.objects.create(
             campaign=self.campaign,
             name="Other",
@@ -295,18 +329,21 @@ class ClickRedirectTests(ZoneServingBase):
 
     @patch("apps.ads.views._has_ads_consent", return_value=True)
     def test_destination_is_never_taken_from_the_request(self, _consent):
+        """Destination is never taken from the request."""
         response = self.client.get(self.url() + "?next=https://evil.example/")
 
         self.assertEqual(response["Location"], LANDING)
 
     @patch("apps.ads.views._has_ads_consent", return_value=True)
     def test_unsafe_stored_destination_is_not_found(self, _consent):
+        """Unsafe stored destination is not found."""
         AdCreative.objects.filter(pk=self.creative.pk).update(click_url="")
 
         self.assertEqual(self.client.get(self.url()).status_code, 404)
 
     @patch("apps.ads.views._has_ads_consent", return_value=True)
     def test_paused_campaign_is_not_found(self, _consent):
+        """Paused campaign is not found."""
         self.campaign.is_active = False
         self.campaign.save()
 
@@ -314,11 +351,14 @@ class ClickRedirectTests(ZoneServingBase):
 
 
 class TestProfileTests(ZoneServingBase):
+    """Profile tests tests."""
+
     def setUp(self) -> None:
         super().setUp()
         self.manager = make_user("manager", staff=True, perms=("change_adplacement",))
 
     def test_signed_link_shows_marked_test_box_without_consent_or_counting(self):
+        """Signed link shows marked test box without consent or counting."""
         self.client.force_login(self.manager)
         row = AdsSettings.get_solo()
         row.ads_enabled = False
@@ -335,6 +375,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertEqual(AdEvent.objects.count(), 0)
 
     def test_every_declared_zone_is_forced_even_when_unplaced(self):
+        """Every declared zone is forced even when unplaced."""
         self.client.force_login(self.manager)
 
         html = self.client.get(
@@ -345,6 +386,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertIn("EMPTY ZONE", html)
 
     def test_paused_placement_is_labelled_in_the_preview(self):
+        """Paused placement is labelled in the preview."""
         self.client.force_login(self.manager)
         self.placement.is_enabled = False
         self.placement.save()
@@ -356,6 +398,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertIn("PAUSED ZONE", html)
 
     def test_session_toggle_keeps_the_profile_on_for_later_requests(self):
+        """Session toggle keeps the profile on for later requests."""
         self.client.force_login(self.manager)
         session = self.client.session
         session[zone_service.PREVIEW_SESSION_KEY] = timezone.now().timestamp() + 600
@@ -364,6 +407,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertIn("TEST AD", self.home())
 
     def test_an_expired_session_toggle_does_nothing(self):
+        """An expired session toggle does nothing."""
         self.client.force_login(self.manager)
         session = self.client.session
         session[zone_service.PREVIEW_SESSION_KEY] = timezone.now().timestamp() - 5
@@ -372,6 +416,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertNotIn("TEST AD", self.home())
 
     def test_anonymous_visitor_never_sees_test_ads_even_with_a_valid_token(self):
+        """Anonymous visitor never sees test ads even with a valid token."""
         link = zone_service.preview_url(self.manager, "/")
 
         html = self.client.get(link).content.decode()
@@ -380,6 +425,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertNotIn("EMPTY ZONE", html)
 
     def test_plain_flag_and_forged_token_are_ignored(self):
+        """Plain flag and forged token are ignored."""
         self.client.force_login(self.manager)
 
         for value in ("1", "true", "forged", signing.dumps({"u": self.manager.pk})):
@@ -388,6 +434,7 @@ class TestProfileTests(ZoneServingBase):
                 self.assertNotIn("TEST AD", html)
 
     def test_a_link_issued_to_one_staff_user_is_useless_to_another(self):
+        """A link issued to one staff user is useless to another."""
         other = make_user("other", staff=True, perms=("change_adplacement",))
         link = zone_service.preview_url(self.manager, "/")
         self.client.force_login(other)
@@ -395,6 +442,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertNotIn("TEST AD", self.client.get(link).content.decode())
 
     def test_staff_without_the_placement_permission_cannot_preview(self):
+        """Staff without the placement permission cannot preview."""
         plain = make_user("plain", staff=True)
         self.client.force_login(plain)
 
@@ -403,6 +451,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertNotIn("TEST AD", html)
 
     def test_normal_signed_in_user_cannot_preview(self):
+        """Normal signed in user cannot preview."""
         member = make_user("member")
         self.client.force_login(member)
 
@@ -411,6 +460,7 @@ class TestProfileTests(ZoneServingBase):
         self.assertNotIn("TEST AD", html)
 
     def test_expired_link_is_rejected(self):
+        """Expired link is rejected."""
         self.client.force_login(self.manager)
         link = zone_service.preview_url(self.manager, "/")
 

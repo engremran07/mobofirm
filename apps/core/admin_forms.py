@@ -1,7 +1,8 @@
 """Forms and widgets of the staff console (Django-only).
 
-Widgets: ``ConsoleTextInputWidget``, ``ConsoleTextareaWidget``, ``ConsoleIntegerWidget``,
-``ConsolePasswordWidget``, ``ConsoleSelectWidget``, ``ConsoleSelectMultipleWidget``,
+Widgets include ``ConsoleTextInputWidget``, ``ConsoleTextareaWidget``,
+``ConsoleIntegerWidget``, ``ConsolePasswordWidget``, ``ConsoleSelectWidget``,
+``ConsoleSelectMultipleWidget``,
 ``ConsoleCheckboxSelectMultipleWidget``, ``ConsoleRadioSelectWidget`` and
 ``ConsoleSplitDateTimeWidget``. Forms: ``BaseDialogForm``, ``ActionForm``,
 ``UserChangeForm``, ``UserCreationForm`` and ``AdminPasswordChangeForm``.
@@ -79,14 +80,20 @@ class ConsoleWidgetMixin(forms.Widget):
 
 
 class ConsoleTextInputWidget(ConsoleWidgetMixin, forms.TextInput):
+    """Text input rendered with the console's form-control styling."""
+
     template_name = "console/widgets/text.html"
 
 
 class ConsoleTextareaWidget(ConsoleWidgetMixin, forms.Textarea):
+    """Multiline text input rendered with the console's form-control styling."""
+
     template_name = "console/widgets/textarea.html"
 
 
 class ConsoleIntegerWidget(ConsoleWidgetMixin, forms.NumberInput):
+    """Integer input rendered with the console's form-control styling."""
+
     template_name = "console/widgets/integer.html"
 
 
@@ -97,11 +104,15 @@ class ConsolePasswordWidget(ConsoleWidgetMixin, forms.PasswordInput):
 
 
 class ConsoleSelectWidget(ConsoleWidgetMixin, forms.Select):
+    """Single-choice select rendered with the console's form-select styling."""
+
     css_class = "form-select"
     template_name = "console/widgets/select.html"
 
 
 class ConsoleSelectMultipleWidget(ConsoleWidgetMixin, forms.SelectMultiple):
+    """Multiple-choice select rendered with the console's form-select styling."""
+
     css_class = "form-select"
     template_name = "console/widgets/select_multiple.html"
 
@@ -131,10 +142,14 @@ class _ChoiceGroupMixin(ConsoleWidgetMixin, ChoiceWidget):
 class ConsoleCheckboxSelectMultipleWidget(
     _ChoiceGroupMixin, forms.CheckboxSelectMultiple
 ):
+    """Checkbox group rendered with the console's choice-list template."""
+
     template_name = "console/widgets/checkbox_select_multiple.html"
 
 
 class ConsoleRadioSelectWidget(_ChoiceGroupMixin, forms.RadioSelect):
+    """Radio group rendered with the console's choice-list template."""
+
     template_name = "console/widgets/radio_select.html"
 
 
@@ -198,14 +213,17 @@ class BaseDialogForm(forms.Form):
     def get_before_template_context(
         self, request: HttpRequest, _object_id: int | str | None = None
     ) -> dict[str, Any]:
+        """Return extra context for the optional template before the fields."""
         return {}
 
     def get_after_template_context(
         self, request: HttpRequest, _object_id: int | str | None = None
     ) -> dict[str, Any]:
+        """Return extra context for the optional template after the fields."""
         return {}
 
     def render_before_template(self) -> str:
+        """Render the optional template placed before the form fields."""
         if not self.form_before_template:
             return ""
         return render_to_string(
@@ -215,6 +233,7 @@ class BaseDialogForm(forms.Form):
         )
 
     def render_after_template(self) -> str:
+        """Render the optional template placed after the form fields."""
         if not self.form_after_template:
             return ""
         return render_to_string(

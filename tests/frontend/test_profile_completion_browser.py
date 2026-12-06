@@ -53,6 +53,7 @@ def _wait_listbox(page: Page, input_id: str) -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_timezone_fills_empty_country_and_code_with_a_change_hint(live_server):
+    """Populate missing country fields and keep a visible manual-change option."""
     cookies = login_cookie(_fresh_user("tz_fill"))
     failures: list[str] = []
     dialogs: list[str] = []
@@ -80,7 +81,8 @@ def test_timezone_fills_empty_country_and_code_with_a_change_hint(live_server):
         )
         assert "Pakistan" in page.locator(COUNTRY).input_value()
         page.wait_for_function(
-            "() => document.getElementById('id_phone_country_code-value')?.value === '+92'"
+            "() => document.getElementById('id_phone_country_code-value')"
+            "?.value === '+92'"
         )
         hint = page.locator("[data-locale-hint]")
         hint.wait_for(state="visible")
@@ -98,6 +100,7 @@ def test_timezone_fills_empty_country_and_code_with_a_change_hint(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_typed_country_is_never_overridden_by_a_late_detection(live_server):
+    """Preserve a chosen country when a delayed browser hint arrives."""
     cookies = login_cookie(_fresh_user("tz_keep"))
     failures: list[str] = []
     held: list = []
@@ -137,7 +140,8 @@ def test_typed_country_is_never_overridden_by_a_late_detection(live_server):
         with page.expect_response("**/users/locale-hint/**"):
             held[0].continue_()
         page.evaluate(
-            "() => new Promise(done => setTimeout(() => requestAnimationFrame(done), 0))"
+            "() => new Promise(done => setTimeout("
+            "() => requestAnimationFrame(done), 0))"
         )
 
         assert page.locator("#id_country-value").input_value() == "DE"
@@ -149,6 +153,7 @@ def test_typed_country_is_never_overridden_by_a_late_detection(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_country_and_code_comboboxes_shortlist_on_every_keystroke(live_server):
+    """Verify type-ahead filtering, consent-safe requests, and combobox state."""
     cookies = login_cookie(_fresh_user("typeahead"))
     failures: list[str] = []
     suggest_queries: list[str] = []
@@ -179,7 +184,8 @@ def test_country_and_code_comboboxes_shortlist_on_every_keystroke(live_server):
                 page.keyboard.type(prefix[-1])
             _wait_listbox(page, "id_country")
         page.wait_for_function(
-            "() => [...document.querySelectorAll('#id_country-results .combobox-title')]"
+            "() => [...document.querySelectorAll("
+            "'#id_country-results .combobox-title')]"
             ".some(node => node.textContent.includes('Pakistan'))"
         )
         titles = _option_titles(page, "id_country")
@@ -197,7 +203,8 @@ def test_country_and_code_comboboxes_shortlist_on_every_keystroke(live_server):
         page.keyboard.press("Enter")
         assert page.locator("#id_country-value").input_value() == "PK"
         page.wait_for_function(
-            "() => document.getElementById('id_phone_country_code-value')?.value === '+92'"
+            "() => document.getElementById('id_phone_country_code-value')"
+            "?.value === '+92'"
         )
 
         code = page.locator(CODE)
@@ -205,7 +212,8 @@ def test_country_and_code_comboboxes_shortlist_on_every_keystroke(live_server):
         code.click()
         page.keyboard.type("+44")
         page.wait_for_function(
-            "() => [...document.querySelectorAll('#id_phone_country_code-results .combobox-title')]"
+            "() => [...document.querySelectorAll("
+            "'#id_phone_country_code-results .combobox-title')]"
             ".some(node => node.textContent.includes('United Kingdom'))"
         )
         assert not any(
@@ -224,6 +232,7 @@ def test_country_and_code_comboboxes_shortlist_on_every_keystroke(live_server):
 
 @pytest.mark.django_db(transaction=True)
 def test_profile_page_is_responsive_and_next_survives_the_form(live_server):
+    """Keep the profile flow navigable without overflow at narrow widths."""
     cookies = login_cookie(_fresh_user("responsive_profile"))
     failures: list[str] = []
 

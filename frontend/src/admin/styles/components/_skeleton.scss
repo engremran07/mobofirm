@@ -9,30 +9,69 @@
   .c-skeleton {
     display: block;
     min-block-size: 1rem;
+
     @include shared.shimmer;
+
     border-radius: var(--mf-radius-sm);
     animation: c-shimmer 1.4s linear infinite;
   }
 
-  .c-skeleton--text { block-size: 0.875rem; margin-block: 0.4rem; }
+  .c-skeleton--text {
+    block-size: 0.875rem;
+    margin-block: 0.4rem;
+  }
   .c-skeleton--text:last-child { inline-size: 62%; }
-  .c-skeleton--title { block-size: 1.5rem; inline-size: 40%; margin-block-end: var(--mf-space-3); }
-  .c-skeleton--tile { block-size: 6rem; border-radius: var(--mf-radius-lg); }
-  .c-skeleton--row { block-size: 2.75rem; margin-block: var(--mf-space-2); border-radius: var(--mf-radius-md); }
-  .c-skeleton--circle { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; }
-  .c-skeleton--block { block-size: 12rem; border-radius: var(--mf-radius-lg); }
-  .c-skeleton-group { display: grid; gap: var(--mf-space-1); }
+
+  .c-skeleton--title {
+    block-size: 1.5rem;
+    inline-size: 40%;
+    margin-block-end: var(--mf-space-3);
+  }
+
+  .c-skeleton--tile {
+    block-size: 6rem;
+    border-radius: var(--mf-radius-lg);
+  }
+
+  .c-skeleton--row {
+    block-size: 2.75rem;
+    margin-block: var(--mf-space-2);
+    border-radius: var(--mf-radius-md);
+  }
+
+  .c-skeleton--circle {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: 50%;
+  }
+
+  .c-skeleton--block {
+    block-size: 12rem;
+    border-radius: var(--mf-radius-lg);
+  }
+
+  .c-skeleton-group {
+    display: grid;
+    gap: var(--mf-space-1);
+  }
 
   @keyframes c-shimmer {
     to { background-position: 0 0; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .c-skeleton { background: var(--mf-skeleton-base); animation: none; }
+    .c-skeleton {
+      background: var(--mf-skeleton-base);
+      animation: none;
+    }
   }
 
   // HTMX indicators
-  .htmx-indicator { opacity: 0; transition: opacity var(--mf-duration-fast) var(--mf-ease-out); }
+  .htmx-indicator {
+    opacity: 0;
+    transition: opacity var(--mf-duration-fast) var(--mf-ease-out);
+  }
+
   .htmx-request .htmx-indicator,
   .htmx-request.htmx-indicator { opacity: 1; }
 
@@ -73,7 +112,10 @@
 
   // Busy regions dim and ignore input until the swap lands
   [aria-busy="true"].c-widget,
-  .htmx-request.c-dim { opacity: 0.6; pointer-events: none; }
+  .htmx-request.c-dim {
+    opacity: 0.6;
+    pointer-events: none;
+  }
 
   // Cross-document / swap view transitions stay short and optional
   @media (prefers-reduced-motion: no-preference) {

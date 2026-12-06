@@ -1,8 +1,9 @@
+"""Tests for editorial workflow."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
@@ -11,11 +12,14 @@ from django.utils import timezone
 from apps.blog.models import BlogSettings, Post, PostLike, PostStatus
 from apps.blog.tasks import publish_due_scheduled_posts
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 
 class EditorialTestCase(TestCase):
+    """Editorial test case."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         BlogSettings.objects.update_or_create(
             pk=1, defaults={"enable_blog": True, "allow_user_blog_posts": False}
         )
@@ -36,6 +40,7 @@ class EditorialTestCase(TestCase):
         )
 
     def form_data(self, **extra):
+        """Return form data."""
         data = {
             "title": "A brand new article",
             "summary": "Short summary",
@@ -47,7 +52,10 @@ class EditorialTestCase(TestCase):
 
 
 class EditorialPermissionTests(EditorialTestCase):
+    """Editorial permission tests."""
+
     def test_manage_posts_filters_by_canonical_content_source(self):
+        """Manage posts filters by canonical content source."""
         from apps.blog.models import PostSource
 
         automated = Post.objects.create(
@@ -74,6 +82,7 @@ class EditorialPermissionTests(EditorialTestCase):
         self.assertContains(response, 'value="automated" selected')
 
     def test_members_cannot_reach_the_workspace_unless_user_posting_is_enabled(self):
+        """Members cannot reach the workspace unless user posting is enabled."""
         self.client.force_login(self.member)
         self.assertEqual(self.client.get(reverse("blog:manage_posts")).status_code, 404)
         self.assertEqual(self.client.get(reverse("blog:post_create")).status_code, 404)
@@ -82,6 +91,7 @@ class EditorialPermissionTests(EditorialTestCase):
         self.assertEqual(self.client.get(reverse("blog:manage_posts")).status_code, 200)
 
     def test_authors_edit_their_own_drafts_but_not_live_posts(self):
+        """Authors edit their own drafts but not live posts."""
         self.client.force_login(self.author)
         url = reverse("blog:post_create")
 
@@ -103,7 +113,8 @@ class EditorialPermissionTests(EditorialTestCase):
         self.assertEqual(self.draft.title, "Retitled draft")
 
     def test_other_authors_cannot_edit_or_see_history_of_someone_elses_post(self):
-        other = get_user_model().objects.create_user(
+        """Other authors cannot edit or see history of someone elses post."""
+        other = CustomUser.objects.create_user(
             username="ed-other", email="ed-other@example.test", role="author"
         )
         self.client.force_login(other)
@@ -122,6 +133,7 @@ class EditorialPermissionTests(EditorialTestCase):
         )
 
     def test_staff_can_edit_live_posts(self):
+        """Staff can edit live posts."""
         Post.objects.filter(pk=self.draft.pk).update(
             status=PostStatus.PUBLISHED, publish_at=timezone.now()
         )
@@ -137,6 +149,7 @@ class EditorialPermissionTests(EditorialTestCase):
         self.assertEqual(self.draft.title, "Staff retitle")
 
     def test_form_only_offers_public_tags(self):
+        """Form only offers public tags."""
         public = Tag.objects.create(name="Offered", is_curated=True)
         Tag.objects.create(name="Not offered", is_suggested=True)
         self.client.force_login(self.author)
@@ -148,6 +161,7 @@ class EditorialPermissionTests(EditorialTestCase):
         self.assertNotContains(response, "w-full")
 
     def test_new_posts_are_always_drafts(self):
+        """New posts are always drafts."""
         self.client.force_login(self.author)
 
         self.client.post(reverse("blog:post_create"), self.form_data())
@@ -159,7 +173,10 @@ class EditorialPermissionTests(EditorialTestCase):
 
 
 class WorkflowActionTests(EditorialTestCase):
+    """Workflow action tests."""
+
     def test_html_workflow_buttons_request_review_and_publish(self):
+        """HTML workflow buttons request review and publish."""
         url = reverse("blog:post_workflow", kwargs={"slug": self.draft.slug})
         self.client.force_login(self.author)
         self.client.post(url, {"action": "request_review"})
@@ -177,6 +194,7 @@ class WorkflowActionTests(EditorialTestCase):
         self.assertEqual(self.draft.status, PostStatus.PUBLISHED)
 
     def test_unknown_actions_and_bad_schedule_times_are_rejected(self):
+        """Unknown actions and bad schedule times are rejected."""
         url = reverse("blog:post_workflow", kwargs={"slug": self.draft.slug})
         self.client.force_login(self.staff)
 
@@ -187,12 +205,14 @@ class WorkflowActionTests(EditorialTestCase):
         self.assertEqual(self.draft.status, PostStatus.DRAFT)
 
     def test_workflow_requires_post_and_login(self):
+        """Workflow requires post and login."""
         url = reverse("blog:post_workflow", kwargs={"slug": self.draft.slug})
         self.assertEqual(self.client.get(url).status_code, 302)
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(url).status_code, 405)
 
     def test_scheduled_posts_publish_when_due_and_only_then(self):
+        """Scheduled posts publish when due and only then."""
         due = Post.objects.create(
             title="Due post",
             body="<p>Scheduled body that is long enough.</p>",
@@ -221,12 +241,16 @@ class WorkflowActionTests(EditorialTestCase):
 
 
 class JsonApiTests(EditorialTestCase):
+    """JSON API tests."""
+
     def publish(self, post):
+        """Publish."""
         Post.objects.filter(pk=post.pk).update(
             status=PostStatus.PUBLISHED, publish_at=timezone.now()
         )
 
     def test_public_lookups_never_expose_unpublished_posts(self):
+        """Public lookups never expose unpublished posts."""
         Post.objects.create(
             title="Secret roadmap draft",
             body="<p>Draft body that is long enough.</p>",
@@ -245,12 +269,14 @@ class JsonApiTests(EditorialTestCase):
         self.assertNotIn("ed-author@example.test", listing.content.decode())
 
     def test_related_lookup_requires_a_published_post(self):
+        """Related lookup requires a published post."""
         url = reverse("blog:api_related", kwargs={"slug": self.draft.slug})
         self.assertEqual(self.client.get(url).status_code, 404)
         self.publish(self.draft)
         self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_preview_is_sanitised_and_restricted_to_authors(self):
+        """Preview is sanitised and restricted to authors."""
         url = reverse("blog:post_preview")
         self.client.force_login(self.member)
         self.assertEqual(self.client.post(url, {"body": "x"}).status_code, 404)
@@ -263,8 +289,9 @@ class JsonApiTests(EditorialTestCase):
         self.assertNotIn("<script", response.json()["body"])
 
     def test_autosave_checks_the_post_belongs_to_the_editor(self):
+        """Autosave checks the post belongs to the editor."""
         url = reverse("blog:post_autosave")
-        other = get_user_model().objects.create_user(
+        other = CustomUser.objects.create_user(
             username="ed-intruder", email="ed-intruder@example.test", role="author"
         )
         self.client.force_login(other)
@@ -280,6 +307,7 @@ class JsonApiTests(EditorialTestCase):
         )
 
     def test_likes_toggle_per_user_and_only_for_live_posts(self):
+        """Likes toggle per user and only for live posts."""
         url = reverse("blog:post_like", kwargs={"pk": self.draft.pk})
         self.client.force_login(self.member)
         self.assertEqual(self.client.post(url).status_code, 404)
@@ -293,5 +321,6 @@ class JsonApiTests(EditorialTestCase):
         self.assertFalse(PostLike.objects.exists())
 
     def test_removed_ai_assist_endpoint_is_not_routable(self):
+        """Removed AI assist endpoint is not routable."""
         response = self.client.post("/blog/api/ai/assist/", {"action": "outline"})
         self.assertEqual(response.status_code, 404)

@@ -28,7 +28,8 @@ from apps.seo.sitemap_registry import register_sitemap_filter
 from apps.seo.siteurls import same_site_image
 
 from . import catalog
-from .models import Brand, Chipset, FlashingTool, Model
+from .driver_catalog import models_for_chipset_vendor
+from .models import Brand, Chipset, ChipsetVendor, FlashingTool, Model
 from .tool_categories import resolve_category
 
 ITEM_LIMIT = 20
@@ -289,6 +290,54 @@ def chipset_detail(ctx: ProviderContext) -> PageSEO | None:
     return page
 
 
+@register_provider("firmwares:chipset_vendor_detail")
+def chipset_vendor_detail(ctx: ProviderContext) -> PageSEO | None:
+    vendor = (
+        ctx.from_context("vendor", ChipsetVendor)
+        or ChipsetVendor.objects.filter(
+            slug=ctx.kwargs.get("slug", ""), is_active=True
+        ).first()
+    )
+    if vendor is None:
+        return None
+    models = models_for_chipset_vendor(vendor)
+    total = models.count()
+    path = reverse("firmwares:chipset_vendor_detail", kwargs={"slug": vendor.slug})
+    items = [
+        (model_label(model), ctx.absolute(_model_path(model)))
+        for model in models.select_related("brand").order_by("brand__name", "name")[
+            :ITEM_LIMIT
+        ]
+    ]
+    page = PageSEO(
+        page_type="chipset_vendor",
+        title=f"{vendor.name} chipset catalog and device compatibility",
+        description=ctx.describe(
+            "",
+            f"Explore {total} active device models connected to {vendor.name} chipsets, "
+            "with their drivers, flashing tools, guides, and approved firmware.",
+        ),
+        path=path,
+        crumbs=_crumbs(
+            HOME,
+            ("Chipsets", reverse("firmwares:chipset_list")),
+            (f"{vendor.name} chipset catalog", path),
+        ),
+        object_ref=("firmwares.chipsetvendor", str(vendor.pk)),
+        index=total >= max(ctx.settings.min_models_for_chipset_index, 1),
+        noindex_reason="chipset vendor has too few active device models",
+        modified=vendor.updated_at,
+    )
+    page.schema.append(
+        schema.collection_page(
+            name=f"{vendor.name} chipset devices",
+            url=ctx.absolute(path),
+            items=items,
+        )
+    )
+    return page
+
+
 @register_provider("firmwares:firmware_detail")
 def firmware_detail(ctx: ProviderContext) -> PageSEO | None:
     model_class = catalog.get_firmware_model(ctx.kwargs.get("firmware_type", ""))
@@ -398,7 +447,9 @@ def browse(ctx: ProviderContext) -> PageSEO:
 
 @register_provider("firmwares:flashing_tools")
 def tools_hub(ctx: ProviderContext) -> PageSEO:
-    tools = FlashingTool.objects.filter(is_active=True)
+    tools = FlashingTool.objects.filter(is_active=True).exclude(
+        category__slug="oem-usb-drivers"
+    )
     path = reverse("firmwares:flashing_tools")
     items = [
         (
@@ -431,6 +482,7 @@ def tool_detail(ctx: ProviderContext) -> PageSEO | None:
     tool = (
         FlashingTool.objects.select_related("category")
         .filter(slug=ctx.kwargs.get("slug", ""), is_active=True)
+        .exclude(category__slug="oem-usb-drivers")
         .first()
     )
     if tool is None:
@@ -460,7 +512,7 @@ def tool_detail(ctx: ProviderContext) -> PageSEO | None:
             name=tool.name,
             url=ctx.absolute(path),
             description=description,
-            operating_system=FlashingTool.Platform(tool.platform).label,
+            operating_system=str(FlashingTool.Platform(tool.platform).label),
             version=tool.version,
         )
     )
@@ -560,7 +612,9 @@ def _firmware_graph() -> GraphData:
             edges.append(
                 GraphEdge(model_key, f"chipset:{model.chipset_ref_id}", "uses_chipset")
             )
-    tools = FlashingTool.objects.filter(is_active=True)
+    tools = FlashingTool.objects.filter(is_active=True).exclude(
+        category__slug="oem-usb-drivers"
+    )
     for tool in tools.prefetch_related("supported_brands", "chipsets"):
         key = f"tool:{tool.pk}"
         nodes.append(
@@ -600,9 +654,19 @@ def _chipsets_filter(items: list, row: SEOSettings) -> list:
     return [item for item in items if item.pk in allowed]
 
 
+def _chipset_vendors_filter(items: list, row: SEOSettings) -> list:
+    minimum = max(row.min_models_for_chipset_index, 1)
+    return [
+        vendor
+        for vendor in items
+        if models_for_chipset_vendor(vendor).count() >= minimum
+    ]
+
+
 register_sitemap_filter("models", _models_filter)
 register_sitemap_filter("brands", _brands_filter)
 register_sitemap_filter("chipsets", _chipsets_filter)
+register_sitemap_filter("chipset-vendors", _chipset_vendors_filter)
 
 
 def _firmware_url(firmware: Any) -> str:

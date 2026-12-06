@@ -244,7 +244,7 @@ def status_overview() -> StorageOverview:
     return StorageOverview(
         total=total,
         by_status=[
-            StatusCount(value, label, status_counts.get(value, 0))
+            StatusCount(value, str(label), status_counts.get(value, 0))
             for value, label in FirmwareStorageLocation.Status.choices
         ],
         by_provider=[

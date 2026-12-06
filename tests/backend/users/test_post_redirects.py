@@ -11,9 +11,10 @@ import re
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
+
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 
@@ -22,7 +23,7 @@ NEW = "Brand-New-Pass-5571!"
 
 
 def _member(*, usable_password: bool = True, completed: bool = True):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="prguser",
         email="prguser@example.test",
         password=OLD if usable_password else None,
@@ -38,6 +39,7 @@ def _member(*, usable_password: bool = True, completed: bool = True):
 
 
 def test_profile_update_redirects_and_the_next_get_shows_the_result(client):
+    """Profile update redirects and the next get shows the result."""
     client.force_login(_member())
 
     response = client.post(
@@ -54,6 +56,7 @@ def test_profile_update_redirects_and_the_next_get_shows_the_result(client):
 
 @pytest.mark.parametrize("current", [OLD, "wrong-current-password"])
 def test_change_password_redirects_whether_it_worked_or_not(client, current):
+    """Change password redirects whether it worked or not."""
     user = _member()
     client.force_login(user)
 
@@ -73,6 +76,7 @@ def test_change_password_redirects_whether_it_worked_or_not(client, current):
 
 
 def test_notification_settings_redirect_after_saving(client):
+    """Notification settings redirect after saving."""
     client.force_login(_member())
 
     response = client.post(
@@ -84,6 +88,7 @@ def test_notification_settings_redirect_after_saving(client):
 
 
 def test_a_social_account_sets_its_password_during_profile_completion(client):
+    """A social account sets its password during profile completion."""
     user = _member(usable_password=False, completed=False)
     client.force_login(user)
 
@@ -108,6 +113,7 @@ def test_a_social_account_sets_its_password_during_profile_completion(client):
 
 
 def test_a_rejected_password_re_renders_with_the_inline_error_container(client):
+    """A rejected password re renders with the inline error container."""
     user = _member(usable_password=False, completed=False)
     client.force_login(user)
 

@@ -20,6 +20,8 @@ from apps.ads.services import zones as zone_service
 
 @dataclass(frozen=True, slots=True)
 class Check:
+    """One staff-facing readiness check and its result."""
+
     label: str
     ok: bool
     detail: str
@@ -45,6 +47,7 @@ def _servable_placements() -> int:
 
 
 def overview() -> dict[str, object]:
+    """Build the ad operations dashboard metrics and readiness checks."""
     settings_row = AdsSettings.get_solo()
     zoned = AdPlacement.objects.filter(is_deleted=False).exclude(zone="")
     counts = zoned.aggregate(
@@ -77,7 +80,8 @@ def overview() -> dict[str, object]:
         Check(
             "Zones placed",
             counts["total"] > 0,
-            f"{counts['total']} placements fill a layout zone ({counts['on']} switched on)."
+            f"{counts['total']} placements fill a layout zone "
+            f"({counts['on']} switched on)."
             if counts["total"]
             else "No template has an ad placed yet.",
             "ads:placement_manager",
@@ -87,7 +91,10 @@ def overview() -> dict[str, object]:
             servable > 0,
             f"{servable} placements have a live creative to show."
             if servable
-            else "No switched-on placement has an enabled creative in an active campaign.",
+            else (
+                "No switched-on placement has an enabled creative "
+                "in an active campaign."
+            ),
             "admin:ads_placementassignment_changelist",
         ),
     ]

@@ -10,7 +10,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import Error as PlaywrightError
@@ -20,12 +19,15 @@ from apps.blog.models import Post, PostStatus
 from apps.firmwares.chipsets import create_chipset_record
 from apps.firmwares.models import (
     Brand,
+    DeviceDriver,
     FlashingGuideTemplate,
     FlashingTool,
     FlashingToolCategory,
     GeneratedFlashingGuide,
+    Model,
 )
 from apps.firmwares.tool_categories import sync_reference_categories
+from apps.users.models import CustomUser
 
 WIDTHS = (360, 1280)
 
@@ -35,15 +37,47 @@ def _seed():
     acme = Brand.objects.create(name="Acme", slug="acme")
     Brand.objects.create(name="Lonely", slug="lonely")
     legacy = FlashingToolCategory.objects.create(name="Legacy", slug="legacy")
+    driver_category = FlashingToolCategory.objects.create(
+        name="OEM USB driver sources", slug="oem-usb-drivers"
+    )
     chipset = create_chipset_record(
         vendor="MediaTek", family="Helio", name="Helio G99", slug="mediatek-helio-g99"
     )
+    Model.objects.create(brand=acme, name="Phone", slug="phone", chipset_ref=chipset)
     tool = FlashingTool.objects.create(
         category=legacy, name="Acme Flasher", slug="acme-flasher"
     )
     tool.chipsets.add(chipset)
     tool.supported_brands.add(acme)
-    author = get_user_model().objects.create_user(
+    generic_tool = FlashingTool.objects.create(
+        category=legacy, name="Generic MTK Flasher", slug="generic-mtk-flasher"
+    )
+    generic_tool.chipsets.add(chipset)
+    driver = FlashingTool.objects.create(
+        category=driver_category,
+        name="Acme USB Driver Source",
+        slug="acme-usb-driver-source",
+        tool_type=FlashingTool.ToolType.OEM,
+    )
+    driver.supported_brands.add(acme)
+    DeviceDriver.objects.create(
+        name="Acme USB Driver Source",
+        slug="acme-usb-driver-source",
+        provider_name="Acme",
+        brand=acme,
+        source_url="https://support.example.test/acme/drivers",
+        is_active=True,
+    )
+    DeviceDriver.objects.create(
+        name="UMT chipset driver source",
+        slug="umt-chipset-driver-source",
+        provider_name="UMT",
+        source_type=DeviceDriver.SourceType.SERVICE_TOOL,
+        chipset=chipset,
+        source_url="https://support.example.test/umt/drivers",
+        is_active=True,
+    )
+    author = CustomUser.objects.create_user(
         username="cat-author", email="cat-author@example.test"
     )
     post = Post.objects.create(
@@ -102,10 +136,14 @@ def test_only_non_empty_categories_are_public_and_pages_render_cleanly(live_serv
             )
             browse = page.locator("[data-browse-categories]")
             expect(browse).to_be_visible()
+            expect(browse.locator('[data-browse-group="chipset"]')).to_be_visible()
+            expect(
+                browse.locator('[data-browse-group="operating-system"]')
+            ).to_be_visible()
+            expect(browse.locator('[data-browse-group="brand"]')).to_have_count(0)
             for slug in (
                 "chipsets-mediatek",
                 "chipsets-mediatek-helio",
-                "brand-acme",
                 "os-android",
             ):
                 expect(browse.locator(f'a[href$="/category/{slug}/"]')).to_have_count(1)
@@ -114,24 +152,157 @@ def test_only_non_empty_categories_are_public_and_pages_render_cleanly(live_serv
                 "brand-lonely",
                 "os-ios",
                 "chipsets-mediatek-dimensity",
+                "brand-acme",
             ):
                 expect(browse.locator(f'a[href*="{slug}"]')).to_have_count(0)
         check_layout()
 
-        page.goto(
-            f"{base}/firmwares/tools/category/brand-acme/", wait_until="networkidle"
+        desktop_tools = page.locator("#primary-navigation [data-nav-item]").filter(
+            has_text="Tools & Guides"
         )
-        expect(page.get_by_role("heading", name="Acme", exact=True)).to_be_visible()
+        desktop_tools.hover()
+        expect(desktop_tools.get_by_role("link", name="Driver sources")).to_be_visible()
+
+        page.set_viewport_size({"width": 360, "height": 800})
+        page.get_by_role("button", name="Toggle navigation").click()
+        mobile_navigation = page.locator("#mobile-navigation")
+        expect(mobile_navigation).to_be_visible()
+        mobile_tools = mobile_navigation.locator("[data-mobile-nav-group]").filter(
+            has_text="Tools & Guides"
+        )
+        mobile_tools.locator("summary").click()
+        expect(mobile_tools.get_by_role("link", name="Driver sources")).to_be_visible()
+        page.get_by_role("button", name="Toggle navigation").click()
+
+        page.locator("#tool-brand").fill("Acme")
+        option = page.locator('#tool-brand-results [role="option"][data-value]')
+        expect(option).to_have_count(1)
+        option.click()
+        brand_value = page.locator("#tool-brand-value").input_value()
+        page.wait_for_function(
+            "(value) => new URL(window.location.href).searchParams.get('brand') === value",
+            arg=brand_value,
+        )
+        generic_tool_link = page.get_by_role("link", name="Generic MTK Flasher")
+        assert generic_tool_link.count() == 1, (
+            f"Brand filter did not render the chipset-linked tool: url={page.url!r}, "
+            f"brand={brand_value!r}, query={page.locator('#tool-query').input_value()!r}"
+        )
+        expect(generic_tool_link).to_be_visible()
         expect(page.get_by_role("link", name="Acme Flasher")).to_be_visible()
+        generic_tool_card = page.locator("article").filter(
+            has=page.get_by_role("link", name="Generic MTK Flasher")
+        )
+        expect(generic_tool_card.locator(".tool-card__relations")).to_contain_text(
+            "Chipset-linked"
+        )
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:flashing_tools')}?category=oem-usb-drivers",
+            wait_until="networkidle",
+        )
+        expect(
+            page.get_by_role("heading", name="Flashing tools and guides")
+        ).to_be_visible()
+        expect(page.get_by_role("link", name="Acme USB Driver Source")).to_have_count(0)
+        expect(
+            page.locator("#tool-category option[value='oem-usb-drivers']")
+        ).to_have_count(0)
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:driver_directory')}",
+            wait_until="networkidle",
+        )
+        expect(page.get_by_role("heading", name="Driver sources")).to_be_visible()
+        expect(page.get_by_role("link", name="Acme USB Driver Source")).to_be_visible()
+        expect(
+            page.get_by_role("link", name="UMT chipset driver source")
+        ).to_be_visible()
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:driver_directory')}?brand=acme",
+            wait_until="networkidle",
+        )
+        expect(page.get_by_role("link", name="Acme USB Driver Source")).to_be_visible()
+        expect(
+            page.get_by_role("link", name="UMT chipset driver source")
+        ).to_be_visible()
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:driver_detail', kwargs={'slug': 'umt-chipset-driver-source'})}",
+            wait_until="networkidle",
+        )
+        expect(
+            page.get_by_role("heading", name="UMT chipset driver source")
+        ).to_be_visible()
+        expect(page.get_by_role("link", name="Acme Phone")).to_be_visible()
         expect(page.get_by_role("link", name="Flash an Acme")).to_be_visible()
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:flashing_guides')}",
+            wait_until="networkidle",
+        )
+        expect(
+            page.get_by_role("link", name="UMT chipset driver source")
+        ).to_be_visible()
+        check_layout()
+
+        page.goto(
+            f"{base}/firmwares/tools/category/oem-usb-drivers/",
+            wait_until="networkidle",
+        )
+        assert page.url.endswith(reverse("firmwares:driver_directory"))
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:brand_detail', kwargs={'slug': 'acme'})}",
+            wait_until="networkidle",
+        )
+        expect(
+            page.get_by_role("heading", name="Driver sources for Acme")
+        ).to_be_visible()
+        expect(
+            page.locator("#driver-sources").get_by_role(
+                "link", name="Acme USB Driver Source"
+            )
+        ).to_be_visible()
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:model_detail', kwargs={'brand_slug': 'acme', 'model_slug': 'phone'})}",
+            wait_until="networkidle",
+        )
+        expect(page.get_by_role("heading", name="Driver sources")).to_be_visible()
+        expect(
+            page.get_by_role("link", name="UMT chipset driver source")
+        ).to_be_visible()
+        check_layout()
+
+        page.goto(
+            f"{base}{reverse('firmwares:chipset_detail', kwargs={'slug': 'mediatek-helio-g99'})}",
+            wait_until="networkidle",
+        )
+        expect(
+            page.get_by_role("heading", name="Driver sources for MediaTek Helio G99")
+        ).to_be_visible()
+        expect(
+            page.get_by_role("link", name="UMT chipset driver source")
+        ).to_be_visible()
         check_layout()
 
         page.goto(
             f"{base}/firmwares/tools/category/chipsets-mediatek/",
             wait_until="networkidle",
         )
-        expect(page.get_by_role("link", name="MediaTek Helio")).to_be_visible()
-        assert page.locator('a[href*="dimensity"]').count() == 0
+        expect(
+            page.locator('a[href="/firmwares/tools/category/chipsets-mediatek-helio/"]')
+        ).to_be_visible()
+        assert not page.locator('a[href*="dimensity"]').count()
         check_layout()
 
         for slug in ("chipsets-qualcomm", "brand-lonely", "os-ios"):

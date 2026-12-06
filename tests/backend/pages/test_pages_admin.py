@@ -1,21 +1,25 @@
+"""Tests for pages admin."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.pages.models import Page
+from apps.users.models import CustomUser
 
 DIALOG = {"_form_submitted": "on"}
 
 
 class PageAdminTests(TestCase):
+    """Page admin tests."""
+
     def setUp(self) -> None:
-        self.admin_user = get_user_model().objects.create_superuser(
+        self.admin_user = CustomUser.objects.create_superuser(
             username="pages-admin", email="pages-admin@example.test"
         )
         self.client = Client(headers={"HX-Request": "true"})
@@ -25,9 +29,11 @@ class PageAdminTests(TestCase):
         )
 
     def url(self, name: str) -> str:
+        """Return URL."""
         return reverse(f"admin:pages_page_{name}", args=[self.page.pk])
 
     def test_publish_and_unpublish_dialogs_change_the_status(self) -> None:
+        """Publish and unpublish dialogs change the status."""
         opened = self.client.get(self.url("publish_page"))
         published = self.client.post(self.url("publish_page"), DIALOG)
 
@@ -45,6 +51,7 @@ class PageAdminTests(TestCase):
         self.assertEqual(self.client.get(self.page.get_absolute_url()).status_code, 404)
 
     def test_bulk_publish_and_unpublish_actions(self) -> None:
+        """Bulk publish and unpublish actions."""
         changelist = reverse("admin:pages_page_changelist")
 
         self.client.post(
@@ -62,6 +69,7 @@ class PageAdminTests(TestCase):
         self.assertEqual(self.page.status, Page.Status.DRAFT)
 
     def test_preview_renders_a_draft_that_the_public_site_hides(self) -> None:
+        """Preview renders a draft that the public site hides."""
         response = self.client.get(self.url("preview_page"))
 
         self.assertEqual(response.status_code, 200)
@@ -71,6 +79,7 @@ class PageAdminTests(TestCase):
         self.assertEqual(self.client.get(self.page.get_absolute_url()).status_code, 404)
 
     def test_preview_sanitises_active_content(self) -> None:
+        """Preview sanitises active content."""
         self.page.content = "<p>safe</p><script>alert(1)</script>"
         self.page.content_format = Page.ContentFormat.HTML
         self.page.save()
@@ -81,6 +90,7 @@ class PageAdminTests(TestCase):
         self.assertNotContains(response, "<script>alert(1)</script>")
 
     def test_scheduled_pages_are_flagged_as_not_live(self) -> None:
+        """Scheduled pages are flagged as not live."""
         self.page.status = Page.Status.PUBLISHED
         self.page.publish_at = timezone.now() + timedelta(days=2)
         self.page.save()
@@ -92,7 +102,8 @@ class PageAdminTests(TestCase):
         self.assertContains(preview, "Not visible on the public site")
 
     def test_actions_are_refused_without_change_permission(self) -> None:
-        viewer = get_user_model().objects.create_user(
+        """Actions are refused without change permission."""
+        viewer = CustomUser.objects.create_user(
             username="pages-viewer", email="pages-viewer@example.test", is_staff=True
         )
         viewer.user_permissions.add(Permission.objects.get(codename="view_page"))
@@ -113,6 +124,7 @@ class PageAdminTests(TestCase):
         self.assertEqual(self.page.status, Page.Status.DRAFT)
 
     def test_saving_in_the_admin_records_the_author(self) -> None:
+        """Saving in the admin records the author."""
         response = self.client.post(
             reverse("admin:pages_page_add"),
             {
@@ -134,6 +146,7 @@ class PageAdminTests(TestCase):
         self.assertEqual(fresh.updated_by, self.admin_user)
 
     def test_unknown_page_returns_404(self) -> None:
+        """Unknown page returns 404."""
         url = reverse("admin:pages_page_preview_page", args=[999999])
 
         self.assertEqual(self.client.get(url).status_code, 404)

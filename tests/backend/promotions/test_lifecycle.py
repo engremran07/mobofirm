@@ -27,6 +27,7 @@ from apps.users.models import Announcement, Notification, NotificationPreference
 def test_a_new_promotion_is_a_draft_that_is_not_live_and_not_announced(
     make_promotion: Any,
 ) -> None:
+    """A new promotion is a draft that is not live and not announced."""
     promotion = make_promotion(live=False)
 
     assert promotion.status == PromotionStatus.DRAFT
@@ -36,6 +37,7 @@ def test_a_new_promotion_is_a_draft_that_is_not_live_and_not_announced(
 
 
 def test_starting_a_promotion_publishes_its_announcement(make_promotion: Any) -> None:
+    """Starting a promotion publishes its announcement."""
     promotion = make_promotion(headline="Launch week", audience="everyone")
 
     promotion.refresh_from_db()
@@ -52,6 +54,7 @@ def test_starting_a_promotion_publishes_its_announcement(make_promotion: Any) ->
 def test_a_restricted_audience_banner_is_for_signed_in_users(
     make_promotion: Any,
 ) -> None:
+    """A restricted audience banner is for signed in users."""
     promotion = make_promotion(audience="verified_email")
 
     promotion.refresh_from_db()
@@ -62,6 +65,7 @@ def test_a_restricted_audience_banner_is_for_signed_in_users(
 def test_a_promotion_that_does_not_announce_publishes_nothing(
     make_promotion: Any,
 ) -> None:
+    """A promotion that does not announce publishes nothing."""
     promotion = make_promotion(announce=False)
 
     assert promotion.status == PromotionStatus.ACTIVE
@@ -71,6 +75,7 @@ def test_a_promotion_that_does_not_announce_publishes_nothing(
 def test_a_scheduled_promotion_starts_by_itself_when_its_window_opens(
     make_promotion: Any,
 ) -> None:
+    """A scheduled promotion starts by itself when its window opens."""
     now = timezone.now()
     promotion = make_promotion(live=False, starts_at=now + timedelta(days=1))
 
@@ -94,6 +99,7 @@ def test_a_scheduled_promotion_starts_by_itself_when_its_window_opens(
 def test_an_active_promotion_ends_by_itself_and_its_announcement_expires(
     make_promotion: Any,
 ) -> None:
+    """An active promotion ends by itself and its announcement expires."""
     now = timezone.now()
     promotion = make_promotion(ends_at=now + timedelta(hours=1))
     promotion.refresh_from_db()
@@ -110,6 +116,7 @@ def test_an_active_promotion_ends_by_itself_and_its_announcement_expires(
 
 
 def test_the_sync_is_idempotent(make_promotion: Any) -> None:
+    """The sync is idempotent."""
     promotion = make_promotion()
 
     lifecycle.sync_statuses()
@@ -127,6 +134,7 @@ def test_the_sync_is_idempotent(make_promotion: Any) -> None:
 def test_ending_early_expires_grants_without_a_trial_length(
     make_promotion: Any, user: Any
 ) -> None:
+    """Ending early expires grants without a trial length."""
     promotion = make_promotion(
         trial_days=0, ends_at=timezone.now() + timedelta(days=10)
     )
@@ -142,6 +150,7 @@ def test_ending_early_expires_grants_without_a_trial_length(
 
 
 def test_ending_early_keeps_trial_grants(make_promotion: Any, user: Any) -> None:
+    """Ending early keeps trial grants."""
     promotion = make_promotion(trial_days=30)
     grant = claim(user, promotion)
 
@@ -154,6 +163,7 @@ def test_ending_early_keeps_trial_grants(make_promotion: Any, user: Any) -> None
 def test_a_staff_edit_of_a_running_promotion_updates_the_announcement(
     make_promotion: Any,
 ) -> None:
+    """A staff edit of a running promotion updates the announcement."""
     promotion = make_promotion(headline="Old")
     promotion.refresh_from_db()
 
@@ -166,6 +176,7 @@ def test_a_staff_edit_of_a_running_promotion_updates_the_announcement(
 
 
 def test_status_changes_are_validated_and_audited(make_promotion: Any) -> None:
+    """Status changes are validated and audited."""
     draft = make_promotion(live=False, starts_at=timezone.now() + timedelta(days=2))
 
     with pytest.raises(lifecycle.LifecycleError):
@@ -187,6 +198,7 @@ def test_status_changes_are_validated_and_audited(make_promotion: Any) -> None:
 
 
 def test_an_ended_promotion_cannot_be_restarted(make_promotion: Any) -> None:
+    """An ended promotion cannot be restarted."""
     promotion = make_promotion()
     lifecycle.end_now(promotion)
 
@@ -195,6 +207,7 @@ def test_an_ended_promotion_cannot_be_restarted(make_promotion: Any) -> None:
 
 
 def test_scheduling_requires_a_complete_promotion(make_promotion: Any) -> None:
+    """Scheduling requires a complete promotion."""
     incomplete = make_promotion(
         PromotionKind.DISCOUNTED_PACKAGE, live=False, discounted_price=Decimal(5)
     )
@@ -204,6 +217,7 @@ def test_scheduling_requires_a_complete_promotion(make_promotion: Any) -> None:
 
 
 def test_a_passed_end_date_blocks_scheduling(make_promotion: Any) -> None:
+    """A passed end date blocks scheduling."""
     promotion = make_promotion(live=False, ends_at=timezone.now() - timedelta(days=1))
 
     with pytest.raises(lifecycle.LifecycleError):
@@ -211,6 +225,7 @@ def test_a_passed_end_date_blocks_scheduling(make_promotion: Any) -> None:
 
 
 def test_duplicating_makes_a_clean_draft_copy(make_promotion: Any, user: Any) -> None:
+    """Duplicating makes a clean draft copy."""
     promotion = make_promotion()
     claim(user, promotion)
     promotion.refresh_from_db()
@@ -240,6 +255,7 @@ def test_duplicating_makes_a_clean_draft_copy(make_promotion: Any, user: Any) ->
 def test_each_kind_validates_what_it_needs(
     kind: str, fields: dict[str, Any], bad_field: str
 ) -> None:
+    """Each kind validates what it needs."""
     promotion = Promotion(name="X", slug="x", kind=kind, **fields)
 
     with pytest.raises(ValidationError) as caught:
@@ -248,9 +264,9 @@ def test_each_kind_validates_what_it_needs(
     assert bad_field in caught.value.message_dict
 
 
-def test_a_discount_must_be_below_the_regular_price(
-    make_promotion: Any, premium: Any
-) -> None:
+@pytest.mark.usefixtures("make_promotion")
+def test_a_discount_must_be_below_the_regular_price(premium: Any) -> None:
+    """A discount must be below the regular price."""
     promotion = Promotion(
         name="D",
         slug="d",
@@ -269,6 +285,7 @@ def test_a_discount_must_be_below_the_regular_price(
 
 
 def test_the_window_must_be_ordered() -> None:
+    """The window must be ordered."""
     now = timezone.now()
     promotion = Promotion(
         name="W",
@@ -285,9 +302,9 @@ def test_the_window_must_be_ordered() -> None:
     assert "ends_at" in caught.value.message_dict
 
 
-def test_the_effect_summary_reads_in_plain_language(
-    make_promotion: Any, premium: Any
-) -> None:
+@pytest.mark.usefixtures("premium")
+def test_the_effect_summary_reads_in_plain_language(make_promotion: Any) -> None:
+    """The effect summary reads in plain language."""
     quota = make_promotion(bonus_files=10, bonus_size_gb=2, bonus_devices=1)
     boost = make_promotion(PromotionKind.REWARD_MULTIPLIER, bonus_credits=3)
 
@@ -296,6 +313,7 @@ def test_the_effect_summary_reads_in_plain_language(
 
 
 def test_earn_rules_accept_the_documented_shape() -> None:
+    """Earn rules accept the documented shape."""
     rules = parse_earn_rules(
         {"events": ["contribution.approved"], "count": 3, "within_days": 30}
     )
@@ -323,6 +341,7 @@ def test_earn_rules_accept_the_documented_shape() -> None:
     ],
 )
 def test_earn_rules_reject_malformed_json(raw: Any) -> None:
+    """Earn rules reject malformed JSON."""
     with pytest.raises(EarnRuleError):
         parse_earn_rules(raw)
 
@@ -330,6 +349,7 @@ def test_earn_rules_reject_malformed_json(raw: Any) -> None:
 def test_the_audience_is_notified_once_in_resumable_batches(
     make_promotion: Any, make_user: Any
 ) -> None:
+    """The audience is notified once in resumable batches."""
     users = [make_user(f"member{n}") for n in range(5)]
     muted = make_user("muted")
     NotificationPreferences.objects.update_or_create(
@@ -352,6 +372,7 @@ def test_the_audience_is_notified_once_in_resumable_batches(
 
 
 def test_an_ended_promotion_is_never_notified(make_promotion: Any, user: Any) -> None:
+    """An ended promotion is never notified."""
     promotion = make_promotion()
     lifecycle.end_now(promotion)
 
@@ -360,6 +381,7 @@ def test_an_ended_promotion_is_never_notified(make_promotion: Any, user: Any) ->
 
 
 def test_a_claim_grant_is_recorded_as_granted(make_promotion: Any, user: Any) -> None:
+    """A claim grant is recorded as granted."""
     grant = claim(user, make_promotion())
 
     assert grant.outcome == GrantOutcome.GRANTED

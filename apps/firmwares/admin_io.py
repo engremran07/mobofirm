@@ -44,6 +44,7 @@ from .models import (
     OfficialFirmware,
     PendingFirmware,
     Variant,
+    is_verified_file_size,
 )
 from .package_formats import device_format_error
 from .services import SHA256_PATTERN, FirmwareUploadError, submit_external_firmware
@@ -330,15 +331,12 @@ class ModelResource(_CatalogueResource):
         released = _text(raw, "release_date", limit=10)
         release_date = None
         if released:
-            field = Model._meta.get_field("release_date")
             try:
-                release_date = field.to_python(released)
+                release_date = models.DateField().to_python(released)
             except ValidationError as error:
                 raise RowError("release_date: use an ISO date (YYYY-MM-DD).") from error
         status = _text(raw, "status", limit=20) or "available"
-        allowed = {
-            value for value, _label in Model._meta.get_field("status").choices or ()
-        }
+        allowed = {value for value, _label in Model.MODEL_STATUS_CHOICES}
         if status not in allowed:
             raise RowError(f"status: choose one of {', '.join(sorted(allowed))}.")
         return {
@@ -410,7 +408,7 @@ class OfficialFirmwareResource(_CatalogueResource):
             "package_format", "Package format valid for the model's chipset vendor."
         ),
         Column("file_hash", "SHA-256 of the file (64 hex characters)."),
-        Column("file_size", "Size in bytes."),
+        Column("file_size", "Verified size in bytes.", required=True),
         Column("notes", "Note for the reviewers."),
         Column("is_verified", "Export only."),
         Column("access_tier", "Export only."),
@@ -499,9 +497,14 @@ class OfficialFirmwareResource(_CatalogueResource):
         file_hash = _text(raw, "file_hash", limit=64).lower()
         if file_hash and not SHA256_PATTERN.match(file_hash):
             raise RowError("file_hash: use a SHA-256 hex digest.")
-        size_text = _text(raw, "file_size", limit=20)
-        if size_text and not size_text.isdigit():
+        size_text = _text(raw, "file_size", limit=20, required=True)
+        if not size_text.isdigit():
             raise RowError("file_size: use a whole number of bytes.")
+        file_size = int(size_text)
+        if not is_verified_file_size(file_size):
+            raise RowError(
+                "file_size: enter the verified size in bytes (greater than zero)."
+            )
         file_name = _text(raw, "original_file_name", limit=255) or file_name_from_url(
             url
         )
@@ -517,7 +520,7 @@ class OfficialFirmwareResource(_CatalogueResource):
             "android_version": _text(raw, "android_version", limit=32),
             "package_format": package_format,
             "file_hash": file_hash,
-            "file_size": int(size_text) if size_text else None,
+            "file_size": file_size,
             "notes": _text(raw, "notes", limit=2000),
         }
 

@@ -142,7 +142,7 @@ class PayCreditsDialog(SlotDialog):
         return context
 
     def can_submit(self, options: slots.SlotOptions) -> bool:
-        return options.can_pay and options.missing_credits == 0
+        return options.can_pay and not options.missing_credits
 
     def perform(self, form: DialogForm) -> None:
         self.check_rate_limit()

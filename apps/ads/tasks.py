@@ -1,3 +1,5 @@
+"""Celery tasks for ad-network synchronization and advertising workflows."""
+
 from __future__ import annotations
 
 import logging
@@ -186,13 +188,11 @@ def _sync_network(network) -> dict[str, Any]:
 
     if network_type == "adsense":
         return _sync_adsense()
-    elif network_type == "admanager":
+    if network_type == "admanager":
         return _sync_admanager()
-    elif network_type in ("ezoic", "mediavine", "adthrive"):
+    if network_type in ("ezoic", "mediavine", "adthrive"):
         return _sync_premium_network()
-    else:
-        # Generic networks don't have APIs to sync
-        return {"status": "no_api"}
+    return {"status": "no_api"}
 
 
 def _sync_adsense() -> dict[str, Any]:
@@ -331,25 +331,18 @@ def _sync_amazon_products(provider, settings_obj) -> dict[str, Any]:
     results = {"products_added": 0, "products_updated": 0}
 
     try:
-        # Try to import Amazon PA-API SDK
-        from paapi5_python_sdk.api.default_api import (  # type: ignore[import-not-found]
-            DefaultApi,
+        paapi_api = import_module("paapi5_python_sdk.api.default_api")
+        partner_types = import_module("paapi5_python_sdk.models.partner_type")
+        search_request_types = import_module(
+            "paapi5_python_sdk.models.search_items_request"
         )
-        from paapi5_python_sdk.models.partner_type import (  # type: ignore[import-not-found]
-            PartnerType,
-        )
-        from paapi5_python_sdk.models.search_items_request import (  # type: ignore[import-not-found]
-            SearchItemsRequest,
-        )
-        from paapi5_python_sdk.models.search_items_resource import (  # type: ignore[import-not-found]
-            SearchItemsResource,
-        )
-        from paapi5_python_sdk.rest import (  # type: ignore[import-not-found]
-            ApiException,
-        )
+        search_resources = import_module(
+            "paapi5_python_sdk.models.search_items_resource"
+        ).SearchItemsResource
+        api_errors = import_module("paapi5_python_sdk.rest")
 
         # Configure API client
-        default_api = DefaultApi(
+        default_api = paapi_api.DefaultApi(
             access_key=access_key,
             secret_key=secret_key,
             host=f"webservices.{marketplace.replace('www.', '')}",
@@ -376,33 +369,33 @@ def _sync_amazon_products(provider, settings_obj) -> dict[str, Any]:
         # Search for each keyword (limited to avoid rate limits)
         for keyword in search_keywords[:10]:  # Max 10 searches per sync
             try:
-                search_request = SearchItemsRequest(
+                search_request = search_request_types.SearchItemsRequest(
                     partner_tag=partner_tag,
-                    partner_type=PartnerType.ASSOCIATES,
+                    partner_type=partner_types.PartnerType.ASSOCIATES,
                     keywords=keyword,
                     search_index="Electronics",
                     item_count=10,
                     resources=[
-                        SearchItemsResource.ITEMINFO_TITLE,
-                        SearchItemsResource.ITEMINFO_FEATURES,
-                        SearchItemsResource.OFFERS_LISTINGS_PRICE,
-                        SearchItemsResource.IMAGES_PRIMARY_LARGE,
-                        SearchItemsResource.CUSTOMERREVIEWS_STARRATING,
-                        SearchItemsResource.CUSTOMERREVIEWS_COUNT,
+                        search_resources.ITEMINFO_TITLE,
+                        search_resources.ITEMINFO_FEATURES,
+                        search_resources.OFFERS_LISTINGS_PRICE,
+                        search_resources.IMAGES_PRIMARY_LARGE,
+                        search_resources.CUSTOMERREVIEWS_STARRATING,
+                        search_resources.CUSTOMERREVIEWS_COUNT,
                     ],
                 )
 
                 response = default_api.search_items(search_request)
+                if not response.search_result or not response.search_result.items:
+                    continue
+                for item in response.search_result.items:
+                    product_result = _save_amazon_product(item, provider, keyword)
+                    if product_result == "created":
+                        results["products_added"] += 1
+                    elif product_result == "updated":
+                        results["products_updated"] += 1
 
-                if response.search_result and response.search_result.items:
-                    for item in response.search_result.items:
-                        product_result = _save_amazon_product(item, provider, keyword)
-                        if product_result == "created":
-                            results["products_added"] += 1
-                        elif product_result == "updated":
-                            results["products_updated"] += 1
-
-            except ApiException as api_exc:
+            except api_errors.ApiException as api_exc:
                 logger.warning("Amazon API error for '%s': %s", keyword, api_exc)
                 continue
             except (DatabaseError, AttributeError, TypeError, ValueError):
@@ -411,7 +404,8 @@ def _sync_amazon_products(provider, settings_obj) -> dict[str, Any]:
 
     except ImportError:
         logger.warning(
-            "paapi5-python-sdk not installed. Install with: pip install paapi5-python-sdk"
+            "paapi5-python-sdk not installed. Install with: "
+            "pip install paapi5-python-sdk"
         )
         return {
             "status": "sdk_not_installed",
@@ -516,32 +510,31 @@ def _save_amazon_product(item, provider, search_keyword) -> str:
             existing.is_in_stock = True
             existing.save()
             return "updated"
-        else:
-            # Create new product
-            AffiliateProduct.objects.create(
-                provider=provider,
-                name=title[:255],
-                slug=slugify(title[:250]),
-                description="",
-                product_type=product_type,
-                external_id=asin,
-                asin=asin,
-                price=price,
-                sale_price=sale_price,
-                currency=currency,
-                image_url=image_url,
-                thumbnail_url=thumbnail_url,
-                product_url=product_url,
-                affiliate_url=product_url,
-                rating=rating,
-                review_count=review_count,
-                is_enabled=True,
-                is_in_stock=True,
-                price_updated_at=timezone.now(),
-                target_keywords=search_keyword,
-                api_data={"asin": asin, "search_keyword": search_keyword},
-            )
-            return "created"
+        # Create new product
+        AffiliateProduct.objects.create(
+            provider=provider,
+            name=title[:255],
+            slug=slugify(title[:250]),
+            description="",
+            product_type=product_type,
+            external_id=asin,
+            asin=asin,
+            price=price,
+            sale_price=sale_price,
+            currency=currency,
+            image_url=image_url,
+            thumbnail_url=thumbnail_url,
+            product_url=product_url,
+            affiliate_url=product_url,
+            rating=rating,
+            review_count=review_count,
+            is_enabled=True,
+            is_in_stock=True,
+            price_updated_at=timezone.now(),
+            target_keywords=search_keyword,
+            api_data={"asin": asin, "search_keyword": search_keyword},
+        )
+        return "created"
 
     except (DatabaseError, AttributeError, TypeError, ValueError):
         logger.exception("Error saving Amazon product")
@@ -675,7 +668,7 @@ def _sync_shareasale_products(provider) -> dict[str, Any]:
     Endpoint: https://api.shareasale.com/w.cfm
     """
     try:
-        ET = import_module("defusedxml.ElementTree")
+        element_tree = import_module("defusedxml.ElementTree")
     except ImportError:
         logger.warning("defusedxml library not available for ShareASale sync")
         return {
@@ -726,8 +719,8 @@ def _sync_shareasale_products(provider) -> dict[str, Any]:
             }
 
         try:
-            root = ET.fromstring(xml_data)
-        except ET.ParseError as e:
+            root = element_tree.fromstring(xml_data)
+        except element_tree.ParseError as e:
             logger.error("ShareASale XML parse error: %s", e)
             return {
                 "status": "parse_error",

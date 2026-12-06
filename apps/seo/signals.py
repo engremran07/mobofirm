@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 _previous = threading.local()
 
 
-def _seo_settings_saved(sender: type[models.Model], **kwargs: Any) -> None:
+def _seo_settings_saved(**_kwargs: Any) -> None:
     """Feature flags are cached briefly; settings writes must invalidate them."""
     reset_cache()
 

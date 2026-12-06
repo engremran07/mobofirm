@@ -24,8 +24,10 @@ pytestmark = pytest.mark.django_db
 BODY = "<p>A careful write-up of how to recover a bricked phone, step by step.</p>"
 
 
-@pytest.fixture
-def make_user(django_user_model: Any) -> Callable[..., Any]:
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model: Any) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, staff: bool = False) -> Any:
         user = django_user_model.objects.create_user(
             username=username,
@@ -41,13 +43,14 @@ def make_user(django_user_model: Any) -> Callable[..., Any]:
     return build
 
 
-@pytest.fixture
-def sellers(monkeypatch: pytest.MonkeyPatch) -> set[int]:
+@pytest.fixture(name="sellers")
+def fixture_sellers(monkeypatch: pytest.MonkeyPatch) -> set[int]:
     """Approved marketplace sellers: ``sellers.add(user.pk)``."""
     approved: set[int] = set()
     real = AppService.export
 
     def export(cls: Any, label: str, name: str) -> Any:
+        del cls  # requested for its side effect
         if (label, name) == ("marketplace", "is_active_seller"):
             return lambda user: user.pk in approved
         return real(label, name)
@@ -56,13 +59,15 @@ def sellers(monkeypatch: pytest.MonkeyPatch) -> set[int]:
     return approved
 
 
-@pytest.fixture
-def category() -> Category:
+@pytest.fixture(name="category")
+def fixture_category() -> Category:
+    """Provide category."""
     return Category.objects.create(name="Guides", slug="guides")
 
 
 @pytest.fixture(autouse=True)
 def open_contributions() -> None:
+    """Provide open contributions."""
     config = BlogSettings.get_solo()
     config.enable_blog = True
     config.allow_user_blog_posts = True
@@ -70,26 +75,30 @@ def open_contributions() -> None:
     config.save()
 
 
-@pytest.fixture
-def member(make_user: Callable[..., Any]) -> Any:
+@pytest.fixture(name="member")
+def fixture_member(make_user: Callable[..., Any]) -> Any:
+    """Provide member."""
     return make_user("tier_member")
 
 
-@pytest.fixture
-def member_client(member: Any) -> Client:
+@pytest.fixture(name="member_client")
+def fixture_member_client(member: Any) -> Client:
+    """Provide member client."""
     client = Client()
     client.force_login(member)
     return client
 
 
-@pytest.fixture
-def reviewer(make_user: Callable[..., Any]) -> Any:
+@pytest.fixture(name="reviewer")
+def fixture_reviewer(make_user: Callable[..., Any]) -> Any:
+    """Provide reviewer."""
     user = make_user("tier_reviewer", staff=True)
     user.user_permissions.add(Permission.objects.get(codename="change_post"))
     return user
 
 
 def form(category: Category, **extra: Any) -> dict[str, Any]:
+    """Return form."""
     values: dict[str, Any] = {
         "title": "Recover a bricked phone",
         "body": BODY,
@@ -100,13 +109,17 @@ def form(category: Category, **extra: Any) -> dict[str, Any]:
 
 
 def post_to(client: Client, category: Category, **extra: Any) -> Any:
+    """Post to."""
     return client.post(reverse("blog:contribute"), form(category, **extra))
 
 
 class TestForm:
+    """Form tests."""
+
     def test_non_sellers_are_offered_free_and_featured_only(
         self, member_client: Client
     ) -> None:
+        """Non sellers are offered free and featured only."""
         page = member_client.get(reverse("blog:contribute")).content.decode()
 
         assert '<option value="free"' in page and '<option value="featured"' in page
@@ -115,6 +128,7 @@ class TestForm:
         assert "Only approved sellers can offer paid posts" in page
 
     def test_the_become_a_seller_link_is_kept(self, member_client: Client) -> None:
+        """The become a seller link is kept."""
         page = member_client.get(reverse("blog:contribute")).content.decode()
 
         assert (
@@ -125,6 +139,7 @@ class TestForm:
     def test_sellers_also_see_paid_and_the_price_field(
         self, member: Any, member_client: Client, sellers: set[int]
     ) -> None:
+        """Sellers also see paid and the price field."""
         sellers.add(member.pk)
 
         page = member_client.get(reverse("blog:contribute")).content.decode()
@@ -135,10 +150,13 @@ class TestForm:
 
 
 class TestNonSellers:
+    """Non sellers tests."""
+
     @pytest.mark.parametrize("access", ["free", "featured"])
     def test_free_and_featured_are_accepted(
         self, member_client: Client, category: Category, access: str
     ) -> None:
+        """Free and featured are accepted."""
         response = post_to(member_client, category, access=access)
 
         post = Post.objects.get()
@@ -149,6 +167,7 @@ class TestNonSellers:
     def test_a_blank_access_defaults_to_free(
         self, member_client: Client, category: Category
     ) -> None:
+        """A blank access defaults to free."""
         post_to(member_client, category)
 
         assert Post.objects.get().access == PostAccess.FREE
@@ -156,6 +175,7 @@ class TestNonSellers:
     def test_a_forged_paid_value_is_rejected(
         self, member_client: Client, category: Category
     ) -> None:
+        """A forged paid value is rejected."""
         response = post_to(
             member_client, category, access="paid", proposed_price="9.00"
         )
@@ -167,6 +187,7 @@ class TestNonSellers:
     def test_the_service_refuses_paid_even_if_the_form_is_bypassed(
         self, member: Any, category: Category
     ) -> None:
+        """The service refuses paid even if the form is bypassed."""
         data = contributions.ContributionData(
             title="Bypass attempt",
             body=BODY,
@@ -182,6 +203,7 @@ class TestNonSellers:
     def test_a_featured_post_carries_no_price(
         self, member_client: Client, category: Category
     ) -> None:
+        """A featured post carries no price."""
         post_to(member_client, category, access="featured", proposed_price="4.00")
 
         post = Post.objects.get()
@@ -189,13 +211,17 @@ class TestNonSellers:
 
 
 class TestSellers:
+    """Sellers tests."""
+
     @pytest.fixture(autouse=True)
     def seller(self, member: Any, sellers: set[int]) -> None:
+        """Provide seller."""
         sellers.add(member.pk)
 
     def test_paid_needs_a_price(
         self, member_client: Client, category: Category
     ) -> None:
+        """Paid needs a price."""
         response = post_to(member_client, category, access="paid")
 
         assert response.status_code == 200
@@ -206,6 +232,7 @@ class TestSellers:
     def test_paid_needs_a_price_above_zero(
         self, member_client: Client, category: Category, amount: str
     ) -> None:
+        """Paid needs a price above zero."""
         response = post_to(
             member_client, category, access="paid", proposed_price=amount
         )
@@ -216,6 +243,7 @@ class TestSellers:
     def test_a_paid_post_keeps_the_proposed_price_but_has_no_approved_price(
         self, member_client: Client, category: Category
     ) -> None:
+        """A paid post keeps the proposed price but has no approved price."""
         post_to(member_client, category, access="paid", proposed_price="12.50")
 
         post = Post.objects.get()
@@ -226,6 +254,7 @@ class TestSellers:
     def test_a_free_post_drops_a_stray_price(
         self, member_client: Client, category: Category
     ) -> None:
+        """A free post drops a stray price."""
         post_to(member_client, category, access="free", proposed_price="3.00")
 
         assert Post.objects.get().proposed_price is None
@@ -233,6 +262,7 @@ class TestSellers:
     def test_publishing_approves_the_proposed_price(
         self, member_client: Client, category: Category, reviewer: Any
     ) -> None:
+        """Publishing approves the proposed price."""
         post_to(member_client, category, access="paid", proposed_price="12.50")
         post = Post.objects.get()
 
@@ -243,8 +273,11 @@ class TestSellers:
 
 
 class TestReviewerDowngrade:
+    """Reviewer downgrade tests."""
+
     @pytest.fixture
     def paid_post(self, member: Any, sellers: set[int], category: Category) -> Post:
+        """Provide paid post."""
         sellers.add(member.pk)
         result = contributions.submit(
             member,
@@ -265,6 +298,7 @@ class TestReviewerDowngrade:
         reviewer: Any,
         django_capture_on_commit_callbacks: Any,
     ) -> None:
+        """A reviewer lowers paid to featured with a reason."""
         with django_capture_on_commit_callbacks(execute=True):
             contributions.lower_access(
                 reviewer, paid_post, PostAccess.FEATURED, "Not worth a fee."
@@ -283,6 +317,7 @@ class TestReviewerDowngrade:
     def test_the_author_sees_the_change_in_my_contributions(
         self, member_client: Client, paid_post: Post, reviewer: Any
     ) -> None:
+        """The author sees the change in my contributions."""
         contributions.lower_access(reviewer, paid_post, PostAccess.FREE, "Too basic.")
 
         page = member_client.get(reverse("contributions:blog")).content.decode()
@@ -291,6 +326,7 @@ class TestReviewerDowngrade:
         assert ">Free<" in page
 
     def test_a_reason_is_required(self, paid_post: Post, reviewer: Any) -> None:
+        """A reason is required."""
         with pytest.raises(ValidationError):
             workflow.lower_access(
                 paid_post, user=reviewer, access=PostAccess.FREE, reason="  "
@@ -299,6 +335,7 @@ class TestReviewerDowngrade:
     def test_raising_or_keeping_the_access_is_refused(
         self, paid_post: Post, reviewer: Any
     ) -> None:
+        """Raising or keeping the access is refused."""
         for access in (PostAccess.PAID, "gold"):
             with pytest.raises(ValidationError):
                 workflow.lower_access(
@@ -308,6 +345,7 @@ class TestReviewerDowngrade:
     def test_only_moderators_may_lower_access(
         self, member: Any, paid_post: Post
     ) -> None:
+        """Only moderators may lower access."""
         from django.core.exceptions import PermissionDenied
 
         with pytest.raises(PermissionDenied):
@@ -318,6 +356,7 @@ class TestReviewerDowngrade:
     def test_a_live_post_cannot_change_access(
         self, paid_post: Post, reviewer: Any
     ) -> None:
+        """A live post cannot change access."""
         workflow.publish(paid_post, user=reviewer)
 
         with pytest.raises(ValidationError):
@@ -326,6 +365,7 @@ class TestReviewerDowngrade:
             )
 
     def test_the_console_offers_the_action(self) -> None:
+        """The console offers the action."""
         from django.contrib import admin
 
         post_admin = admin.site.get_model_admin(Post)
@@ -334,6 +374,8 @@ class TestReviewerDowngrade:
 
 
 class TestMyContributionsChips:
+    """My contributions chips tests."""
+
     def test_each_item_shows_its_access_and_price(
         self,
         member: Any,
@@ -341,6 +383,7 @@ class TestMyContributionsChips:
         sellers: set[int],
         category: Category,
     ) -> None:
+        """Each item shows its access and price."""
         sellers.add(member.pk)
         for title, access, price in (
             ("A free post", PostAccess.FREE, None),

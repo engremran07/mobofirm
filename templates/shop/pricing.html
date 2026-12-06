@@ -2,70 +2,94 @@
 {% load mf_ui ad_tags %}
 {% block title %}Download packages{% endblock %}
 {% block content %}
-<div class="site-container cm-page py-4 py-lg-5">
-  {% include "components/breadcrumbs.html" with current="Pricing" %}
-  {% include "components/page_header.html" with eyebrow="Pricing" title="Download packages" lead="Compare download allowances and request the package that fits how you use the library." %}
-  {% include "shop/_subnav.html" with shop_tab="packages" %}
-  {% if not online_payments_enabled %}<div class="mb-4">{% include "shop/_payment_notice.html" %}</div>{% endif %}
-
-  <section class="mb-5" aria-labelledby="access-kinds">
-    <h2 class="visually-hidden" id="access-kinds">How firmware access works</h2>
-    <div class="how-grid mb-0">
-      <div class="how-card"><span class="how-card__icon"><i data-lucide="download" aria-hidden="true"></i></span><h3>Free files</h3><p>No purchase needed. Each new file counts once against your allowance; downloading it again costs nothing.</p></div>
-      <div class="how-card"><span class="how-card__icon"><i data-lucide="star" aria-hidden="true"></i></span><h3>Featured files</h3><p>Highlighted files, available with a package that includes them. They count once in your allowance.</p></div>
-      <div class="how-card"><span class="how-card__icon"><i data-lucide="tag" aria-hidden="true"></i></span><h3>Paid files</h3><p>Priced by staff, per file. Request the file from its page{% if credits_available %} or pay with credits{% endif %}; a bought file counts in your allowance but is never blocked by it.</p></div>
-    </div>
-  </section>
-
-  {% if packages %}
-    <div class="chip-row billing-toggle" role="group" aria-label="Billing period" data-billing-toggle hidden>
-      <button type="button" class="chip-ui" data-plan-filter="monthly" aria-pressed="true">Monthly</button>
-      <button type="button" class="chip-ui" data-plan-filter="yearly" aria-pressed="false">Yearly</button>
-    </div>
-    <div class="plan-grid" data-plan-grid data-reveal>
-      {% for package in packages %}
-        {% include "shop/_package_card.html" %}
-      {% endfor %}
-    </div>
-
-    <section class="plan-compare" aria-labelledby="compare-heading">
-      <div class="cm-section__head"><h2 id="compare-heading">Compare packages</h2></div>
-      {% table_scroll "Package comparison" %}
-      <table class="table table-ui align-middle comparison-table">
-        <thead>
-          <tr>
-            <th scope="col"><span class="visually-hidden">Feature</span></th>
-            {% for package in packages %}
-              <th scope="col">{{ package.name }}{% if package.pk == current_package_id %} <span class="badge-ui badge-ui--verified">Current plan</span>{% endif %}</th>
-            {% endfor %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for label, cells in rows %}
+    <div class="site-container cm-page py-4 py-lg-5">
+        {% include "components/breadcrumbs.html" with current="Pricing" %}
+        {% include "components/page_header.html" with eyebrow="Pricing" title="Download packages" lead="Compare download allowances and request the package that fits how you use the library." %}
+        {% include "shop/_subnav.html" with shop_tab="packages" %}
+        {% if not online_payments_enabled %}
+            <div class="mb-4">{% include "shop/_payment_notice.html" %}</div>
+        {% endif %}
+        <section class="mb-5" aria-labelledby="access-kinds">
+            <h2 class="visually-hidden" id="access-kinds">How firmware access works</h2>
+            <div class="how-grid mb-0">
+                <div class="how-card">
+                    <span class="how-card__icon"><i data-lucide="download" aria-hidden="true"></i></span>
+                    <h3>Free files</h3>
+                    <p>No purchase needed. Each new file counts once against your allowance; downloading it again costs nothing.</p>
+                </div>
+                <div class="how-card">
+                    <span class="how-card__icon"><i data-lucide="star" aria-hidden="true"></i></span>
+                    <h3>Featured files</h3>
+                    <p>Highlighted files, available with a package that includes them. They count once in your allowance.</p>
+                </div>
+                <div class="how-card"><span class="how-card__icon"><i data-lucide="tag" aria-hidden="true"></i></span><h3>Paid files</h3>
+                <p>Priced by staff, per file. Request the file from its page{% if credits_available %} or pay with credits{% endif %}; a bought file counts in your allowance but is never blocked by it.</p></div>
+            </div>
+        </section>
+        {% if packages %}
+            <div class="chip-row billing-toggle"
+                 role="group"
+                 aria-label="Billing period"
+                 data-billing-toggle
+                 hidden>
+                <button type="button"
+                        class="chip-ui"
+                        data-plan-filter="monthly"
+                        aria-pressed="true">Monthly</button>
+                <button type="button"
+                        class="chip-ui"
+                        data-plan-filter="yearly"
+                        aria-pressed="false">Yearly</button>
+            </div>
+            <div class="plan-grid" data-plan-grid data-reveal>
+                {% for package in packages %}
+                    {% include "shop/_package_card.html" %}
+                {% endfor %}
+            </div>
+            <section class="plan-compare" aria-labelledby="compare-heading">
+                <div class="cm-section__head">
+                    <h2 id="compare-heading">Compare packages</h2>
+                </div>
+                {% table_scroll "Package comparison" %}
+                <table class="table table-ui align-middle comparison-table">
+                    <thead>
+                        <tr>
+                            <th scope="col"><span class="visually-hidden">Feature</span></th>
+                            {% for package in packages %}
+                                <th scope="col">{{ package.name }}{% if package.pk == current_package_id %} <span class="badge-ui badge-ui--verified">Current plan</span>{% endif %}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for label, cells in rows %}
+                            <tr>
+                                <th scope="row">{{ label }}</th>
+                                {% for cell in cells %}
+                                    <td>
+                                    {% if cell is True %}<i class="icon"
+                                                            data-lucide="check"
+                                                            aria-hidden="true"></i><span class="visually-hidden">Included</span>
+                                {% elif cell is False %}<i class="icon"
+                                                           data-lucide="x"
+                                                           aria-hidden="true"></i><span class="visually-hidden">Not included</span>
+                        {% else %}{{ cell }}{% endif %}
+                            </td>
+                        {% endfor %}
+                    </tr>
+        {% endfor %}
+        {% if credits_available %}
             <tr>
-              <th scope="row">{{ label }}</th>
-              {% for cell in cells %}
-                <td>
-                  {% if cell is True %}<i class="icon" data-lucide="check" aria-hidden="true"></i><span class="visually-hidden">Included</span>
-                  {% elif cell is False %}<i class="icon" data-lucide="x" aria-hidden="true"></i><span class="visually-hidden">Not included</span>
-                  {% else %}{{ cell }}{% endif %}
-                </td>
-              {% endfor %}
+                <th scope="row">Price in credits</th>
+                {% for package in packages %}<td>{% if package.credit_price %}{{ package.credit_price }} credits{% else %}—{% endif %}</td>{% endfor %}
             </tr>
-          {% endfor %}
-          {% if credits_available %}
-            <tr>
-              <th scope="row">Price in credits</th>
-              {% for package in packages %}<td>{% if package.credit_price %}{{ package.credit_price }} credits{% else %}—{% endif %}</td>{% endfor %}
-            </tr>
-          {% endif %}
-        </tbody>
-      </table>
-      {% endtable_scroll %}
-    </section>
-    {% ad_zone "in_content" %}
-  {% else %}
-    {% include "shop/_empty.html" with icon="package" title="No packages are available yet" message="Download packages appear here once they are configured." %}
-  {% endif %}
+        {% endif %}
+    </tbody>
+    </table>
+{% endtable_scroll %}
+</section>
+{% ad_zone "in_content" %}
+{% else %}
+{% include "shop/_empty.html" with icon="package" title="No packages are available yet" message="Download packages appear here once they are configured." %}
+{% endif %}
 </div>
 {% endblock %}

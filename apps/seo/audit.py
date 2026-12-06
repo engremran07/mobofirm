@@ -85,7 +85,7 @@ def analyze_observations(observations: list[PageObservation]) -> list[Finding]:
         for link in obs.internal_links:
             inbound[link].append(obs.url)
     homepage = min(
-        (obs.url for obs in observations if obs.depth == 0), default="", key=len
+        (obs.url for obs in observations if not obs.depth), default="", key=len
     )
 
     def add(code: str, severity: str, obs_url: str, message: str, **kw: Any) -> None:
@@ -146,7 +146,7 @@ def analyze_observations(observations: list[PageObservation]) -> list[Finding]:
             continue
 
         noindex = _noindex(obs)
-        if len(obs.titles) == 0:
+        if not obs.titles:
             add("missing_title", ERROR, obs.url, "The page has no <title>.")
         elif len(obs.titles) > 1:
             add(
@@ -154,7 +154,7 @@ def analyze_observations(observations: list[PageObservation]) -> list[Finding]:
             )
         elif obs.titles[0] and not noindex:
             titles[obs.titles[0]].append(obs.url)
-        if len(obs.descriptions) == 0:
+        if not obs.descriptions:
             if not noindex:
                 add(
                     "missing_description",
@@ -404,9 +404,9 @@ def analyze_inventory() -> list[Finding]:
             for conflict in item.conflicts
         )
         canonical = urlsplit(item.canonical)
+        indexable_urlconf = item.source == "urlconf" and item.indexable
         if (
-            item.source == "urlconf"
-            and item.indexable
+            indexable_urlconf
             and not item.in_sitemap
             and not is_private_path(item.path)
             and canonical.path == item.path
@@ -522,7 +522,7 @@ def sync_issues(
     for issue in stale:
         if (
             inventory
-            or issue.url == ""
+            or not issue.url
             or issue.url in observed
             or _path(issue.url) in observed
         ):

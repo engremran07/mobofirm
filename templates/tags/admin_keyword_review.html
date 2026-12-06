@@ -1,19 +1,23 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_actions %}
-  {% url 'tags:manage' as manage_url %}{% url 'tags:duplicates_review' as duplicates_url %}
-  {% staff_button _("Tag manager") href=manage_url %}
-  {% staff_button _("Similar tags") href=duplicates_url %}
+    {% url 'tags:manage' as manage_url %}{% url 'tags:duplicates_review' as duplicates_url %}
+    {% staff_button _("Tag manager") href=manage_url %}
+    {% staff_button _("Similar tags") href=duplicates_url %}
 {% endblock %}
 {% block page_body %}
-{% for suggestion in suggestions %}
-  {% with suggestion_key=suggestion.pk|stringformat:"s" %}
-  {% blocktranslate with provider=suggestion.provider score=suggestion.score asvar suggestion_meta %}{{ provider }} · Score {{ score }}{% endblocktranslate %}
-  {% staff_card title=suggestion.keyword subtitle=suggestion_meta ident="keyword-"|add:suggestion_key %}
-    <form method="post" action="{% url 'tags:apply_keyword' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ suggestion.pk }}">{% staff_button _("Create tag from suggestion") tone="primary" %}</form>
-  {% endstaff_card %}
-  {% endwith %}
+    {% for suggestion in suggestions %}
+        {% with suggestion_key=suggestion.pk|stringformat:"s" %}
+            {% blocktranslate with provider=suggestion.provider score=suggestion.score asvar suggestion_meta %}{{ provider }} · Score {{ score }}{% endblocktranslate %}
+            {% staff_card title=suggestion.keyword subtitle=suggestion_meta ident="keyword-"|add:suggestion_key %}
+            <form method="post" action="{% url 'tags:apply_keyword' %}">
+                {% csrf_token %}
+                <input type="hidden" name="id" value="{{ suggestion.pk }}">
+                {% staff_button _("Create tag from suggestion") tone="primary" %}
+            </form>
+        {% endstaff_card %}
+    {% endwith %}
 {% empty %}
-  {% staff_empty %}{% translate "No keyword suggestions are waiting." %}{% endstaff_empty %}
+    {% staff_empty %}{% translate "No keyword suggestions are waiting." %}{% endstaff_empty %}
 {% endfor %}
 {% endblock %}

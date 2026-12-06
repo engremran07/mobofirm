@@ -16,6 +16,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def seed_events(user):
+    """Provide seed events."""
     DeviceEvent.objects.create(user=user, event_type="login", reason="Welcome back")
     DeviceEvent.objects.create(
         user=user, event_type="slot_reset", success=False, reason="Cap reached"
@@ -24,6 +25,7 @@ def seed_events(user):
 
 @pytest.mark.usefixtures("seed_events")
 def test_staff_see_the_events_in_the_admin_shell(staff):
+    """Staff see the events in the admin shell."""
     client = Client()
     client.force_login(staff)
 
@@ -42,6 +44,7 @@ def test_staff_see_the_events_in_the_admin_shell(staff):
 
 @pytest.mark.usefixtures("seed_events")
 def test_the_type_filter_narrows_the_list(staff):
+    """The type filter narrows the list."""
     client = Client()
     client.force_login(staff)
 
@@ -53,6 +56,7 @@ def test_the_type_filter_narrows_the_list(staff):
 
 @pytest.mark.usefixtures("seed_events")
 def test_an_unknown_type_filter_is_ignored(staff):
+    """An unknown type filter is ignored."""
     client = Client()
     client.force_login(staff)
 
@@ -63,6 +67,7 @@ def test_an_unknown_type_filter_is_ignored(staff):
 
 @pytest.mark.usefixtures("seed_events")
 def test_staff_without_the_view_permission_are_denied(make_user):
+    """Staff without the view permission are denied."""
     clerk = make_user("clerk")
     clerk.is_staff = True
     clerk.save()
@@ -78,6 +83,7 @@ def test_staff_without_the_view_permission_are_denied(make_user):
 
 
 def test_regular_users_and_anonymous_visitors_are_sent_to_the_admin_login(user):
+    """Regular users and anonymous visitors are sent to the admin login."""
     anonymous = Client().get(reverse("devices:device_events"))
     client = Client()
     client.force_login(user)

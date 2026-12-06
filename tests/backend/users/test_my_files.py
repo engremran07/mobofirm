@@ -32,6 +32,8 @@ from apps.shop.models import PackageTier, ShopSettings, WindowKind
 pytestmark = pytest.mark.django_db
 
 PASSWORD = "Pass-12345!"
+# Downloads are only counted for firmware with a verified size.
+FILE_SIZE = 64 * 1024 * 1024
 PAGES = {
     "library:my_files": "contributions:downloads",
     "library:my_uploads": "contributions:firmware",
@@ -40,15 +42,19 @@ PAGES = {
 
 
 def reverse(name: str, *args: Any, **kwargs: Any) -> str:
+    """Return reverse."""
     return _reverse(PAGES.get(name, name), *args, **kwargs)
 
 
 def text(response: Any) -> str:
+    """Return text."""
     return response.content.decode()
 
 
 @pytest.fixture(name="make_user")
 def make_user_fixture(django_user_model: Any) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str) -> Any:
         return django_user_model.objects.create_user(
             username=username,
@@ -62,16 +68,19 @@ def make_user_fixture(django_user_model: Any) -> Callable[..., Any]:
 
 @pytest.fixture(name="owner")
 def owner_fixture(make_user: Callable[..., Any]) -> Any:
+    """Provide owner."""
     return make_user("library_owner")
 
 
 @pytest.fixture(name="stranger")
 def stranger_fixture(make_user: Callable[..., Any]) -> Any:
+    """Provide stranger."""
     return make_user("library_stranger")
 
 
 @pytest.fixture(name="owner_client")
 def owner_client_fixture(owner: Any) -> Client:
+    """Provide owner client."""
     client = Client()
     client.force_login(owner)
     return client
@@ -94,6 +103,8 @@ def default_tier_fixture() -> PackageTier:
 
 @pytest.fixture(name="make_device")
 def make_device_fixture() -> Callable[..., tuple[Brand, Model, Variant]]:
+    """Provide a device factory."""
+
     def build(brand_name: str = "Acme") -> tuple[Brand, Model, Variant]:
         brand, _ = Brand.objects.get_or_create(
             slug=brand_name.lower(), defaults={"name": brand_name}
@@ -140,6 +151,7 @@ def make_served_fixture(
             is_active=is_active,
             access_tier=tier,
             approved_price=Decimal(price) if price else None,
+            file_size=FILE_SIZE,
         )
         row = record_served_download(user, firmware, tier=tier, charged_quota=charged)
         assert row is not None
@@ -153,7 +165,10 @@ def make_served_fixture(
 
 
 class TestRoutes:
+    """Routes tests."""
+
     def test_urls_live_under_contributions(self):
+        """URLs live under contributions."""
         assert _reverse("contributions:hub") == "/contributions/"
         assert _reverse("contributions:firmware") == "/contributions/firmware/"
         assert _reverse("contributions:blog") == "/contributions/blog/"
@@ -161,15 +176,18 @@ class TestRoutes:
         assert _reverse("contributions:quota") == "/contributions/quota/"
 
     def test_personal_storage_no_longer_exists(self, owner_client):
+        """Personal storage no longer exists."""
         for path in ("/files/storage/", "/files/s/abc/"):
             assert owner_client.get(path).status_code == 404, path
 
     def test_pages_require_login(self, client):
+        """Pages require login."""
         for name in ("hub", "firmware", "blog", "downloads", "quota"):
             response = client.get(_reverse(f"contributions:{name}"))
             assert response.status_code == 302, name
 
     def test_nav_labels_the_link_my_contributions(self, owner_client):
+        """Nav labels the link my contributions."""
         page = text(owner_client.get(reverse("library:my_files")))
 
         assert 'href="/contributions/"' in page
@@ -177,6 +195,7 @@ class TestRoutes:
         assert ">My files<" not in page
 
     def test_tabs_offer_every_contribution_section(self, owner_client):
+        """Tabs offer every contribution section."""
         for name in ("hub", "firmware", "blog", "downloads", "quota"):
             page = text(owner_client.get(_reverse(f"contributions:{name}")))
             assert "Personal storage" not in page, name
@@ -187,9 +206,12 @@ class TestRoutes:
 
 
 class TestLibrary:
+    """Library tests."""
+
     def test_lists_every_served_tier_with_badges(
         self, owner, owner_client, make_served
     ):
+        """Lists every served tier with badges."""
         gold = PackageTier.objects.create(
             name="Gold",
             slug="gold",
@@ -216,6 +238,7 @@ class TestLibrary:
     def test_redownload_goes_through_the_download_gate_never_a_file_url(
         self, owner, owner_client, make_served
     ):
+        """Redownload goes through the download gate never a file URL."""
         firmware = make_served(owner, tier="paid", price="7.50", charged=True)
 
         page = text(owner_client.get(reverse("library:my_files")))
@@ -231,6 +254,7 @@ class TestLibrary:
     def test_unpublished_files_have_no_download_button(
         self, owner, owner_client, make_served
     ):
+        """Unpublished files have no download button."""
         make_served(owner, name="gone.zip", is_active=False)
 
         page = text(owner_client.get(reverse("library:my_files")))
@@ -240,6 +264,7 @@ class TestLibrary:
         assert "Download again" not in page
 
     def test_empty_library_says_so(self, owner_client):
+        """Empty library says so."""
         page = text(owner_client.get(reverse("library:my_files")))
 
         assert "Nothing in your library yet" in page
@@ -247,6 +272,7 @@ class TestLibrary:
     def test_idor_other_users_files_never_appear(
         self, owner, stranger, owner_client, make_served
     ):
+        """Idor other users files never appear."""
         make_served(stranger, name="strangers-secret.zip", tier="paid", price="9.00")
         make_served(owner, name="mine.zip")
 
@@ -261,6 +287,7 @@ class TestLibrary:
     def test_filters_by_tier_brand_search_and_date(
         self, owner, owner_client, make_served
     ):
+        """Filters by tier brand search and date."""
         ShopSettings.objects.update_or_create(
             pk=1, defaults={"free_redownload_window_days": 0}
         )
@@ -298,6 +325,7 @@ class TestLibrary:
         assert "gamma-old.zip" in ancient and "alpha-free.zip" not in ancient
 
     def test_invalid_filter_values_are_ignored(self, owner, owner_client, make_served):
+        """Invalid filter values are ignored."""
         make_served(owner, name="kept.zip")
 
         response = owner_client.get(
@@ -316,6 +344,7 @@ class TestLibrary:
     def test_htmx_requests_get_only_the_results_fragment(
         self, owner, owner_client, make_served
     ):
+        """HTMX requests get only the results fragment."""
         make_served(owner, name="fragment.zip")
 
         response = owner_client.get(reverse("library:my_files"), HTTP_HX_REQUEST="true")
@@ -328,6 +357,7 @@ class TestLibrary:
     def test_pagination_preserves_filters_and_uses_htmx(
         self, owner, owner_client, make_served
     ):
+        """Pagination preserves filters and uses HTMX."""
         for number in range(25):
             make_served(owner, name=f"bulk-{number:02d}.zip", tier="free")
         make_served(owner, name="paid-one.zip", tier="paid", price="5.00", charged=True)
@@ -358,6 +388,7 @@ class TestLibrary:
     def test_library_reads_the_single_served_record(
         self, owner, owner_client, make_served
     ):
+        """Library reads the single served record."""
         make_served(owner, name="one.zip")
         assert ServedDownload.objects.filter(user=owner).count() == 1
 
@@ -367,9 +398,12 @@ class TestLibrary:
 
 
 class TestQuotaPanel:
+    """Quota panel tests."""
+
     def test_library_shows_the_meter_with_accessible_text_and_reset(
         self, owner, owner_client, make_served
     ):
+        """Library shows the meter with accessible text and reset."""
         firmware = make_served(owner)
         entitlements.consume_quota(owner, firmware, reason="free")
 
@@ -385,6 +419,7 @@ class TestQuotaPanel:
     def test_quota_page_shows_the_allowance_and_fair_usage_and_counts_paid_files(
         self, owner, owner_client, make_user, make_served
     ):
+        """Quota page shows the allowance and fair usage and counts paid files."""
         staff = make_user("quota_staff")
         paid = make_served(owner, tier="paid", price="4.00", charged=True)
         services.mark_order_paid(
@@ -403,6 +438,7 @@ class TestQuotaPanel:
     def test_purchased_but_unserved_files_are_listed_as_available(
         self, owner, owner_client, make_user, make_device
     ):
+        """Purchased but unserved files are listed as available."""
         staff = make_user("purchase_staff")
         brand, model, variant = make_device()
         firmware = OfficialFirmware.objects.create(
@@ -415,6 +451,7 @@ class TestQuotaPanel:
             is_active=True,
             access_tier="paid",
             approved_price=Decimal("6.00"),
+            file_size=FILE_SIZE,
         )
         services.mark_order_paid(
             entitlements.request_purchase(owner, firmware).pk, staff_user=staff
@@ -428,6 +465,7 @@ class TestQuotaPanel:
             assert "waiting.zip" in page
 
     def test_unlimited_package_is_described_as_unlimited(self, owner, owner_client):
+        """Unlimited package is described as unlimited."""
         tier = PackageTier.objects.create(
             name="Pro", slug="pro", price=Decimal(9), bandwidth_enabled=False
         )
@@ -439,6 +477,7 @@ class TestQuotaPanel:
         assert "Unlimited" in page
 
     def test_quota_isolated_per_user(self, stranger, owner_client, make_served):
+        """Quota isolated per user."""
         entitlements.consume_quota(stranger, make_served(stranger), reason="free")
 
         page = text(owner_client.get(reverse("library:my_quota")))
@@ -446,6 +485,7 @@ class TestQuotaPanel:
         assert "0 of 5 used today" in page
 
     def test_quota_page_without_the_shop_says_unavailable(self, owner_client):
+        """Quota page without the shop says unavailable."""
         registry = AppRegistry.get_solo()
         registry.shop_enabled = False
         registry.save()
@@ -459,6 +499,7 @@ class TestQuotaPanel:
     def test_without_the_firmware_app_the_library_and_uploads_are_empty(
         self, owner, owner_client, make_served
     ):
+        """Without the firmware app the library and uploads are empty."""
         make_served(owner, name="hidden.zip")
         registry = AppRegistry.get_solo()
         registry.firmwares_enabled = False

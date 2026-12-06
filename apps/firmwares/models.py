@@ -3,15 +3,17 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from importlib import import_module
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import UploadedFile
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models.fields.files import FieldFile
+from django.db.models.functions import Lower, Upper
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -27,6 +29,9 @@ from .references import ref_kwargs
 from .shortener_constants import ShortenerOverride
 from .variant_rules import normalize_variant_code, normalize_variant_codes
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
 
 class FirmwareSourceType(models.TextChoices):
     STORED = "stored", "Stored file"
@@ -40,6 +45,17 @@ class AccessTier(models.TextChoices):
 
 
 PRICE_CURRENCY = "USD"
+MAX_CATALOG_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_FIRMWARE_FILE_SIZE_BYTES = 2**63 - 1
+
+
+def is_verified_file_size(value: object) -> bool:
+    """Return whether ``value`` is a usable firmware size: whole bytes, above zero."""
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and 0 < value <= MAX_FIRMWARE_FILE_SIZE_BYTES
+    )
 
 
 def _normalized_codes(values: object) -> set[str]:
@@ -52,10 +68,14 @@ def _normalized_codes(values: object) -> set[str]:
     )
 
 
-def validate_catalog_image_size(value) -> None:
+def validate_catalog_image_size(value: FieldFile | UploadedFile) -> None:
     """Keep uploaded catalogue images bounded without re-reading stored files."""
-    if not getattr(value, "_committed", True) and value.size > 2 * 1024 * 1024:
-        raise ValidationError("Catalogue images must be 2 MiB or smaller.")
+    if not getattr(value, "_committed", False):
+        size = value.size
+        if size is None or size > MAX_CATALOG_IMAGE_BYTES:
+            raise ValidationError(
+                "Catalogue image size must be known and no larger than 2 MiB."
+            )
 
 
 def price_constraint(name: str) -> models.CheckConstraint:
@@ -149,7 +169,7 @@ def source_constraint(name: str) -> models.CheckConstraint:
 class Timestamped(TimestampedModel):
     """Firmware timestamp fields backed by the shared core model mixin."""
 
-    class Meta:
+    class Meta(TimestampedModel.Meta):
         abstract = True
 
 
@@ -183,6 +203,10 @@ def _validate_source_fields(instance) -> None:
     """Admin/form validation of the stored-vs-external source fields."""
     from .sources import validate_external_url
 
+    if not is_verified_file_size(instance.file_size):
+        raise ValidationError(
+            {"file_size": "Enter the verified file size in bytes (greater than zero)."}
+        )
     if instance.source_type == FirmwareSourceType.EXTERNAL:
         if instance.stored_file_path:
             raise ValidationError("External firmware must not have a stored file path.")
@@ -235,7 +259,7 @@ class Brand(Timestamped):
         ),
     )
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         ordering: ClassVar[list[str]] = ["name"]
         verbose_name = "Brand"
         verbose_name_plural = "Brands"
@@ -261,11 +285,16 @@ class ChipsetVendor(Timestamped):
     logo_url = models.URLField(max_length=500, blank=True, default="")
     is_active = models.BooleanField(default=True)
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         ordering: ClassVar[list[str]] = ["name"]
 
     def __str__(self) -> str:
         return self.name
+
+    def get_absolute_url(self) -> str:
+        from django.urls import reverse
+
+        return reverse("firmwares:chipset_vendor_detail", kwargs={"slug": self.slug})
 
 
 class Chipset(Timestamped):
@@ -291,7 +320,7 @@ class Chipset(Timestamped):
     )
     description = models.TextField(blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         ordering: ClassVar[list[str]] = ["vendor__name", "name"]
         verbose_name = "Chipset"
         verbose_name_plural = "Chipsets"
@@ -313,6 +342,9 @@ class Chipset(Timestamped):
 
 
 class Model(Timestamped):
+    if TYPE_CHECKING:
+        variants: RelatedManager[Variant]
+
     firmware_count: int  # public firmware total, set by catalogue listing views
 
     MODEL_STATUS_CHOICES: ClassVar[list[tuple[str, str]]] = [
@@ -323,6 +355,7 @@ class Model(Timestamped):
     ]
 
     brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="models")
+    brand_id: int
     name = models.CharField(
         max_length=128, help_text="Device model name (e.g., Galaxy S23)"
     )
@@ -395,6 +428,7 @@ class Model(Timestamped):
         related_name="models",
         help_text="Normalised chipset record resolved from the chipset text",
     )
+    chipset_ref_id: int | None
     cpu = models.CharField(
         max_length=256,
         blank=True,
@@ -483,7 +517,7 @@ class Model(Timestamped):
         default=True, help_text="Is this model still supported?"
     )
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         unique_together = ("brand", "slug")
         indexes: ClassVar[list[models.Index]] = [
             models.Index(fields=["brand", "is_active"], name="model_brand_active_idx"),
@@ -589,6 +623,7 @@ class Model(Timestamped):
 
 class Variant(Timestamped):
     model = models.ForeignKey(Model, on_delete=models.CASCADE, related_name="variants")
+    model_id: int
     name = models.CharField(
         max_length=128, help_text="Variant name (e.g., Global, US, EU)"
     )
@@ -635,6 +670,7 @@ class Variant(Timestamped):
         related_name="variants",
         help_text="Normalised chipset record resolved from the chipset text",
     )
+    chipset_ref_id: int | None
 
     # Specifications
     ram_options = models.JSONField(
@@ -653,7 +689,7 @@ class Variant(Timestamped):
         default=True, help_text="Is this variant still supported?"
     )
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         unique_together = ("model", "slug")
         constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(
@@ -671,6 +707,7 @@ class Variant(Timestamped):
             models.Index(
                 fields=["model", "is_active"], name="variant_model_active_idx"
             ),
+            models.Index(Upper("model_code"), name="variant_model_code_upper_idx"),
             models.Index(fields=["chipset"], name="variant_chipset_idx"),
             models.Index(fields=["region"], name="variant_region_idx"),
         ]
@@ -726,7 +763,7 @@ class BrandCreationRequest(Timestamped):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         verbose_name = "Brand request"
         verbose_name_plural = "Brand requests (review)"
         ordering: ClassVar[list[str]] = ["-created_at"]
@@ -763,6 +800,7 @@ class ModelCreationRequest(Timestamped):
         null=True,
         related_name="model_creation_requests",
     )
+    requested_by_id: int | None
     review_suggestion = models.JSONField(default=dict)
     status = models.CharField(
         max_length=16,
@@ -783,7 +821,7 @@ class ModelCreationRequest(Timestamped):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         verbose_name = "Model request"
         verbose_name_plural = "Model requests (review)"
         ordering: ClassVar[list[str]] = ["-created_at"]
@@ -848,7 +886,7 @@ class VariantCreationRequest(Timestamped):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         verbose_name = "Variant request"
         verbose_name_plural = "Variant requests (review)"
         ordering: ClassVar[list[str]] = ["-created_at"]
@@ -903,7 +941,7 @@ class ChipsetCreationRequest(Timestamped):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         verbose_name = "Chipset request"
         verbose_name_plural = "Chipset requests (review)"
         ordering: ClassVar[list[str]] = ["-created_at"]
@@ -938,6 +976,7 @@ class PendingFirmware(TieredAccess, Timestamped):
         null=True,
         related_name="pending_firmwares_uploaded",
     )
+    uploader_id: int | None
     uploaded_brand = models.ForeignKey(
         Brand,
         on_delete=models.SET_NULL,
@@ -964,9 +1003,9 @@ class PendingFirmware(TieredAccess, Timestamped):
     suggested_model = models.CharField(max_length=128, blank=True, default="")
     suggested_variant = models.CharField(max_length=128, blank=True, default="")
     suggested_category = models.CharField(
-        max_length=32, choices=MAIN_CATEGORIES, blank=True, null=True
+        max_length=32, choices=MAIN_CATEGORIES, blank=True, default=""
     )
-    suggested_subtype = models.CharField(max_length=64, blank=True, null=True)
+    suggested_subtype = models.CharField(max_length=64, blank=True, default="")
     package_format = models.CharField(
         max_length=32,
         choices=FirmwarePackageFormat.choices,
@@ -1009,7 +1048,7 @@ class PendingFirmware(TieredAccess, Timestamped):
     routed_category = models.CharField(max_length=32, blank=True, default="")
     routed_object_id = models.UUIDField(null=True, blank=True)
 
-    class Meta:
+    class Meta(TieredAccess.Meta, Timestamped.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         constraints: ClassVar[list[models.BaseConstraint]] = [
             source_constraint("pending_fw_exactly_one_source"),
@@ -1080,17 +1119,21 @@ class BaseFirmware(TieredAccess, Timestamped):
         null=True,
         related_name="%(class)s_uploaded",
     )
+    uploader_id: int | None
 
     # Hierarchy
     brand = models.ForeignKey(
         Brand, on_delete=models.SET_NULL, null=True, related_name="%(class)s_firmware"
     )
+    brand_id: int | None
     model = models.ForeignKey(
         Model, on_delete=models.SET_NULL, null=True, related_name="%(class)s_firmware"
     )
+    model_id: int | None
     variant = models.ForeignKey(
         Variant, on_delete=models.SET_NULL, null=True, related_name="%(class)s_firmware"
     )
+    variant_id: int | None
     variant_code = models.CharField(max_length=64, blank=True, default="")
 
     # Technical details
@@ -1150,7 +1193,7 @@ class BaseFirmware(TieredAccess, Timestamped):
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
+    class Meta(TieredAccess.Meta, Timestamped.Meta):
         abstract = True
 
     def __str__(self) -> str:
@@ -1211,7 +1254,7 @@ def _firmware_meta_constraints(prefix: str) -> list:
 
 
 class OfficialFirmware(BaseFirmware):
-    class Meta:
+    class Meta(BaseFirmware.Meta):
         constraints = _firmware_meta_constraints("off")
         indexes: ClassVar[list[models.Index]] = [
             models.Index(
@@ -1227,7 +1270,7 @@ class OfficialFirmware(BaseFirmware):
 class EngineeringFirmware(BaseFirmware):
     subtype = models.CharField(max_length=128, blank=True, default="")
 
-    class Meta:
+    class Meta(BaseFirmware.Meta):
         constraints = _firmware_meta_constraints("eng")
         verbose_name = "Service / Engineering firmware"
         verbose_name_plural = "Service / Engineering firmware"
@@ -1243,7 +1286,7 @@ class EngineeringFirmware(BaseFirmware):
 
 
 class ReadbackFirmware(BaseFirmware):
-    class Meta:
+    class Meta(BaseFirmware.Meta):
         constraints = _firmware_meta_constraints("rb")
         indexes: ClassVar[list[models.Index]] = [
             models.Index(fields=["brand", "model", "variant"], name="rb_hierarchy_idx"),
@@ -1257,7 +1300,7 @@ class ReadbackFirmware(BaseFirmware):
 class ModifiedFirmware(BaseFirmware):
     subtype = models.CharField(max_length=64, blank=True, default="")
 
-    class Meta:
+    class Meta(BaseFirmware.Meta):
         constraints = _firmware_meta_constraints("mod")
         indexes: ClassVar[list[models.Index]] = [
             models.Index(
@@ -1273,7 +1316,7 @@ class ModifiedFirmware(BaseFirmware):
 class OtherFirmware(BaseFirmware):
     subtype = models.CharField(max_length=128, blank=True, default="")
 
-    class Meta:
+    class Meta(BaseFirmware.Meta):
         constraints = _firmware_meta_constraints("oth")
         indexes: ClassVar[list[models.Index]] = [
             models.Index(
@@ -1289,7 +1332,7 @@ class OtherFirmware(BaseFirmware):
 class UnclassifiedFirmware(BaseFirmware):
     reason = models.CharField(max_length=128, blank=True, default="")
 
-    class Meta:
+    class Meta(BaseFirmware.Meta):
         constraints = _firmware_meta_constraints("unc")
         indexes: ClassVar[list[models.Index]] = [
             models.Index(
@@ -1338,6 +1381,13 @@ class TrustedTester(models.Model):
 class VerificationReport(models.Model):
     """Full flash-test report for a firmware+device combination."""
 
+    class TestMethod(models.TextChoices):
+        FULL_PACKAGE = "full_package", "Full package"
+        SINGLE_PARTITION = "single_partition", "Single partition"
+        READBACK = "readback", "Read-back firmware"
+        BOOT_CHECK = "boot_check", "Boot / basic function check"
+        OTHER = "other", "Other method"
+
     class Verdict(models.TextChoices):
         PASS = "pass", "Pass — Works"
         PARTIAL = "partial", "Partial — Issues Found"
@@ -1352,7 +1402,22 @@ class VerificationReport(models.Model):
     firmware = models.ForeignKey(
         OfficialFirmware,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="verification_reports",
+    )
+    firmware_id: uuid.UUID | None
+    content_type = models.ForeignKey(
+        ContentType,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="firmware_verification_reports",
+    )
+    content_type_id: int | None
+    object_id = models.UUIDField(null=True, blank=True)
+    firmware_target = GenericForeignKey(
+        "content_type", "object_id", for_concrete_model=False
     )
     device = models.ForeignKey(
         "devices.Device",
@@ -1362,7 +1427,18 @@ class VerificationReport(models.Model):
         related_name="verification_reports",
     )
     tester = models.ForeignKey(
-        TrustedTester, on_delete=models.CASCADE, related_name="reports"
+        TrustedTester,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reports",
+    )
+    contributor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="firmware_verification_reports",
     )
     verdict = models.CharField(max_length=10, choices=Verdict.choices)
     test_details = models.JSONField(default=dict, blank=True)
@@ -1370,6 +1446,15 @@ class VerificationReport(models.Model):
         max_length=12, choices=Status.choices, default=Status.SUBMITTED, db_index=True
     )
     is_featured = models.BooleanField(default=False)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_firmware_verification_reports",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_notes = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1378,9 +1463,42 @@ class VerificationReport(models.Model):
         verbose_name = "Verification Report"
         verbose_name_plural = "Verification Reports"
         ordering: ClassVar[list[str]] = ["-created_at"]
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(
+                fields=["content_type", "object_id", "status"],
+                name="fw_verify_target_status_idx",
+            ),
+        ]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=(
+                    Q(content_type__isnull=True, object_id__isnull=True)
+                    | Q(content_type__isnull=False, object_id__isnull=False)
+                ),
+                name="fw_verify_target_pair",
+            ),
+            models.UniqueConstraint(
+                fields=["contributor", "content_type", "object_id"],
+                condition=Q(
+                    status="submitted",
+                    contributor__isnull=False,
+                    content_type__isnull=False,
+                    object_id__isnull=False,
+                ),
+                name="fw_verify_one_open_target",
+            ),
+        ]
 
     def __str__(self) -> str:
-        return f"Report#{self.pk} {self.verdict} for FW#{self.firmware_id}"
+        target_id = self.object_id or self.firmware_id
+        return f"Report#{self.pk} {self.verdict} for FW#{target_id or 'unknown'}"
+
+    @property
+    def test_method_label(self) -> str:
+        method = (self.test_details or {}).get("method", "")
+        return str(
+            dict(self.TestMethod.choices).get(method, "Test method not specified")
+        )
 
 
 class TestResult(models.Model):
@@ -1417,8 +1535,22 @@ class VerificationCredit(models.Model):
     )
     firmware = models.ForeignKey(
         OfficialFirmware,
+        null=True,
+        blank=True,
         on_delete=models.CASCADE,
         related_name="verification_credits",
+    )
+    firmware_id: uuid.UUID | None
+    content_type = models.ForeignKey(
+        ContentType,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="firmware_verification_credits",
+    )
+    object_id = models.UUIDField(null=True, blank=True)
+    firmware_target = GenericForeignKey(
+        "content_type", "object_id", for_concrete_model=False
     )
     report = models.ForeignKey(
         VerificationReport,
@@ -1434,9 +1566,27 @@ class VerificationCredit(models.Model):
         db_table = "fw_verification_verificationcredit"
         verbose_name = "Verification Credit"
         verbose_name_plural = "Verification Credits"
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=(
+                    Q(content_type__isnull=True, object_id__isnull=True)
+                    | Q(content_type__isnull=False, object_id__isnull=False)
+                ),
+                name="fw_credit_target_pair",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "content_type", "object_id"],
+                condition=Q(
+                    content_type__isnull=False,
+                    object_id__isnull=False,
+                ),
+                name="fw_credit_user_target_once",
+            ),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.user} +{self.credits_earned} for FW#{self.firmware_id}"
+        target_id = self.object_id or self.firmware_id
+        return f"{self.user} +{self.credits_earned} for FW#{target_id or 'unknown'}"
 
 
 # =============================================================================
@@ -1455,8 +1605,23 @@ class DownloadTokenQuerySet(models.QuerySet):
         return self.filter(**ref_kwargs(firmware))
 
 
+class DownloadTokenManager(models.Manager["DownloadToken"]):
+    """Default token manager exposing :class:`DownloadTokenQuerySet` filters."""
+
+    def get_queryset(self) -> DownloadTokenQuerySet:
+        return DownloadTokenQuerySet(self.model, using=self._db)
+
+    def for_firmware(self, firmware) -> DownloadTokenQuerySet:
+        """Tokens issued for ``firmware``."""
+        return self.get_queryset().for_firmware(firmware)
+
+
 class DownloadToken(models.Model):
     """Single-use signed token that grants access to one firmware download."""
+
+    if TYPE_CHECKING:
+        ad_logs: RelatedManager[AdGateLog]
+        sessions: RelatedManager[DownloadSession]
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -1467,6 +1632,7 @@ class DownloadToken(models.Model):
     content_type = models.ForeignKey(
         ContentType, on_delete=models.CASCADE, related_name="+"
     )
+    content_type_id: int
     object_id = models.UUIDField()
     firmware = GenericForeignKey("content_type", "object_id")
     user = models.ForeignKey(
@@ -1476,6 +1642,7 @@ class DownloadToken(models.Model):
         on_delete=models.SET_NULL,
         related_name="download_tokens",
     )
+    user_id: int | None
     token = models.CharField(
         max_length=64, unique=True, default=gen_token, db_index=True
     )
@@ -1498,8 +1665,11 @@ class DownloadToken(models.Model):
     expires_at = models.DateTimeField(db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     used_at = models.DateTimeField(null=True, blank=True)
+    countdown_paused_at = models.DateTimeField(null=True, blank=True)
+    countdown_paused_milliseconds = models.PositiveBigIntegerField(default=0)
+    countdown_heartbeat_at = models.DateTimeField(null=True, blank=True)
 
-    objects = DownloadTokenQuerySet.as_manager()
+    objects = DownloadTokenManager()
 
     class Meta:
         db_table = "download_links_downloadtoken"
@@ -1602,6 +1772,7 @@ class AdGateLog(models.Model):
     token = models.ForeignKey(
         DownloadToken, on_delete=models.CASCADE, related_name="ad_logs"
     )
+    token_id: int
     session = models.ForeignKey(
         DownloadSession,
         null=True,
@@ -1678,9 +1849,11 @@ class ServedDownload(models.Model):
         on_delete=models.CASCADE,
         related_name="served_downloads",
     )
+    user_id: int
     content_type = models.ForeignKey(
         ContentType, on_delete=models.CASCADE, related_name="+"
     )
+    content_type_id: int
     object_id = models.UUIDField()
     firmware = GenericForeignKey("content_type", "object_id")
     tier = models.CharField(
@@ -1737,6 +1910,9 @@ class ServedDownload(models.Model):
 
 class ChangelogEntry(models.Model):
     """Platform-level changelog entry (public releases feed)."""
+
+    if TYPE_CHECKING:
+        release_notes: RelatedManager[ReleaseNote]
 
     version = models.CharField(max_length=30, unique=True)
     title = models.CharField(max_length=200)
@@ -1797,11 +1973,13 @@ class FirmwareDiff(models.Model):
         on_delete=models.CASCADE,
         related_name="diffs_as_old",
     )
+    old_firmware_id: uuid.UUID
     new_firmware = models.ForeignKey(
         OfficialFirmware,
         on_delete=models.CASCADE,
         related_name="diffs_as_new",
     )
+    new_firmware_id: uuid.UUID
     diff_html = models.TextField(blank=True, default="")
     diff_text = models.TextField(blank=True, default="")
     generated_at = models.DateTimeField(auto_now_add=True)
@@ -1835,6 +2013,10 @@ class FlashingToolCategory(Timestamped):
     chipsets, brands and OS, never stored twice.
     """
 
+    if TYPE_CHECKING:
+        children: RelatedManager[FlashingToolCategory]
+        tools: RelatedManager[FlashingTool]
+
     class Kind(models.TextChoices):
         GENERAL = "general", "General"
         CHIPSET_VENDOR = "chipset_vendor", "Chipset vendor"
@@ -1851,6 +2033,10 @@ class FlashingToolCategory(Timestamped):
     kind = models.CharField(
         max_length=20, choices=Kind.choices, default=Kind.GENERAL, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_kind_display(self) -> str: ...
+
     parent = models.ForeignKey(
         "self",
         on_delete=models.SET_NULL,
@@ -1859,6 +2045,7 @@ class FlashingToolCategory(Timestamped):
         related_name="children",
         help_text="Chipset families sit under their vendor.",
     )
+    parent_id: int | None
     vendor = models.CharField(
         max_length=64,
         blank=True,
@@ -1879,6 +2066,7 @@ class FlashingToolCategory(Timestamped):
         related_name="tool_categories",
         help_text="The brand this category was generated for (brand categories).",
     )
+    brand_id: int | None
     os_key = models.CharField(
         max_length=32,
         blank=True,
@@ -1895,7 +2083,7 @@ class FlashingToolCategory(Timestamped):
         help_text="Earlier slugs; they redirect to the current one.",
     )
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         db_table = "firmwares_flashingtoolcategory"
         verbose_name = "Flashing Tool Category"
         verbose_name_plural = "Flashing Tool Categories"
@@ -1961,18 +2149,31 @@ class FlashingTool(Timestamped):
         related_name="tools",
         help_text="Deleting a category never deletes its tools: move them first.",
     )
+    category_id: int
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=220, unique=True)
     description = models.TextField(blank=True, default="")
     tool_type = models.CharField(
         max_length=20, choices=ToolType.choices, default=ToolType.FREE
     )
+    if TYPE_CHECKING:
+
+        def get_tool_type_display(self) -> str: ...
+
     platform = models.CharField(
         max_length=20, choices=Platform.choices, default=Platform.WINDOWS
     )
+    if TYPE_CHECKING:
+
+        def get_platform_display(self) -> str: ...
+
     risk_level = models.CharField(
         max_length=20, choices=RiskLevel.choices, default=RiskLevel.SAFE
     )
+    if TYPE_CHECKING:
+
+        def get_risk_level_display(self) -> str: ...
+
     supported_brands = models.ManyToManyField(
         Brand, blank=True, related_name="flashing_tools"
     )
@@ -1988,7 +2189,13 @@ class FlashingTool(Timestamped):
     last_version_date = models.DateField(null=True, blank=True)
     is_free = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
-    hero_image = models.ImageField(upload_to="flashing_tools/", blank=True, null=True)
+    hero_image = models.ImageField(
+        upload_to="flashing_tools/",
+        blank=True,
+        null=True,
+        validators=[validate_catalog_image_size],
+        help_text="Tool image (2 MiB maximum).",
+    )
     instructions = models.TextField(
         blank=True,
         default="",
@@ -2004,7 +2211,7 @@ class FlashingTool(Timestamped):
     views_count = models.PositiveIntegerField(default=0)
     downloads_count = models.PositiveIntegerField(default=0)
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         db_table = "firmwares_flashingtool"
         verbose_name = "Flashing Tool"
         verbose_name_plural = "Flashing Tools"
@@ -2012,6 +2219,105 @@ class FlashingTool(Timestamped):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.get_tool_type_display()})"
+
+
+class DeviceDriver(Timestamped):
+    """Curated source metadata for OEM and service-tool device drivers."""
+
+    class SourceType(models.TextChoices):
+        OEM = "oem", "OEM"
+        SERVICE_TOOL = "service_tool", "Service-tool source"
+
+    class Platform(models.TextChoices):
+        WINDOWS = "windows", "Windows"
+        MACOS = "macos", "macOS"
+        LINUX = "linux", "Linux"
+        MULTI = "multi", "Multi-platform"
+
+    name = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True)
+    provider_name = models.CharField(
+        max_length=150,
+        help_text=(
+            "Manufacturer or service-tool name shown only in the driver catalog. "
+            "Service-tool examples include CM2, UnlockTool, Furious Gold, UMT, "
+            "Easy Box, Octoplus, Z3X and Pandora; list only verified driver sources."
+        ),
+    )
+    source_type = models.CharField(
+        max_length=20,
+        choices=SourceType.choices,
+        default=SourceType.OEM,
+    )
+    brand = models.ForeignKey(
+        Brand,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="driver_sources",
+    )
+    brand_id: int | None
+    chipset = models.ForeignKey(
+        Chipset,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="driver_sources",
+    )
+    chipset_id: int | None
+    platform = models.CharField(
+        max_length=20,
+        choices=Platform.choices,
+        default=Platform.WINDOWS,
+    )
+    version = models.CharField(max_length=80, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    source_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default="",
+        help_text="Publisher source page only. Direct binaries are not hosted.",
+    )
+    last_verified_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(
+        default=False,
+        help_text="Only reviewed driver metadata is shown publicly.",
+    )
+
+    class Meta(Timestamped.Meta):
+        ordering: ClassVar[list[str]] = ["provider_name", "name"]
+        verbose_name = "Device driver source"
+        verbose_name_plural = "Device driver sources"
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=Q(brand__isnull=False) | Q(chipset__isnull=False),
+                name="driver_has_scope_ck",
+            )
+        ]
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(
+                fields=["is_active", "source_type"],
+                name="driver_active_type_idx",
+            )
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        if not self.brand_id and not self.chipset_id:
+            errors["brand"] = "Select a brand, a chipset, or both."
+        if self.source_url and not self.source_url.lower().startswith("https://"):
+            errors["source_url"] = "Driver source links must use HTTPS."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.provider_name})"
+
+    def get_absolute_url(self) -> str:
+        from django.urls import reverse
+
+        return reverse("firmwares:driver_detail", kwargs={"slug": self.slug})
 
 
 class FlashingGuideTemplate(Timestamped):
@@ -2036,7 +2342,10 @@ class FlashingGuideTemplate(Timestamped):
         help_text="Use {brand}, {model}, {chipset}, {guide_type} placeholders",
     )
     body_template = models.TextField(
-        help_text="Markdown. Use {brand}, {model}, {chipset}, {tools}, {steps} placeholders"
+        help_text=(
+            "Markdown. Use {brand}, {model}, {chipset}, {tools}, {drivers}, {steps} "
+            "placeholders"
+        )
     )
     summary_template = models.CharField(
         max_length=500,
@@ -2047,6 +2356,10 @@ class FlashingGuideTemplate(Timestamped):
     guide_type = models.CharField(
         max_length=30, choices=GuideType.choices, default=GuideType.STOCK_FLASH
     )
+    if TYPE_CHECKING:
+
+        def get_guide_type_display(self) -> str: ...
+
     brand = models.ForeignKey(
         Brand,
         on_delete=models.CASCADE,
@@ -2055,6 +2368,7 @@ class FlashingGuideTemplate(Timestamped):
         related_name="guide_templates",
         help_text="Generate guides for this brand. Leave empty for generic.",
     )
+    brand_id: int | None
     chipset_filter = models.CharField(
         max_length=100,
         blank=True,
@@ -2079,7 +2393,7 @@ class FlashingGuideTemplate(Timestamped):
         default=0, help_text="Number of posts generated from this template"
     )
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         db_table = "firmwares_flashingguidetemplate"
         verbose_name = "Flashing Guide Template"
         verbose_name_plural = "Flashing Guide Templates"
@@ -2093,6 +2407,13 @@ class FlashingGuideTemplate(Timestamped):
 class GeneratedFlashingGuide(Timestamped):
     """Track which blog posts were auto-generated from guide templates."""
 
+    driver_sources: list[DeviceDriver]
+    related_tools: list[FlashingTool]
+    related_chipsets: list[Chipset]
+    related_chipset_vendors: list[ChipsetVendor]
+    related_models: list[Model]
+    related_variants: list[Variant]
+
     template = models.ForeignKey(
         FlashingGuideTemplate,
         on_delete=models.CASCADE,
@@ -2103,6 +2424,7 @@ class GeneratedFlashingGuide(Timestamped):
         on_delete=models.CASCADE,
         related_name="flashing_guide_source",
     )
+    post_id: int
     brand = models.ForeignKey(
         Brand,
         on_delete=models.CASCADE,
@@ -2115,9 +2437,10 @@ class GeneratedFlashingGuide(Timestamped):
         blank=True,
         related_name="generated_guides",
     )
+    model_id: int | None
     chipset = models.CharField(max_length=100, blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         db_table = "firmwares_generatedflashingguide"
         verbose_name = "Generated Flashing Guide"
         verbose_name_plural = "Generated Flashing Guides"
@@ -2158,6 +2481,10 @@ class CatalogUpdateProposal(Timestamped):
         STALE = "stale", "Stale"
 
     target_kind = models.CharField(max_length=24, choices=TargetKind.choices)
+    if TYPE_CHECKING:
+
+        def get_target_kind_display(self) -> str: ...
+
     brand = models.ForeignKey(
         Brand,
         null=True,
@@ -2165,6 +2492,7 @@ class CatalogUpdateProposal(Timestamped):
         on_delete=models.CASCADE,
         related_name="update_proposals",
     )
+    brand_id: int | None
     chipset_vendor = models.ForeignKey(
         ChipsetVendor,
         null=True,
@@ -2205,6 +2533,7 @@ class CatalogUpdateProposal(Timestamped):
         on_delete=models.CASCADE,
         related_name="firmware_catalog_update_proposals",
     )
+    submitted_by_id: int
     base_values = models.JSONField()
     proposed_values = models.JSONField()
     status = models.CharField(
@@ -2220,7 +2549,7 @@ class CatalogUpdateProposal(Timestamped):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     review_reason = models.CharField(max_length=1000, blank=True, default="")
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
         constraints: ClassVar[list[models.BaseConstraint]] = [
             models.CheckConstraint(
@@ -2352,6 +2681,7 @@ class AutomatedBlogLink(Timestamped):
         on_delete=models.CASCADE,
         related_name="blog_links",
     )
+    model_id: int | None
     chipset = models.ForeignKey(
         Chipset,
         null=True,
@@ -2364,10 +2694,11 @@ class AutomatedBlogLink(Timestamped):
         on_delete=models.CASCADE,
         related_name="firmware_automation_link",
     )
+    post_id: int
     content_hash = models.CharField(max_length=64, blank=True, default="")
     last_synced_at = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
+    class Meta(Timestamped.Meta):
         verbose_name = "Automated Blog Link"
         verbose_name_plural = "Automated Blog Links"
         constraints: ClassVar[list[models.BaseConstraint]] = [

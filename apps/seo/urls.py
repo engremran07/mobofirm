@@ -1,3 +1,5 @@
+"""URL routes for SEO administration tools."""
+
 from django.urls import path
 
 from . import views

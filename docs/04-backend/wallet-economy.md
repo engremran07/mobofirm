@@ -48,9 +48,10 @@ context=None) -> LedgerEntry | None`
   overrides the rule amount (bounties, per-badge credits); caps still apply.
 - Never raises for a business refusal: it returns `None` and records a
   `RewardRefusal` (Credits economy > Abuse flags).
-- `register_reward_modifier(fn)` lets campaigns change the amount: `fn(user,
-  event_key, credits, context) -> int` (`unregister_reward_modifier(fn)` ends
-  it). Modifiers are recorded in the entry `snapshot`.
+- `register_reward_modifier(fn)` lets campaigns change the amount:
+  `fn(user, event_key, credits, context) -> int`
+  (`unregister_reward_modifier(fn)` ends it). Modifiers are recorded in the
+  entry `snapshot`.
 - `reward_rules(event_keys) -> dict[str, RewardRuleView]` gives other apps'
   pages a read-only copy of live rules (credits, enabled, daily cap) without
   importing the model.
@@ -109,16 +110,16 @@ ads") is a third, credit-free route: it moves no ledger entry and the
   `withdrawable_balance(user)` (earned from sales and bounties, not yet paid
   out).
 - `rewards_earned(user, event_prefixes) -> int` read-only total of reward
-  credits paid for events whose key starts with a prefix (`("firmware.",
-  "blog.")` feeds the contribution summary on My contributions; it never creates
-  a wallet).
-- `credit` / `debit(user, credits, *, reason: LedgerReason, key, reference="",
-  note="")` for flows that are not rewards (seller earnings use
-  `LedgerReason.EARNING`).
+  credits paid for events whose key starts with a prefix
+  (`("firmware.", "blog.")` feeds the contribution summary on My contributions;
+  it never creates a wallet).
+- `credit` /
+  `debit(user, credits, *, reason: LedgerReason, key, reference="", note="")`
+  for flows that are not rewards (seller earnings use `LedgerReason.EARNING`).
 - `lock_escrow(user, credits, *, key, reason="", reference="")` reserves
-  credits; `cancel_escrow(hold)` frees them; `release_escrow(hold, *, to_user,
-  key, event_key="bounty.fulfilled")` pays the recipient through `grant_reward`
-  in one transaction.
+  credits; `cancel_escrow(hold)` frees them;
+  `release_escrow(hold, *, to_user, key, event_key="bounty.fulfilled")` pays the
+  recipient through `grant_reward` in one transaction.
 - `to_credits(amount: Decimal) -> int` (half up) and `credits_per_currency()`
   read `WalletSettings`, the single admin-editable settings row.
 
@@ -195,8 +196,8 @@ parallel requests cannot exceed them. PostgreSQL tests:
   balance; `deep` also walks each ledger. A candidate is re-checked under the
   wallet lock before it is reported, so a posting that commits mid-run is never
   a false alarm. It never changes money.
-- Command: `manage.py reconcile_wallets [--wallet ID] [--deep]
-  [--fail-on-drift]`.
+- Command:
+  `manage.py reconcile_wallets [--wallet ID] [--deep] [--fail-on-drift]`.
 - Task: `apps.wallet.tasks.reconcile_wallets` (soft limit 540 s, hard 600 s,
   stops itself after 480 s and reports `complete=False`). Drift is logged at
   ERROR with structured fields (`alert=wallet_reconcile_drift`, `wallet_id`,

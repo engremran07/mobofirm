@@ -1,13 +1,26 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
-{% block page_nav %}{% include "admin/distribution/_nav.html" %}{% endblock %}
+{% block page_nav %}
+    {% include "admin/distribution/_nav.html" %}
+{% endblock %}
 {% block page_body %}
-{% if not capabilities.cards %}{% staff_notice tone="warning" %}{% translate "Share cards are off:" %} {{ capabilities.cards_note }}{% endstaff_notice %}{% endif %}
+    {% if not capabilities.cards %}{% staff_notice tone="warning" %}{% translate "Share cards are off:" %} {{ capabilities.cards_note }}{% endstaff_notice %}{% endif %}
 {% url 'admin:distribution_channel_platforms' as picker_url %}
-<form class="c-picker__tools c-fbar c-fbar--form" method="get" action="{{ picker_url }}" role="search" aria-label="{% translate 'Find a platform' %}"
-  hx-get="{{ picker_url }}" hx-target="#dist-picker-results" hx-swap="outerHTML" hx-include="#dist-cat" hx-trigger="input delay:250ms, submit" hx-push-url="true">
-  <div class="c-picker__search">{% staff_input "dist-q" "q" _("Search platforms") value=q input_type="search" placeholder=_("Name, sign-in method or category") maxlength=80 %}</div>
-  <noscript><button type="submit" class="btn btn-primary">{% translate "Search" %}</button></noscript>
+<form class="c-picker__tools c-fbar c-fbar--form"
+      method="get"
+      action="{{ picker_url }}"
+      role="search"
+      aria-label="{% translate 'Find a platform' %}"
+      hx-get="{{ picker_url }}"
+      hx-target="#dist-picker-results"
+      hx-swap="outerHTML"
+      hx-include="#dist-cat"
+      hx-trigger="input delay:250ms, submit"
+      hx-push-url="true">
+    <div class="c-picker__search">{% staff_input "dist-q" "q" _("Search platforms") value=q input_type="search" placeholder=_("Name, sign-in method or category") maxlength=80 %}</div>
+    <noscript>
+        <button type="submit" class="btn btn-primary">{% translate "Search" %}</button>
+    </noscript>
 </form>
 {% include "admin/distribution/_picker_results.html" %}
 {% endblock %}

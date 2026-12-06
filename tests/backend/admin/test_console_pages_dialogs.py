@@ -1,23 +1,25 @@
-"""Staff dialogs on the console: GET renders into #console-dialog and never writes; POST validates."""
+"""Staff dialogs on the console: GET renders into #console-dialog and never writes; POST
+validates.
+"""
 
 from __future__ import annotations
 
 import json
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 HTMX = {"HX-Request": "true"}
 
 
 def _staff(username: str, *, permission: str = "") -> Client:
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username=username,
         email=f"{username}@example.test",
         is_staff=True,
@@ -32,11 +34,13 @@ def _staff(username: str, *, permission: str = "") -> Client:
 
 @pytest.fixture(name="suggestion")
 def suggestion_fixture() -> Tag:
+    """Provide suggestion."""
     return Tag.objects.create(name="Console suggestion", is_suggested=True)
 
 
 @pytest.mark.django_db
 def test_get_renders_the_dialog_fragment_and_never_changes_data(suggestion):
+    """Get renders the dialog fragment and never changes data."""
     client = _staff("dialog-curator", permission="change_tag")
 
     response = client.get(
@@ -56,6 +60,7 @@ def test_get_renders_the_dialog_fragment_and_never_changes_data(suggestion):
 
 @pytest.mark.django_db
 def test_get_without_javascript_is_the_same_form_inside_the_console_page(suggestion):
+    """Get without javascript is the same form inside the console page."""
     client = _staff("dialog-curator-plain", permission="change_tag")
 
     response = client.get(reverse("tags:reject_dialog", args=[suggestion.pk]))
@@ -69,6 +74,7 @@ def test_get_without_javascript_is_the_same_form_inside_the_console_page(suggest
 
 @pytest.mark.django_db
 def test_post_closes_the_dialog_and_applies_the_change(suggestion):
+    """Post closes the dialog and applies the change."""
     client = _staff("dialog-curator-post", permission="change_tag")
 
     response = client.post(
@@ -83,6 +89,7 @@ def test_post_closes_the_dialog_and_applies_the_change(suggestion):
 
 @pytest.mark.django_db
 def test_plain_post_redirects_after_the_change(suggestion):
+    """Plain post redirects after the change."""
     client = _staff("dialog-curator-prg", permission="change_tag")
 
     response = client.post(reverse("tags:reject_dialog", args=[suggestion.pk]))
@@ -93,6 +100,7 @@ def test_plain_post_redirects_after_the_change(suggestion):
 
 @pytest.mark.django_db
 def test_staff_without_the_permission_cannot_open_or_submit(suggestion):
+    """Staff without the permission cannot open or submit."""
     client = _staff("dialog-bare")
     url = reverse("tags:reject_dialog", args=[suggestion.pk])
 
@@ -104,8 +112,9 @@ def test_staff_without_the_permission_cannot_open_or_submit(suggestion):
 
 @pytest.mark.django_db
 def test_post_needs_a_csrf_token(suggestion):
+    """Post needs a CSRF token."""
     client = Client(enforce_csrf_checks=True)
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="dialog-csrf",
         email="dialog-csrf@example.test",
         is_staff=True,

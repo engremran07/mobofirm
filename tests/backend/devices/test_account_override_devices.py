@@ -22,6 +22,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0 
 
 @pytest.fixture(autouse=True)
 def free_tier() -> PackageTier:
+    """Provide free tier."""
     return PackageTier.objects.create(
         name="Free",
         slug="free",
@@ -34,6 +35,7 @@ def free_tier() -> PackageTier:
 
 
 def request_for(user, key: str):
+    """Request for."""
     request = RequestFactory().get("/", HTTP_USER_AGENT=UA)
     request.COOKIES["mobofirm_device"] = key
     request.user = user
@@ -44,6 +46,7 @@ def request_for(user, key: str):
 def test_a_higher_override_allows_the_registration_the_package_blocked(
     user, staff, approve_browsers
 ):
+    """A higher override allows the registration the package blocked."""
     approve_browsers(user, 2)
     key = "o" * 43
     resolve_or_create_device(request_for(user, key), user)
@@ -64,6 +67,7 @@ def test_a_higher_override_allows_the_registration_the_package_blocked(
 def test_a_lower_override_blocks_a_registration_the_package_allowed(
     user, staff, approve_browsers
 ):
+    """A lower override blocks a registration the package allowed."""
     approve_browsers(user, 1)
     key = "n" * 43
     resolve_or_create_device(request_for(user, key), user)
@@ -76,6 +80,7 @@ def test_a_lower_override_blocks_a_registration_the_package_allowed(
 
 
 def test_revoking_the_override_restores_the_package_limit(user, staff):
+    """Revoking the override restores the package limit."""
     override = overrides.grant_override(user, actor=staff, reason="x", device_limit=9)
     assert get_device_limit(user) == 9
 

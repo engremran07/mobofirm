@@ -128,14 +128,6 @@
 
 .table-sticky {
   max-height: min(70vh, 40rem);
-
-  thead th {
-    position: sticky;
-    z-index: 2;
-    top: 0;
-    background: var(--mf-surface-soft);
-    box-shadow: 0 1px 0 var(--mf-border);
-  }
 }
 
 .catalog-table,
@@ -186,9 +178,18 @@
   }
 }
 
+.table-sticky thead th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: var(--mf-surface-soft);
+  box-shadow: 0 1px 0 var(--mf-border);
+}
+
 // ---- Pagination, load more, infinite scroll ----
 .pagination {
   gap: 0.3rem;
+
   --bs-pagination-border-radius: var(--mf-radius-pill);
   --bs-pagination-padding-x: 0.85rem;
 
@@ -234,7 +235,6 @@
   border: 1px solid var(--mf-glass-border);
   border-radius: var(--mf-radius-lg);
   background: var(--mf-glass-bg-strong);
-  -webkit-backdrop-filter: blur(var(--mf-glass-blur)) saturate(1.4);
   backdrop-filter: blur(var(--mf-glass-blur)) saturate(1.4);
   box-shadow: var(--mf-elev-2);
 }
@@ -366,6 +366,7 @@
 // ---- Breadcrumbs ----
 .breadcrumbs .breadcrumb {
   --bs-breadcrumb-divider: "›";
+
   margin-bottom: var(--mf-space-3);
   font-size: var(--mf-text-sm);
 

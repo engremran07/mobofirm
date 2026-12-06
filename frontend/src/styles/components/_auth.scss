@@ -6,6 +6,7 @@
 .auth-page {
   position: relative;
   isolation: isolate;
+
   // The decorative mesh below bleeds past the container; clip it so it never creates
   // horizontal scroll on narrow screens.
   overflow-x: clip;
@@ -63,7 +64,6 @@
   line-height: var(--mf-leading-tight);
   background: var(--mf-gradient-accent);
   background-clip: text;
-  -webkit-background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
 }

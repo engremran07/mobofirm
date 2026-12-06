@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from decimal import Decimal
 
 import pytest
@@ -15,8 +16,9 @@ pytestmark = pytest.mark.django_db
 SECRET = "SECRETGATEDBODYTEXT"
 
 
-@pytest.fixture
-def catalogue():
+@pytest.fixture(name="catalogue")
+def fixture_catalogue():
+    """Provide catalogue."""
     brand = Brand.objects.create(name="Infinix", slug="infinix")
     chipset = create_chipset_record(
         vendor="MediaTek", name="Helio G99", slug="mediatek-helio-g99"
@@ -55,14 +57,16 @@ def catalogue():
     }
 
 
-@pytest.fixture
-def author(django_user_model):
+@pytest.fixture(name="author")
+def fixture_author(django_user_model):
+    """Provide author."""
     return django_user_model.objects.create_user(
         username="writer", email="writer@example.com", password="pw-12345-abc"
     )
 
 
 def make_post(author, title, **extra):
+    """Make post."""
     extra.setdefault("status", PostStatus.PUBLISHED)
     return Post.objects.create(
         title=title, body=f"<p>{SECRET} body text</p>", author=author, **extra
@@ -70,16 +74,19 @@ def make_post(author, title, **extra):
 
 
 def titles(query):
+    """Return titles."""
     return [item.title for item in search.find_related_posts(query)]
 
 
 def test_a_device_code_is_required_before_searching():
+    """A device code is required before searching."""
     assert search.DeviceQuery(keywords="frp").has_device is False
     assert search.DeviceQuery(variant_code="AI2401").has_device is True
     assert search.find_related_posts(search.DeviceQuery(keywords="frp")) == []
 
 
 def test_same_model_posts_are_listed_with_their_access(author, catalogue):
+    """Same model posts are listed with their access."""
     free = make_post(author, "Hot 40 FRP bypass", firmware_model=catalogue["model"])
     gated = make_post(
         author,
@@ -101,6 +108,7 @@ def test_same_model_posts_are_listed_with_their_access(author, catalogue):
 
 
 def test_unpublished_posts_are_never_listed(author, catalogue):
+    """Unpublished posts are never listed."""
     make_post(
         author,
         "Draft Hot 40 trick",
@@ -112,6 +120,7 @@ def test_unpublished_posts_are_never_listed(author, catalogue):
 
 
 def test_variant_code_finds_the_variant_post_first_then_the_model(author, catalogue):
+    """Variant code finds the variant post first then the model."""
     exact = make_post(author, "AI2401_A flashing method")
     model_post = make_post(
         author, "Hot 40 generic guide", firmware_model=catalogue["model"]
@@ -125,6 +134,7 @@ def test_variant_code_finds_the_variant_post_first_then_the_model(author, catalo
 
 
 def test_same_chipset_and_brand_posts_are_listed_lower(author, catalogue):
+    """Same chipset and brand posts are listed lower."""
     sibling_post = make_post(
         author, "Note 30 unlock pattern", firmware_model=catalogue["sibling"]
     )
@@ -140,7 +150,9 @@ def test_same_chipset_and_brand_posts_are_listed_lower(author, catalogue):
     assert by_id[sibling_post.pk].score > by_id[brand_post.pk].score
 
 
-def test_typed_chipset_and_keywords_widen_the_results(author, catalogue):
+@pytest.mark.usefixtures("catalogue")
+def test_typed_chipset_and_keywords_widen_the_results(author):
+    """Typed chipset and keywords widen the results."""
     tagged = make_post(author, "Helio G99 scatter fix")
 
     rows = search.find_related_posts(
@@ -152,6 +164,7 @@ def test_typed_chipset_and_keywords_widen_the_results(author, catalogue):
 
 
 def test_typos_still_find_the_model_and_its_posts(author, catalogue):
+    """Typos still find the model and its posts."""
     post = make_post(author, "Galaxy A14 FRP bypass", firmware_model=catalogue["other"])
 
     exact = titles(search.DeviceQuery(model_code="SM A145F"))
@@ -162,6 +175,7 @@ def test_typos_still_find_the_model_and_its_posts(author, catalogue):
 
 
 def test_results_never_carry_the_body_or_a_snippet(author, catalogue):
+    """Results never carry the body or a snippet."""
     make_post(
         author,
         "Hot 40 paid guide",
@@ -175,7 +189,7 @@ def test_results_never_carry_the_body_or_a_snippet(author, catalogue):
     assert rows
     for row in rows:
         assert SECRET not in repr(row)
-    assert {field for field in search.RelatedPost.__slots__} == {
+    assert {field.name for field in dataclasses.fields(search.RelatedPost)} == {
         "post_id",
         "title",
         "url",
@@ -184,9 +198,13 @@ def test_results_never_carry_the_body_or_a_snippet(author, catalogue):
         "reasons",
         "score",
     }
+    # Slotted: a result cannot pick up an extra attribute such as a body.
+    assert not hasattr(rows[0], "__dict__")
 
 
-def test_the_body_text_is_never_searched(author, catalogue):
+@pytest.mark.usefixtures("catalogue")
+def test_the_body_text_is_never_searched(author):
+    """The body text is never searched."""
     make_post(author, "Plain title", access=PostAccess.FEATURED, price=Decimal(1))
 
     rows = search.find_related_posts(
@@ -197,6 +215,7 @@ def test_the_body_text_is_never_searched(author, catalogue):
 
 
 def test_the_token_is_bound_to_the_member_and_the_search():
+    """The token is bound to the member and the search."""
     query = search.DeviceQuery(model_code="X6836", keywords="frp")
     token = search.make_token(7, query, 3)
 
@@ -207,12 +226,14 @@ def test_the_token_is_bound_to_the_member_and_the_search():
 
 
 def test_the_article_token_proves_the_article_instead_of_a_search():
+    """The article token proves the article instead of a search."""
     token = search.make_token(7, search.DeviceQuery(), 0, post_id=41)
 
     assert search.read_token(token, 7) == search.Proof(search.DeviceQuery(), 41)
 
 
 def test_initial_for_links_exact_catalogue_matches(catalogue):
+    """Initial for links exact catalogue matches."""
     initial = search.initial_for(
         search.DeviceQuery(model_code="x 6836", variant_code="AI2401_A")
     )
@@ -224,6 +245,7 @@ def test_initial_for_links_exact_catalogue_matches(catalogue):
 
 
 def test_initial_from_post_prefills_the_article_and_device(author, catalogue):
+    """Initial from post prefills the article and device."""
     post = make_post(author, "Hot 40 FRP bypass", firmware_model=catalogue["model"])
 
     initial = search.initial_from_post(post)

@@ -1,58 +1,96 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
-{% block page_actions %}{% url 'admin:distribution_channel_analytics_export' as export_url %}{% staff_button _("Export CSV") href=export_url %}{% endblock %}
-{% block page_nav %}{% include "admin/distribution/_nav.html" %}{% endblock %}
+{% block page_actions %}
+    {% url 'admin:distribution_channel_analytics_export' as export_url %}{% staff_button _("Export CSV") href=export_url %}
+{% endblock %}
+{% block page_nav %}
+    {% include "admin/distribution/_nav.html" %}
+{% endblock %}
 {% block page_body %}
-{% staff_tabs label=_("Time range") %}{% for r in ranges %}{% blocktranslate asvar range_label %}{{ r }} days{% endblocktranslate %}{% staff_tab "?days=" range_label append=r active=days %}{% endfor %}{% endstaff_tabs %}
+    {% staff_tabs label=_("Time range") %}{% for r in ranges %}{% blocktranslate asvar range_label %}{{ r }} days{% endblocktranslate %}{% staff_tab "?days=" range_label append=r active=days %}{% endfor %}{% endstaff_tabs %}
 {% staff_grid %}
-  {% blocktranslate asvar clicks_label %}Human clicks ({{ days }} days){% endblocktranslate %}
-  {% staff_stat label=clicks_label value=total %}
-  {% staff_stat label=_("Best time") value=heatmap.best|default:"—" hint=_("weekday and hour with most clicks") %}
-  {% staff_stat label=_("All-time clicks") value=lifetime %}
+{% blocktranslate asvar clicks_label %}Human clicks ({{ days }} days){% endblocktranslate %}
+{% staff_stat label=clicks_label value=total %}
+{% staff_stat label=_("Best time") value=heatmap.best|default:"—" hint=_("weekday and hour with most clicks") %}
+{% staff_stat label=_("All-time clicks") value=lifetime %}
 {% endstaff_grid %}
 <p class="small text-body-secondary mb-0">{% translate "Clicks are counted on first-party /go/ links; platforms do not report impressions, so “clicks per post” is the comparable rate. Bots, link previews and prefetches are excluded and no personal data is stored." %}</p>
-
 {% staff_section title=_("By channel") ident="an-channels" %}
-  {% staff_table label=_("Clicks by channel") %}
-    <thead><tr><th scope="col">{% translate "Channel" %}</th><th scope="col">{% translate "Platform" %}</th><th scope="col" class="text-end">{% translate "Posts sent" %}</th><th scope="col" class="text-end">{% translate "Clicks" %}</th><th scope="col" class="text-end">{% translate "Clicks per post" %}</th></tr></thead>
-    <tbody>
-      {% for row in channels %}<tr><td>{{ row.channel.name }}</td><td>{{ row.channel.get_kind_display }}</td><td class="text-end">{{ row.posts }}</td><td class="text-end">{{ row.clicks }}</td><td class="text-end">{{ row.per_post }}</td></tr>
-      {% empty %}<tr><td colspan="5" class="text-body-secondary">{% translate "No channels yet." %}</td></tr>{% endfor %}
-    </tbody>
-  {% endstaff_table %}
-{% endstaff_section %}
-
-{% staff_section title=_("Top content") ident="an-content" %}
-  {% if content %}
-    {% staff_table label=_("Top content") %}
-      <thead><tr><th scope="col">{% translate "Content" %}</th><th scope="col">{% translate "Type" %}</th><th scope="col" class="text-end">{% translate "Shares" %}</th><th scope="col" class="text-end">{% translate "Clicks" %}</th></tr></thead>
-      <tbody>{% for row in content %}<tr><td>{{ row.title }}</td><td>{{ row.kind }}</td><td class="text-end">{{ row.shares }}</td><td class="text-end">{{ row.clicks }}</td></tr>{% endfor %}</tbody>
-    {% endstaff_table %}
-  {% else %}{% staff_empty %}{% translate "No clicks in this range." %}{% endstaff_empty %}{% endif %}
-{% endstaff_section %}
-
-{% staff_section title=_("A/B opening styles") ident="an-ab" %}
-  {% if variants %}
-    {% staff_table label=_("Opening style results") %}
-      <thead><tr><th scope="col">{% translate "Channel" %}</th><th scope="col">{% translate "Style" %}</th><th scope="col" class="text-end">{% translate "Posts" %}</th><th scope="col" class="text-end">{% translate "Clicks" %}</th><th scope="col" class="text-end">{% translate "Clicks per post" %}</th><th scope="col">{% translate "Result" %}</th></tr></thead>
-      <tbody>
-        {% for entry in variants %}{% for stat in entry.result.stats %}
+{% staff_table label=_("Clicks by channel") %}
+<thead>
+    <tr>
+        <th scope="col">{% translate "Channel" %}</th>
+        <th scope="col">{% translate "Platform" %}</th>
+        <th scope="col" class="text-end">{% translate "Posts sent" %}</th>
+        <th scope="col" class="text-end">{% translate "Clicks" %}</th>
+        <th scope="col" class="text-end">{% translate "Clicks per post" %}</th>
+    </tr>
+</thead>
+<tbody>
+    {% for row in channels %}<tr><td>{{ row.channel.name }}</td><td>{{ row.channel.get_kind_display }}</td><td class="text-end">{{ row.posts }}</td><td class="text-end">{{ row.clicks }}</td><td class="text-end">{{ row.per_post }}</td></tr>
+    {% empty %}
         <tr>
-          <td>{{ entry.channel.name }}</td><td>{{ stat.variant }} · {{ stat.hook }}</td><td class="text-end">{{ stat.posts }}</td><td class="text-end">{{ stat.clicks }}</td><td class="text-end">{{ stat.per_post|floatformat:2 }}</td>
-          <td>{% if entry.result.winner == stat.hook %}{% staff_badge _("Winner") "success" %}{% elif entry.result.decided %}{% staff_badge _("Retired") "info" %}{% else %}{% blocktranslate with clicks=entry.result.total_clicks needed=entry.preset.ab_min_clicks asvar testing %}Testing ({{ clicks }}/{{ needed }} clicks){% endblocktranslate %}{% staff_badge testing "warning" %}{% endif %}</td>
+            <td colspan="5" class="text-body-secondary">{% translate "No channels yet." %}</td>
         </tr>
-        {% endfor %}{% endfor %}
-      </tbody>
-    {% endstaff_table %}
-  {% else %}{% staff_empty %}{% translate "No opening-style data yet." %}{% endstaff_empty %}{% endif %}
+    {% endfor %}
+</tbody>
+{% endstaff_table %}
 {% endstaff_section %}
-
-{% staff_section title=_("Best-hour heatmap (server time)") ident="an-heat" %}
-  {% staff_table label=_("Clicks by weekday and hour") %}
-    <thead><tr><th scope="col">{% translate "Day" %}</th>{% for hour in heatmap.rows.0.cells %}<th scope="col" class="text-end">{{ hour.hour }}</th>{% endfor %}</tr></thead>
+{% staff_section title=_("Top content") ident="an-content" %}
+{% if content %}
+    {% staff_table label=_("Top content") %}
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Content" %}</th>
+            <th scope="col">{% translate "Type" %}</th>
+            <th scope="col" class="text-end">{% translate "Shares" %}</th>
+            <th scope="col" class="text-end">{% translate "Clicks" %}</th>
+        </tr>
+    </thead>
+    <tbody>{% for row in content %}<tr><td>{{ row.title }}</td><td>{{ row.kind }}</td><td class="text-end">{{ row.shares }}</td><td class="text-end">{{ row.clicks }}</td></tr>{% endfor %}</tbody>
+{% endstaff_table %}
+{% else %}
+{% staff_empty %}{% translate "No clicks in this range." %}{% endstaff_empty %}
+{% endif %}
+{% endstaff_section %}
+{% staff_section title=_("A/B opening styles") ident="an-ab" %}
+{% if variants %}
+    {% staff_table label=_("Opening style results") %}
+    <thead>
+        <tr>
+            <th scope="col">{% translate "Channel" %}</th>
+            <th scope="col">{% translate "Style" %}</th>
+            <th scope="col" class="text-end">{% translate "Posts" %}</th>
+            <th scope="col" class="text-end">{% translate "Clicks" %}</th>
+            <th scope="col" class="text-end">{% translate "Clicks per post" %}</th>
+            <th scope="col">{% translate "Result" %}</th>
+        </tr>
+    </thead>
     <tbody>
-      {% for line in heatmap.rows %}<tr><th scope="row">{{ line.label }}</th>{% for cell in line.cells %}<td class="text-end {{ cell.level|staff_heat }}">{% if cell.clicks %}{{ cell.clicks }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+        {% for entry in variants %}
+            {% for stat in entry.result.stats %}
+                <tr>
+                    <td>{{ entry.channel.name }}</td>
+                    <td>{{ stat.variant }} · {{ stat.hook }}</td>
+                    <td class="text-end">{{ stat.posts }}</td>
+                    <td class="text-end">{{ stat.clicks }}</td>
+                    <td class="text-end">{{ stat.per_post|floatformat:2 }}</td>
+                    <td>{% if entry.result.winner == stat.hook %}{% staff_badge _("Winner") "success" %}{% elif entry.result.decided %}{% staff_badge _("Retired") "info" %}{% else %}{% blocktranslate with clicks=entry.result.total_clicks needed=entry.preset.ab_min_clicks asvar testing %}Testing ({{ clicks }}/{{ needed }} clicks){% endblocktranslate %}{% staff_badge testing "warning" %}{% endif %}</td>
+                </tr>
+            {% endfor %}
+        {% endfor %}
     </tbody>
-  {% endstaff_table %}
+{% endstaff_table %}
+{% else %}
+{% staff_empty %}{% translate "No opening-style data yet." %}{% endstaff_empty %}
+{% endif %}
+{% endstaff_section %}
+{% staff_section title=_("Best-hour heatmap (server time)") ident="an-heat" %}
+{% staff_table label=_("Clicks by weekday and hour") %}
+<thead><tr><th scope="col">{% translate "Day" %}</th>{% for hour in heatmap.rows.0.cells %}<th scope="col" class="text-end">{{ hour.hour }}</th>{% endfor %}</tr></thead>
+<tbody>
+    {% for line in heatmap.rows %}<tr><th scope="row">{{ line.label }}</th>{% for cell in line.cells %}<td class="text-end {{ cell.level|staff_heat }}">{% if cell.clicks %}{{ cell.clicks }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody>
+{% endstaff_table %}
 {% endstaff_section %}
 {% endblock %}

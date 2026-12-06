@@ -1,3 +1,5 @@
+"""Tests for guides."""
+
 from __future__ import annotations
 
 from unittest import mock
@@ -16,16 +18,20 @@ CHIPSET_URL = "/firmwares/chipsets/mediatek-helio-g100/"
 
 
 def row(rows, label_part: str):
+    """Return row."""
     return next(r for r in rows if label_part in r.label)
 
 
 @override_settings(SITE_URL=SITE)
 class GuideCoverageTests(TestCase):
+    """Guide coverage tests."""
+
     def setUp(self):
         self.catalog = make_catalog()
         scan.run_scan()
 
     def test_a_model_and_chipset_without_guides_are_flagged(self):
+        """A model and chipset without guides are flagged."""
         model = row(guides.model_rows(), "Atlas One")
         chipset = row(guides.chipset_rows(), "Helio G100")
 
@@ -38,6 +44,7 @@ class GuideCoverageTests(TestCase):
         self.assertEqual(len(guides.model_rows(only_missing=True)), 1)
 
     def test_guides_with_tools_are_covered(self):
+        """Guides with tools are covered."""
         make_post(
             "how-to-flash-atlas-one",
             "How to flash the Atlas One",
@@ -55,6 +62,7 @@ class GuideCoverageTests(TestCase):
         self.assertEqual(guides.model_rows(only_missing=True), [])
 
     def test_a_guide_without_a_supporting_tool_or_chipset_is_not_covered(self):
+        """A guide without a supporting tool or chipset is not covered."""
         make_post(
             "how-to-flash-atlas-one",
             "How to flash the Atlas One",
@@ -72,6 +80,7 @@ class GuideCoverageTests(TestCase):
         self.assertEqual(row(guides.model_rows(), "Atlas One").status, "no_chipset")
 
     def test_generate_builds_the_model_and_chipset_guides_through_the_automation(self):
+        """Generate builds the model and chipset guides through the automation."""
         synced = guides.generate(
             model_ids=[self.catalog.model.pk], chipset_ids=[self.catalog.chipset.pk]
         )
@@ -88,6 +97,7 @@ class GuideCoverageTests(TestCase):
         self.assertIn("Flasher", body)
 
     def test_generate_is_idempotent_and_never_duplicates_posts(self):
+        """Generate is idempotent and never duplicates posts."""
         guides.generate(model_ids=[self.catalog.model.pk])
         guides.generate(model_ids=[self.catalog.model.pk])
 
@@ -97,6 +107,7 @@ class GuideCoverageTests(TestCase):
         )
 
     def test_missing_automation_is_reported(self):
+        """Missing automation is reported."""
         with mock.patch("apps.seo.guides.current_app") as app:
             app.tasks.get.return_value = None
             with self.assertRaises(guides.GuideTaskUnavailable):
@@ -105,6 +116,8 @@ class GuideCoverageTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class GuideScreenTests(TestCase):
+    """Guide screen tests."""
+
     def setUp(self):
         self.catalog = make_catalog()
         scan.run_scan()
@@ -112,6 +125,7 @@ class GuideScreenTests(TestCase):
         self.client.force_login(self.admin)
 
     def test_the_screen_lists_coverage_for_models_and_chipsets(self):
+        """The screen lists coverage for models and chipsets."""
         models = self.client.get(reverse("seo:guides"))
         chipsets = self.client.get(reverse("seo:guides"), {"kind": "chipset"})
 
@@ -124,6 +138,7 @@ class GuideScreenTests(TestCase):
         self.assertContains(missing, "Nova Atlas One")
 
     def test_generating_from_the_screen_closes_the_guide_issues(self):
+        """Generating from the screen closes the guide issues."""
         self.assertTrue(
             Issue.objects.filter(
                 code="model_missing_flash_guide", status=Issue.Status.OPEN
@@ -152,6 +167,7 @@ class GuideScreenTests(TestCase):
         self.assertContains(again, "No guides need generating")
 
     def test_permissions(self):
+        """Permissions."""
         self.client.force_login(make_staff("viewer", "view_issue"))
 
         self.assertEqual(self.client.get(reverse("seo:guides")).status_code, 200)

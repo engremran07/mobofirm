@@ -1,6 +1,7 @@
+"""Tests for auto tag approval."""
+
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -8,11 +9,14 @@ from django.utils import timezone
 from apps.blog.models import Post, PostStatus
 from apps.tags.models import Tag
 from apps.tags.services.heuristics import auto_tag_post
+from apps.users.models import CustomUser
 
 
 class AutomatedTagApprovalTests(TestCase):
+    """Automated tag approval tests."""
+
     def setUp(self):
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="tag-author",
             email="tag-author@example.com",
             password="test-password",
@@ -29,6 +33,7 @@ class AutomatedTagApprovalTests(TestCase):
         return_value=[{"name": "Unreviewed topic", "normalized": "unreviewed topic"}],
     )
     def test_unreviewed_tag_awaits_staff_approval_and_is_not_attached(self, _suggest):
+        """Unreviewed tag awaits staff approval and is not attached."""
         attached = auto_tag_post(self.post, allow_create=True)
         tag = Tag.objects.get(slug="unreviewed-topic")
 
@@ -42,6 +47,7 @@ class AutomatedTagApprovalTests(TestCase):
         return_value=[{"name": "Reviewed topic", "normalized": "reviewed topic"}],
     )
     def test_curated_tag_is_attached(self, _suggest):
+        """Curated tag is attached."""
         tag = Tag.objects.create(
             name="Reviewed topic",
             normalized_name="reviewed topic",
@@ -55,6 +61,7 @@ class AutomatedTagApprovalTests(TestCase):
         self.assertEqual(list(self.post.tags.all()), [tag])
 
     def test_public_tag_surfaces_hide_unreviewed_suggestions(self):
+        """Public tag surfaces hide unreviewed suggestions."""
         tag = Tag.objects.create(
             name="Pending public tag",
             normalized_name="pending public tag",
@@ -73,6 +80,7 @@ class AutomatedTagApprovalTests(TestCase):
         self.assertEqual(detail.status_code, 404)
 
     def test_published_blog_pages_render_only_curated_tags(self):
+        """Published blog pages render only curated tags."""
         pending = Tag.objects.create(
             name="Pending article tag",
             normalized_name="pending article tag",

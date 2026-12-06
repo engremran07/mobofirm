@@ -1,3 +1,5 @@
+"""Determine MFA requirements and manage user multi-factor authentication."""
+
 from __future__ import annotations
 
 from django.conf import settings

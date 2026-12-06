@@ -10,7 +10,11 @@
       --mf-border: var(--mf-print-border);
     }
 
-    body { color: var(--mf-black); font-size: 11pt; background: var(--mf-white); }
+    body {
+      color: var(--mf-black);
+      font-size: 11pt;
+      background: var(--mf-white);
+    }
 
     .app-sidebar,
     .app-header,
@@ -37,16 +41,28 @@
     .c-table-wrap { box-shadow: none; }
 
     .c-cl-results,
-    .c-table-wrap { max-block-size: none; overflow: visible; }
+    .c-table-wrap {
+      max-block-size: none;
+      overflow: visible;
+    }
 
     .c-table thead { display: table-header-group; }
-    .c-table thead th { position: static; background: var(--mf-print-soft); }
+
+    .c-table thead th {
+      position: static;
+      background: var(--mf-print-soft);
+    }
+
     .c-table tr,
     .c-card,
     .c-timeline__item { break-inside: avoid; }
 
     .c-tabs__panel[hidden] { display: block !important; }
-    .u-print-links a[href]::after { content: " (" attr(href) ")"; font-size: 0.85em; }
+
+    .u-print-links a[href]::after {
+      content: " (" attr(href) ")";
+      font-size: 0.85em;
+    }
   }
 
   @media (forced-colors: active) {

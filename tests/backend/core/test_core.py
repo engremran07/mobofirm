@@ -1,21 +1,27 @@
+"""Tests for core."""
+
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.core.management.base import CommandError
 from django.test import TestCase
 from django.utils import timezone
 
 from apps.core.management.commands.cleanup_old_data import Command
 from apps.firmwares.models import DownloadSession, DownloadToken, OfficialFirmware
+from apps.users.models import CustomUser
 
 
 class CleanupOldDataCommandTests(TestCase):
+    """Cleanup old data command tests."""
+
     def test_cleanup_rejects_non_positive_retention_period(self):
+        """Cleanup rejects non positive retention period."""
         with self.assertRaises(CommandError):
             Command().handle(days=0, dry_run=False)
 
     def test_download_session_cleanup_is_scoped_and_dry_run_is_non_destructive(self):
-        user = get_user_model().objects.create_user(
+        """Download session cleanup is scoped and dry run is non destructive."""
+        user = CustomUser.objects.create_user(
             username="cleanup_user",
             email="cleanup@example.com",
             password="Complex-test-password-123!",

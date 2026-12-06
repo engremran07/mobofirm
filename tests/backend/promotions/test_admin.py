@@ -25,15 +25,17 @@ from apps.promotions.models import (
 DIALOG = {"_form_submitted": "on"}
 
 
-@pytest.fixture
-def root(staff: Any) -> Client:
+@pytest.fixture(name="root")
+def fixture_root(staff: Any) -> Client:
     # Dialogs submit through HTMX, which is answered with an HX-Redirect header.
+    """Provide root."""
     client = Client(headers={"HX-Request": "true"})
     client.force_login(staff)
     return client
 
 
 def promotion_form(**overrides: Any) -> dict[str, Any]:
+    """Return promotion form."""
     data: dict[str, Any] = {
         "name": "Credits gift",
         "slug": "credits-gift",
@@ -70,12 +72,14 @@ def promotion_form(**overrides: Any) -> dict[str, Any]:
     "name", ["promotion", "promotiongrant", "promotionprogress", "promotionlog"]
 )
 def test_every_promotion_model_changelist_loads(root: Client, name: str) -> None:
+    """Every promotion model changelist loads."""
     assert root.get(reverse(f"admin:promotions_{name}_changelist")).status_code == 200
 
 
 def test_the_add_form_loads_for_promotions_and_is_closed_for_workflow_records(
     root: Client,
 ) -> None:
+    """The add form loads for promotions and is closed for workflow records."""
     assert root.get(reverse("admin:promotions_promotion_add")).status_code == 200
     for name in ("promotiongrant", "promotionprogress", "promotionlog"):
         assert root.get(reverse(f"admin:promotions_{name}_add")).status_code == 403
@@ -84,6 +88,7 @@ def test_the_add_form_loads_for_promotions_and_is_closed_for_workflow_records(
 def test_the_change_page_has_every_tab_and_the_analytics(
     root: Client, make_promotion: Any, user: Any
 ) -> None:
+    """The change page has every tab and the analytics."""
     promotion = make_promotion()
     claim(user, promotion)
 
@@ -108,6 +113,7 @@ def test_the_change_page_has_every_tab_and_the_analytics(
 def test_staff_can_create_a_draft_and_become_its_creator(
     root: Client, staff: Any
 ) -> None:
+    """Staff can create a draft and become its creator."""
     response = root.post(reverse("admin:promotions_promotion_add"), promotion_form())
 
     assert response.status_code == 302
@@ -120,6 +126,7 @@ def test_staff_can_create_a_draft_and_become_its_creator(
 def test_an_incomplete_earn_promotion_is_rejected_with_a_clear_error(
     root: Client,
 ) -> None:
+    """An incomplete earn promotion is rejected with a clear error."""
     response = root.post(
         reverse("admin:promotions_promotion_add"),
         promotion_form(
@@ -133,12 +140,14 @@ def test_an_incomplete_earn_promotion_is_rejected_with_a_clear_error(
 
 
 def action_url(name: str, promotion: Promotion) -> str:
+    """Return action URL."""
     return reverse(f"admin:promotions_promotion_{name}", args=[promotion.pk])
 
 
 def test_the_lifecycle_dialogs_schedule_start_and_end(
     root: Client, make_promotion: Any
 ) -> None:
+    """The lifecycle dialogs schedule start and end."""
     later = make_promotion(live=False, starts_at=timezone.now() + timedelta(days=3))
 
     assert root.get(action_url("schedule_promotion", later)).status_code == 200
@@ -168,6 +177,7 @@ def test_the_lifecycle_dialogs_schedule_start_and_end(
 def test_an_invalid_promotion_cannot_be_started_and_says_why(
     root: Client, make_promotion: Any
 ) -> None:
+    """An invalid promotion cannot be started and says why."""
     promotion = make_promotion(
         PromotionKind.DISCOUNTED_PACKAGE,
         live=False,
@@ -183,6 +193,7 @@ def test_an_invalid_promotion_cannot_be_started_and_says_why(
 
 
 def test_duplicate_makes_a_draft_copy(root: Client, make_promotion: Any) -> None:
+    """Duplicate makes a draft copy."""
     promotion = make_promotion()
 
     response = root.post(action_url("duplicate_promotion", promotion), DIALOG)
@@ -195,6 +206,7 @@ def test_duplicate_makes_a_draft_copy(root: Client, make_promotion: Any) -> None
 def test_dialog_actions_need_the_change_permission(
     make_promotion: Any, make_user: Any
 ) -> None:
+    """Dialog actions need the change permission."""
     viewer = make_user("viewer", staff=False)
     viewer.is_staff = True
     viewer.save()
@@ -213,6 +225,7 @@ def test_dialog_actions_need_the_change_permission(
 def test_a_running_promotion_cannot_be_deleted_but_an_ended_one_can(
     root: Client, make_promotion: Any
 ) -> None:
+    """A running promotion cannot be deleted but an ended one can."""
     promotion = make_promotion()
     url = reverse("admin:promotions_promotion_delete", args=[promotion.pk])
 
@@ -223,6 +236,7 @@ def test_a_running_promotion_cannot_be_deleted_but_an_ended_one_can(
 
 def test_the_navigation_group_lists_the_campaign_models(root: Client) -> None:
     # A full page (not the HTMX fragment) carries the sidebar.
+    """The navigation group lists the campaign models."""
     html = root.get(reverse("admin:index"), headers={"HX-Request": "false"}).content
     text = html.decode()
 
@@ -232,6 +246,7 @@ def test_the_navigation_group_lists_the_campaign_models(root: Client) -> None:
 def test_the_dashboard_shows_the_campaign_kpi(
     root: Client, make_promotion: Any
 ) -> None:
+    """The dashboard shows the campaign kpi."""
     make_promotion()
     invalidate_metrics()
 

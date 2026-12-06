@@ -1,9 +1,13 @@
+"""Tests for fetcher."""
+
 from __future__ import annotations
 
+import http.client
 import http.server
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any, cast
 
 import pytest
 
@@ -23,6 +27,8 @@ PUBLIC_IP = "93.184.216.34"
 
 
 class FakeResponse:
+    """Fake response used by these tests."""
+
     def __init__(self, status=200, headers=None, body=b"", chunk=65536):
         self.status = status
         self._headers = {"Content-Type": "text/html; charset=utf-8", **(headers or {})}
@@ -30,18 +36,24 @@ class FakeResponse:
         self._chunk = chunk
 
     def getheaders(self):
+        """Return getheaders."""
         return list(self._headers.items())
 
     def read(self, amount):
+        """Read."""
         data, self._body = self._body[:amount], self._body[amount:]
         return data
 
 
 class FakeConnection:
+    """Fake connection used by these tests."""
+
     def __init__(self, log, script, host, ip):
         self.log, self.script, self.host, self.ip = log, script, host, ip
 
     def request(self, method, path, body=None, headers=None):
+        """Request."""
+        del body  # requested for its side effect
         self.log.append(
             {
                 "host": self.host,
@@ -53,10 +65,11 @@ class FakeConnection:
         )
 
     def getresponse(self):
+        """Return getresponse."""
         return self.script[self.host].pop(0)
 
     def close(self):
-        pass
+        """Close."""
 
 
 class Network:
@@ -69,16 +82,26 @@ class Network:
         self.lookups = []
 
     def resolver(self, host, port):
+        """Return resolver."""
+        del port  # requested for its side effect
         self.lookups.append(host)
         answer = self.dns[host]
         if isinstance(answer, list) and answer and isinstance(answer[0], list):
             return answer[min(len(self.lookups) - 1, len(answer) - 1)]
         return answer
 
-    def connect(self, scheme, host, ip, port, timeout):
-        return FakeConnection(self.log, self.script, host, ip)
+    def connect(
+        self, scheme: str, host: str, ip: str, port: int, timeout: float
+    ) -> http.client.HTTPConnection:
+        """Return connect."""
+        del scheme, port, timeout
+        # A scripted stand-in for the connection the fetcher drives.
+        return cast(
+            http.client.HTTPConnection, FakeConnection(self.log, self.script, host, ip)
+        )
 
     def fetcher(self, **policy):
+        """Return fetcher."""
         return SafeFetcher(
             policy=FetchPolicy(**policy),
             resolver=self.resolver,
@@ -87,6 +110,7 @@ class Network:
 
 
 def test_scheme_credentials_and_port_are_validated():
+    """Scheme credentials and port are validated."""
     fetcher = Network({}).fetcher()
     for url in (
         "file:///etc/passwd",
@@ -124,6 +148,7 @@ def test_scheme_credentials_and_port_are_validated():
     ],
 )
 def test_non_public_literal_addresses_are_refused_before_any_connection(address):
+    """Non public literal addresses are refused before any connection."""
     network = Network({})
     host = f"[{address}]" if ":" in address else address
 
@@ -134,6 +159,7 @@ def test_non_public_literal_addresses_are_refused_before_any_connection(address)
 
 
 def test_public_address_helper_accepts_global_unicast_only():
+    """Public address helper accepts global unicast only."""
     import ipaddress
 
     assert not is_blocked_address(ipaddress.ip_address(PUBLIC_IP))
@@ -142,6 +168,7 @@ def test_public_address_helper_accepts_global_unicast_only():
 
 
 def test_hostname_resolving_to_private_or_mixed_addresses_is_blocked():
+    """Hostname resolving to private or mixed addresses is blocked."""
     network = Network(
         {"internal.example": ["10.0.0.7"], "mixed.example": [PUBLIC_IP, "127.0.0.1"]}
     )
@@ -155,6 +182,7 @@ def test_hostname_resolving_to_private_or_mixed_addresses_is_blocked():
 
 def test_dns_rebinding_cannot_change_the_pinned_address():
     # The first answer is public; any second lookup would be private.
+    """DNS rebinding cannot change the pinned address."""
     network = Network(
         {"rebind.example": [[PUBLIC_IP], ["127.0.0.1"]]},
         {"rebind.example": [FakeResponse(body=b"ok")]},
@@ -168,6 +196,7 @@ def test_dns_rebinding_cannot_change_the_pinned_address():
 
 
 def test_every_redirect_hop_is_revalidated():
+    """Every redirect hop is revalidated."""
     network = Network(
         {"a.example": [PUBLIC_IP], "internal.example": ["10.0.0.9"]},
         {
@@ -194,6 +223,7 @@ def test_every_redirect_hop_is_revalidated():
     ],
 )
 def test_redirects_to_private_or_unsafe_targets_are_refused(location):
+    """Redirects to private or unsafe targets are refused."""
     network = Network(
         {"a.example": [PUBLIC_IP]},
         {"a.example": [FakeResponse(301, {"Location": location})]},
@@ -204,6 +234,7 @@ def test_redirects_to_private_or_unsafe_targets_are_refused(location):
 
 
 def test_redirect_loops_are_bounded():
+    """Redirect loops are bounded."""
     network = Network(
         {"a.example": [PUBLIC_IP]},
         {"a.example": [FakeResponse(302, {"Location": "/again"}) for _ in range(10)]},
@@ -214,6 +245,7 @@ def test_redirect_loops_are_bounded():
 
 
 def test_redirects_are_followed_and_recorded():
+    """Redirects are followed and recorded."""
     network = Network(
         {"a.example": [PUBLIC_IP], "b.example": [PUBLIC_IP]},
         {
@@ -230,6 +262,7 @@ def test_redirects_are_followed_and_recorded():
 
 
 def test_cookies_and_authorization_are_not_forwarded_by_default():
+    """Cookies and authorization are not forwarded by default."""
     network = Network(
         {"a.example": [PUBLIC_IP]}, {"a.example": [FakeResponse(), FakeResponse()]}
     )
@@ -252,6 +285,7 @@ def test_cookies_and_authorization_are_not_forwarded_by_default():
 
 
 def test_host_allow_list_is_enforced_on_every_hop():
+    """Host allow list is enforced on every hop."""
     network = Network(
         {"a.example": [PUBLIC_IP], "b.example": [PUBLIC_IP]},
         {"a.example": [FakeResponse(302, {"Location": "http://b.example/"})]},
@@ -264,6 +298,7 @@ def test_host_allow_list_is_enforced_on_every_hop():
 
 
 def test_response_size_limits_apply_to_declared_and_streamed_bodies():
+    """Response size limits apply to declared and streamed bodies."""
     network = Network(
         {"a.example": [PUBLIC_IP]},
         {
@@ -282,6 +317,7 @@ def test_response_size_limits_apply_to_declared_and_streamed_bodies():
 
 
 def test_binary_content_types_are_not_downloaded():
+    """Binary content types are not downloaded."""
     network = Network(
         {"a.example": [PUBLIC_IP]},
         {
@@ -297,6 +333,7 @@ def test_binary_content_types_are_not_downloaded():
 
 
 def test_total_time_budget_is_enforced():
+    """Total time budget is enforced."""
     ticks = iter(range(0, 1000, 20))
     network = Network(
         {"a.example": [PUBLIC_IP]}, {"a.example": [FakeResponse(body=b"z" * 200000)]}
@@ -313,6 +350,7 @@ def test_total_time_budget_is_enforced():
 
 
 def test_concurrency_cap_rejects_instead_of_queueing_forever():
+    """Concurrency cap rejects instead of queueing forever."""
     network = Network({"a.example": [PUBLIC_IP]}, {"a.example": [FakeResponse()]})
     fetcher = network.fetcher(max_concurrent=1, total_timeout=0.05)
     slot = fetcher._semaphore(1, None)
@@ -325,6 +363,8 @@ def test_concurrency_cap_rejects_instead_of_queueing_forever():
 
 
 def test_dns_failures_surface_as_fetch_errors():
+    """DNS failures surface as fetch errors."""
+
     def failing(host, port):
         raise FetchError("DNS resolution failed")
 
@@ -334,6 +374,7 @@ def test_dns_failures_surface_as_fetch_errors():
 
 @contextmanager
 def local_server(handler_class) -> Iterator[int]:
+    """Return local server."""
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -346,10 +387,11 @@ def local_server(handler_class) -> Iterator[int]:
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
+    def log_message(self, *args: Any, **kwargs: Any) -> None:
+        """Keep the test server quiet."""
 
     def do_GET(self):
+        """Return do GET."""
         if self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/page")
@@ -371,6 +413,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 
 def test_real_socket_fetch_is_blocked_unless_private_networks_are_enabled():
+    """Real socket fetch is blocked unless private networks are enabled."""
     with local_server(_Handler) as port:
         with pytest.raises(BlockedDestination):
             SafeFetcher(policy=FetchPolicy()).fetch(f"http://127.0.0.1:{port}/page")

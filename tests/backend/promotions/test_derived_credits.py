@@ -15,6 +15,7 @@ pytestmark = pytest.mark.django_db
 
 
 def set_rate(rate: int) -> None:
+    """Set rate."""
     cfg = WalletSettings.get_solo()
     cfg.credits_per_currency = rate
     cfg.save()
@@ -23,6 +24,7 @@ def set_rate(rate: int) -> None:
 def test_a_dollar_only_discount_derives_its_credits_from_the_rate(
     make_promotion: Any, premium: Any, user: Any
 ) -> None:
+    """A dollar only discount derives its credits from the rate."""
     premium.credit_price_override = None
     premium.save()
     set_rate(10)
@@ -46,6 +48,7 @@ def test_a_dollar_only_discount_derives_its_credits_from_the_rate(
 def test_a_fixed_package_credit_price_scales_with_the_dollar_discount(
     make_promotion: Any, premium: Any, user: Any
 ) -> None:
+    """A fixed package credit price scales with the dollar discount."""
     premium.credit_price_override = 90
     premium.save()
     make_promotion(
@@ -63,6 +66,7 @@ def test_a_fixed_package_credit_price_scales_with_the_dollar_discount(
 def test_an_explicit_promotional_credit_price_wins(
     make_promotion: Any, premium: Any, user: Any
 ) -> None:
+    """An explicit promotional credit price wins."""
     make_promotion(
         PromotionKind.DISCOUNTED_PACKAGE,
         target_package=premium,

@@ -1,3 +1,5 @@
+"""Tests for deterministic suggestions migration."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -8,6 +10,8 @@ from django.test import TransactionTestCase
 
 
 class DeterministicSuggestionsMigrationTests(TransactionTestCase):
+    """Deterministic suggestions migration tests."""
+
     migrate_from: ClassVar[tuple[tuple[str, str], ...]] = (
         ("tags", "0006_automation_setting_help"),
     )
@@ -16,6 +20,7 @@ class DeterministicSuggestionsMigrationTests(TransactionTestCase):
     )
 
     def migrate(self, target):
+        """Migrate."""
         executor = MigrationExecutor(connection)
         executor.migrate(target)
         return executor.loader.project_state(target).apps
@@ -25,6 +30,7 @@ class DeterministicSuggestionsMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_suggestion_fields_and_setting_keep_existing_values(self):
+        """Suggestion fields and setting keep existing values."""
         old_apps = self.migrate(self.migrate_from)
         old_tag = old_apps.get_model("tags", "Tag")
         old_settings = old_apps.get_model("tags", "TagsSettings")

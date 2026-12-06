@@ -39,6 +39,7 @@ def test_codes_are_trimmed_upper_cased_and_joined(raw, expected):
 
 
 def test_model_codes_are_normalized_and_deduplicated_in_first_seen_order():
+    """Model codes are normalized and deduplicated in first seen order."""
     assert normalize_variant_codes(
         [" sm-s928b ", "SM-S928U", "sm-s928b", "", None]
     ) == ["SM-S928B", "SM-S928U"]
@@ -85,6 +86,7 @@ class TestVariantModel:
     """Codes are normalised on save and unique per model ignoring case."""
 
     def test_model_slug_defaults_to_primary_code_and_falls_back_to_name(self, catalog):
+        """Model slug defaults to primary code and falls back to name."""
         coded = Model.objects.create(
             brand=catalog.brand,
             name="Galaxy S24",
@@ -105,6 +107,7 @@ class TestVariantModel:
         assert uncoded.slug == "galaxy-s24"
 
     def test_model_slug_is_regenerated_when_blank_and_saved_partially(self, catalog):
+        """Model slug is regenerated when blank and saved partially."""
         model = Model.objects.create(
             brand=catalog.brand,
             name="Galaxy S24",
@@ -127,6 +130,7 @@ class TestVariantModel:
         assert variant.model_code == "AI2401_A"
 
     def test_model_variant_codes_follow_model_and_variant_codes(self, catalog):
+        """Model variant codes follow model and variant codes."""
         catalog.model.model_code = "sm-a"
         catalog.model.model_codes = ["sm-b", "SM-A"]
         catalog.model.save(update_fields={"model_code", "model_codes"})
@@ -144,6 +148,7 @@ class TestVariantModel:
         assert catalog.model.all_model_codes_display == "SM-A, SM-B"
 
     def test_active_model_rejects_codes_claimed_by_another_active_model(self, catalog):
+        """Active model rejects codes claimed by another active model."""
         Model.objects.create(
             brand=catalog.brand,
             name="Other Phone",
@@ -161,6 +166,7 @@ class TestVariantModel:
             candidate.full_clean()
 
     def test_model_code_claims_ignore_inactive_models_and_other_brands(self, catalog):
+        """Model code claims ignore inactive models and other brands."""
         Model.objects.create(
             brand=catalog.brand,
             name="Retired Phone",
@@ -190,6 +196,7 @@ class TestVariantModel:
         ).full_clean()
 
     def test_variant_clean_rejects_a_code_owned_by_another_active_model(self, catalog):
+        """Variant clean rejects a code owned by another active model."""
         Model.objects.create(
             brand=catalog.brand,
             name="Other Phone",

@@ -34,14 +34,17 @@ def console_branding(request: HttpRequest) -> dict[str, Any]:
 
 
 def site_title(request: HttpRequest) -> str:
+    """Return the localized operations title using the configured site header."""
     return _("%(name)s operations") % {"name": get_site_settings().site_header}
 
 
 def site_header(request: HttpRequest) -> str:
+    """Return the configured site header for the console shell."""
     return get_site_settings().site_header
 
 
 def site_subheader(request: HttpRequest) -> str:
+    """Return the localized subheader shown in the operations console."""
     return _("Operations console")
 
 
@@ -52,10 +55,12 @@ def site_version(request: HttpRequest) -> str:
 
 
 def site_url(request: HttpRequest) -> str:
+    """Return the public home URL used by console branding."""
     return reverse("home")
 
 
 def health_url(request: HttpRequest) -> str:
+    """Return the readiness URL shown in the console."""
     return reverse("health-ready")
 
 
@@ -68,6 +73,7 @@ def site_icon(request: HttpRequest) -> dict[str, str] | None:
 
 
 def favicons(request: HttpRequest) -> list[dict[str, str]]:
+    """Return the configured favicon descriptor, or an empty list."""
     url = get_site_settings().favicon_url
     return [{"rel": "icon", "href": url}] if url else []
 

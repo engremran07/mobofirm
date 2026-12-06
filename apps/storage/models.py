@@ -1,7 +1,9 @@
+"""Storage location and verification records for firmware files."""
+
 from __future__ import annotations
 
 import uuid
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
@@ -32,6 +34,10 @@ class FirmwareStorageLocation(models.Model):
     firmware = GenericForeignKey("content_type", "object_id")
 
     provider = models.CharField(max_length=20, choices=providers.PROVIDER_CHOICES)
+    if TYPE_CHECKING:
+
+        def get_provider_display(self) -> str: ...
+
     relative_path = models.CharField(
         max_length=500,
         blank=True,
@@ -50,6 +56,10 @@ class FirmwareStorageLocation(models.Model):
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     last_verified_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=255, blank=True, default="")
 

@@ -67,6 +67,7 @@ F = FirmwarePackageFormat
 
 @pytest.fixture(autouse=True)
 def stage(settings):
+    """Provide stage."""
     with tempfile.TemporaryDirectory() as directory:
         settings.FIRMWARE_STORAGE_ROOT = Path(directory)
         yield
@@ -93,15 +94,18 @@ def device_factory(request):
 
 
 def client_for(user):
+    """Return client for."""
     client = Client()
     client.force_login(user)
     return client
 
 
 def pending_for(model, package_format, **extra):
+    """Return pending for."""
     return PendingFirmware(
         original_file_name="build.zip",
         stored_file_path="/f/build.zip",
+        file_size=1024,
         uploaded_model=model,
         uploaded_brand=model.brand,
         package_format=package_format,
@@ -110,7 +114,10 @@ def pending_for(model, package_format, **extra):
 
 
 class TestAllowList:
+    """Allow list tests."""
+
     def test_only_phone_and_tablet_vendors_are_supported(self):
+        """Only phone and tablet vendors are supported."""
         assert set(SUPPORTED_CHIPSET_VENDORS) == {
             "MediaTek",
             "Qualcomm",
@@ -121,13 +128,35 @@ class TestAllowList:
             "Rockchip",
             "Allwinner",
             "Apple",
+            "ASR Microelectronics",
+            "Broadcom",
+            "Intel",
+            "LG",
+            "Marvell",
+            "NVIDIA",
+            "Pinecone",
+            "SmarterSilicon",
+            "ST-Ericsson",
+            "Texas Instruments",
+            "WonderMedia",
+            "XRing",
         }
 
     @pytest.mark.django_db
     @pytest.mark.parametrize(
-        "raw", ["Intel Atom Z3560", "Intel Core i5", "Acme X1 Pro", "Nvidia Tegra X1"]
+        "raw",
+        [
+            "Intel Core i5",
+            "Intel i7-5200U",
+            "Intel N6211",
+            "Amlogic S905X",
+            "Realtek RTD1295",
+            "NXP i.MX8M-Mini",
+            "Acme X1 Pro",
+        ],
     )
     def test_other_vendors_never_resolve_to_a_chipset(self, raw):
+        """Other vendors never resolve to a chipset."""
         assert normalize_chipset(raw) is None
         assert resolve_chipset(raw) is None
         assert not Chipset.objects.exists()
@@ -152,11 +181,13 @@ class TestAllowList:
         ],
     )
     def test_vendor_and_family_are_normalised(self, raw, vendor, family):
+        """Vendor and family are normalised."""
         normalized = normalize_chipset(raw)
         assert normalized is not None
         assert (normalized.vendor, normalized.family) == (vendor, family)
 
     def test_the_allwinner_t_series_is_not_a_unisoc_part(self):
+        """The allwinner t series is not a unisoc part."""
         allwinner = normalize_chipset("Allwinner T507")
         unisoc = normalize_chipset("Unisoc T606")
         assert allwinner is not None and unisoc is not None
@@ -168,15 +199,28 @@ class TestAllowList:
             ("RDA", "Unisoc"),
             ("Spreadtrum", "Unisoc"),
             ("Apple", "Apple"),
-            ("Intel", ""),
+            ("Intel", "Intel"),
         ],
     )
     def test_vendor_aliases(self, label, expected):
+        """Vendor aliases."""
         assert canonical_vendor(label) == expected
 
-    def test_the_seed_catalogue_covers_every_allowed_vendor_and_only_those(self):
+    def test_the_seed_catalogue_uses_only_allowed_vendors(self):
+        """The seed catalogue uses only allowed vendors."""
         vendors = {chip.vendor for chip in CHIPSETS}
-        assert vendors == set(SUPPORTED_CHIPSET_VENDORS)
+        assert vendors <= set(SUPPORTED_CHIPSET_VENDORS)
+        assert vendors == {
+            "MediaTek",
+            "Qualcomm",
+            "Samsung",
+            "Unisoc",
+            "HiSilicon",
+            "Google",
+            "Rockchip",
+            "Allwinner",
+            "Apple",
+        }
         names = {chip.name for chip in CHIPSETS if chip.vendor == "Allwinner"}
         assert {"A133", "A523", "T507"} <= names
         assert any(chip.family == "RDA" for chip in CHIPSETS)
@@ -185,6 +229,8 @@ class TestAllowList:
 
 
 class TestFormatsByVendor:
+    """Formats by vendor tests."""
+
     @pytest.mark.parametrize(
         ("vendor", "expected"),
         [
@@ -202,13 +248,40 @@ class TestFormatsByVendor:
     def test_each_vendor_offers_its_own_format_and_the_generic_ones(
         self, vendor, expected
     ):
+        """Each vendor offers its own format and the generic ones."""
         allowed = set(allowed_formats(vendor))
         assert expected <= allowed
         assert set(GENERIC_FORMATS) <= allowed
         assert F.UNKNOWN in allowed
         assert VENDOR_PROFILES[vendor].default in expected
 
+    @pytest.mark.parametrize(
+        "vendor",
+        [
+            "ASR Microelectronics",
+            "Broadcom",
+            "Intel",
+            "LG",
+            "Marvell",
+            "NVIDIA",
+            "Pinecone",
+            "SmarterSilicon",
+            "ST-Ericsson",
+            "Texas Instruments",
+            "WonderMedia",
+            "XRing",
+        ],
+    )
+    def test_new_phone_tablet_vendors_use_generic_formats(self, vendor):
+        """New phone tablet vendors use generic formats."""
+        assert default_format(vendor) == F.UNKNOWN
+        assert set(allowed_formats(vendor)) == set(GENERIC_FORMATS) | {
+            F.UNKNOWN,
+            F.SERVICE_PACKAGE,
+        }
+
     def test_vendor_formats_do_not_leak_to_other_vendors(self):
+        """Vendor formats do not leak to other vendors."""
         assert F.SCATTER_FIRMWARE not in allowed_formats("Qualcomm")
         assert F.QFIL_PACKAGE not in allowed_formats("MediaTek")
         assert F.APPLE_IPSW not in allowed_formats("MediaTek")
@@ -216,18 +289,22 @@ class TestFormatsByVendor:
         assert F.PAC_PACKAGE not in allowed_formats("Apple")
 
     def test_an_unknown_chipset_allows_every_format(self):
+        """An unknown chipset allows every format."""
         assert set(allowed_formats("")) == set(F.values)
 
     def test_samsung_devices_use_odin_whatever_the_soc(self):
+        """Samsung devices use odin whatever the soc."""
         assert F.ODIN_PACKAGE in allowed_formats("Qualcomm", "samsung")
         assert default_format("Qualcomm", "samsung") == F.ODIN_PACKAGE
         assert F.ODIN_PACKAGE not in allowed_formats("Qualcomm", "xiaomi")
 
     def test_apple_brand_alone_selects_the_apple_formats(self):
+        """Apple brand alone selects the apple formats."""
         assert F.APPLE_IPSW in allowed_formats("", "apple")
         assert default_format("", "apple") == F.APPLE_IPSW
 
     def test_choices_start_with_not_specified_and_keep_the_stored_values(self):
+        """Choices start with not specified and keep the stored values."""
         choices = format_choices("MediaTek")
         assert choices[0][0] == F.UNKNOWN
         assert choices[1][0] == F.SCATTER_FIRMWARE
@@ -235,6 +312,8 @@ class TestFormatsByVendor:
         assert F.SERVICE_PACKAGE.value == "service_package"
 
     def test_formats_map_to_their_flashing_tools(self):
+        """Formats map to their flashing tools."""
+
         def slug_of(package_format):
             tool = tool_for_format(package_format)
             assert tool is not None
@@ -260,7 +339,10 @@ class TestFormatsByVendor:
 
 @pytest.mark.django_db
 class TestValidation:
+    """Validation tests."""
+
     def test_scatter_is_rejected_for_a_qualcomm_model(self, device):
+        """Scatter is rejected for a qualcomm model."""
         _, model = device("Acme", "Qualcomm Snapdragon 680")
 
         with pytest.raises(ValidationError) as error:
@@ -270,20 +352,24 @@ class TestValidation:
         assert "Qualcomm" in message and "QFIL" in message
 
     def test_qfil_is_accepted_for_a_qualcomm_model(self, device):
+        """Qfil is accepted for a qualcomm model."""
         _, model = device("Acme", "Qualcomm Snapdragon 680")
         pending_for(model, F.QFIL_PACKAGE).clean()
         pending_for(model, F.FASTBOOT_ROM).clean()
 
     def test_scatter_is_accepted_for_a_mediatek_model(self, device):
+        """Scatter is accepted for a mediatek model."""
         _, model = device("Acme", "MediaTek Helio G99")
         pending_for(model, F.SCATTER_FIRMWARE).clean()
 
     def test_qfil_is_rejected_for_a_mediatek_model(self, device):
+        """Qfil is rejected for a mediatek model."""
         _, model = device("Acme", "MediaTek Helio G99")
         with pytest.raises(ValidationError):
             pending_for(model, F.QFIL_PACKAGE).clean()
 
     def test_the_chipset_row_of_the_model_decides(self, device):
+        """The chipset row of the model decides."""
         _, model = device("Acme", "")
         model.chipset_ref = create_chipset_record(
             vendor="Allwinner", name="A133", slug="allwinner-a133"
@@ -294,6 +380,7 @@ class TestValidation:
             pending_for(model, F.PAC_PACKAGE).clean()
 
     def test_allwinner_and_rda_text_normalise_to_their_vendor_formats(self, device):
+        """Allwinner and rda text normalise to their vendor formats."""
         _, allwinner = device("Boardco", "Allwinner A133")
         _, rda = device("Featureco", "RDA Microelectronics RDA8810PL")
         pending_for(allwinner, F.ALLWINNER_IMG).clean()
@@ -302,6 +389,7 @@ class TestValidation:
             pending_for(rda, F.ALLWINNER_IMG).clean()
 
     def test_apple_ipsw_is_accepted_and_android_formats_are_rejected(self, device):
+        """Apple ipsw is accepted and android formats are rejected."""
         _, model = device("Apple", "Apple A17 Pro")
         pending_for(model, F.APPLE_IPSW).clean()
         pending_for(model, F.APPLE_OTA).clean()
@@ -309,20 +397,24 @@ class TestValidation:
             pending_for(model, F.SCATTER_FIRMWARE).clean()
 
     def test_ipsw_is_rejected_for_an_android_model(self, device):
+        """Ipsw is rejected for an android model."""
         _, model = device("Acme", "MediaTek Helio G99")
         with pytest.raises(ValidationError):
             pending_for(model, F.APPLE_IPSW).clean()
 
     def test_unknown_and_service_formats_stay_valid_everywhere(self, device):
+        """Unknown and service formats stay valid everywhere."""
         _, model = device("Acme", "Qualcomm Snapdragon 680")
         pending_for(model, F.UNKNOWN).clean()
         pending_for(model, F.SERVICE_PACKAGE).clean()
 
     def test_the_firmware_record_validates_like_the_pending_upload(self, device):
+        """The firmware record validates like the pending upload."""
         brand, model = device("Acme", "Qualcomm Snapdragon 680")
         firmware = OfficialFirmware(
             original_file_name="x.zip",
             stored_file_path="/f/x.zip",
+            file_size=1024,
             brand=brand,
             model=model,
             package_format=F.SCATTER_FIRMWARE,
@@ -334,6 +426,7 @@ class TestValidation:
     def test_upload_service_rejects_the_wrong_format_before_storing_a_file(
         self, device, settings
     ):
+        """Upload service rejects the wrong format before storing a file."""
         brand, model = device("Acme", "Qualcomm Snapdragon 680")
         with pytest.raises(ValueError, match="Qualcomm"):
             handle_upload(
@@ -350,6 +443,7 @@ class TestValidation:
         assert not PendingFirmware.objects.exists()
 
     def test_external_submission_rejects_the_wrong_format(self, device):
+        """External submission rejects the wrong format."""
         brand, model = device("Acme", "MediaTek Helio G99")
         with pytest.raises(ValueError, match="MediaTek"):
             submit_external_firmware(
@@ -359,16 +453,19 @@ class TestValidation:
                 uploaded_brand=brand,
                 uploaded_model=model,
                 package_format=F.QFIL_PACKAGE,
+                file_size=1024,
             )
 
     def test_approval_rejects_a_format_that_does_not_fit_the_device(
         self, device, make_user
     ):
+        """Approval rejects a format that does not fit the device."""
         brand, model = device("Acme", "Qualcomm Snapdragon 680")
         pending = PendingFirmware.objects.create(
             original_file_name="a.zip",
             source_type="external",
             external_url="https://example.com/a.zip",
+            file_size=1024,
             uploaded_brand=brand,
             uploaded_model=model,
             package_format=F.UNKNOWN,
@@ -387,9 +484,12 @@ class TestValidation:
 
 @pytest.mark.django_db
 class TestUploadFormat:
+    """Upload format tests."""
+
     def test_the_fragment_filters_the_format_select_by_the_models_chipset(
         self, make_user, device
     ):
+        """The fragment filters the format select by the models chipset."""
         _, qualcomm = device("Acme", "Qualcomm Snapdragon 680")
         _, mediatek = device("Beta", "MediaTek Helio G99")
         client = client_for(make_user("format-fragment"))
@@ -411,6 +511,7 @@ class TestUploadFormat:
         assert 'value="qfil_package"' in waiting
 
     def test_the_fragment_preselects_the_default_format(self, make_user, device):
+        """The fragment preselects the default format."""
         _, model = device("Acme", "MediaTek Helio G99")
         html = (
             client_for(make_user("format-default"))
@@ -422,6 +523,7 @@ class TestUploadFormat:
     def test_the_page_renders_the_filtered_select_for_a_preselected_model(
         self, make_user, device
     ):
+        """The page renders the filtered select for a preselected model."""
         _, model = device("Acme", "Qualcomm Snapdragon 680")
         page = client_for(make_user("format-page")).get(
             reverse("firmwares:contribute"), {"model": model.pk}
@@ -434,6 +536,7 @@ class TestUploadFormat:
     def test_a_mismatched_format_is_a_field_error_not_a_pending_upload(
         self, make_user, device
     ):
+        """A mismatched format is a field error not a pending upload."""
         brand, model = device("Acme", "Qualcomm Snapdragon 680")
         response = client_for(make_user("format-mismatch")).post(
             reverse("firmwares:upload"),
@@ -455,6 +558,7 @@ class TestUploadFormat:
         assert not PendingFirmware.objects.exists()
 
     def test_a_matching_format_is_submitted_and_redirects(self, make_user, device):
+        """A matching format is submitted and redirects."""
         brand, model = device("Acme", "Qualcomm Snapdragon 680")
         response = client_for(make_user("format-match")).post(
             reverse("firmwares:upload"),
@@ -473,6 +577,7 @@ class TestUploadFormat:
         assert PendingFirmware.objects.get().package_format == F.QFIL_PACKAGE
 
     def test_an_apple_ipsw_upload_is_accepted(self, make_user, device):
+        """An apple ipsw upload is accepted."""
         brand, model = device("Apple", "Apple A17 Pro")
         response = client_for(make_user("ipsw-uploader")).post(
             reverse("firmwares:upload"),
@@ -495,7 +600,10 @@ class TestUploadFormat:
 
 @pytest.mark.django_db
 class TestFirmwarePages:
+    """Firmware pages tests."""
+
     def test_the_detail_page_shows_the_format_and_its_tool(self, device):
+        """The detail page shows the format and its tool."""
         brand, model = device("Acme", "MediaTek Helio G99")
         category = FlashingToolCategory.objects.create(name="Chip", slug="chip-tools")
         FlashingTool.objects.create(
@@ -534,7 +642,10 @@ class TestFirmwarePages:
 
 @pytest.mark.django_db
 class TestServiceEngineeringWording:
+    """Service engineering wording tests."""
+
     def test_user_visible_labels_say_service_engineering(self):
+        """User visible labels say service engineering."""
         assert (
             EngineeringFirmware._meta.verbose_name == "Service / Engineering firmware"
         )
@@ -544,11 +655,13 @@ class TestServiceEngineeringWording:
         assert F.SERVICE_PACKAGE.label == "Service / Engineering package"
 
     def test_stored_values_and_urls_are_unchanged(self):
+        """Stored values and URLs are unchanged."""
         assert F.SERVICE_PACKAGE.value == "service_package"
         assert dict(MAIN_CATEGORIES).keys() >= {"engineering"}
         assert EngineeringFirmware._meta.db_table == "firmwares_engineeringfirmware"
 
     def test_the_browse_page_filters_by_the_unchanged_slug(self, device):
+        """The browse page filters by the unchanged slug."""
         brand, model = device("Acme", "MediaTek Helio G99")
         EngineeringFirmware.objects.create(
             original_file_name="svc.zip",
@@ -565,7 +678,10 @@ class TestServiceEngineeringWording:
 
 
 class TestApple:
+    """Apple tests."""
+
     def test_apple_tools_state_the_signed_ipsw_limit_and_no_bypass(self):
+        """Apple tools state the signed ipsw limit and no bypass."""
         apple = {tool.slug: tool for tool in TOOLS if "apple" in tool.brands}
         assert {
             "apple-finder-devices-restore",
@@ -586,6 +702,7 @@ class TestApple:
             assert "bypass tool" not in tool.name.lower()
 
     def test_apple_guides_cover_restore_dfu_recovery_configurator_and_ota(self):
+        """Apple guides cover restore dfu recovery configurator and OTA."""
         titles = " | ".join(g.title for g in GUIDES if g.brand == "apple").lower()
         for needle in (
             "finder or the apple devices app",
@@ -609,6 +726,7 @@ class TestApple:
         )
 
     def test_the_apple_brand_seed_has_ios_and_ipados_models_without_firmware(self):
+        """The apple brand seed has ios and ipados models without firmware."""
         assert APPLE_BRAND.slug == "apple"
         labels = {seed.os_label.split()[0] for seed in APPLE_BRAND.models}
         assert {"iOS", "iPadOS"} <= labels
@@ -616,6 +734,7 @@ class TestApple:
         assert any(seed.chipset.endswith("-m4") for seed in APPLE_BRAND.models)
 
     def test_android_tools_are_not_compatible_with_apple_and_vice_versa(self):
+        """Android tools are not compatible with apple and vice versa."""
         assert not is_tool_compatible("Odin", "Apple")
         assert not is_tool_compatible("SP Flash Tool", "Apple")
         assert is_tool_compatible("Finder / Apple Devices app", "Apple")
@@ -624,12 +743,14 @@ class TestApple:
         assert is_tool_compatible("SP Flash Tool", "Infinix")
 
     def test_apple_guide_tools_are_apple_tools_only(self):
+        """Apple guide tools are apple tools only."""
         tools = get_guide_tools_for_template("stock_flash", "Apple", "Apple A17 Pro")
         assert tools[0] == "Finder / Apple Devices app"
         assert "ADB & Fastboot" not in tools
         assert get_guide_tools_for_template("root", "Apple", "") == []
 
     def test_the_blog_guide_section_for_apple_names_finder_and_signed_ipsw(self):
+        """The blog guide section for apple names finder and signed ipsw."""
         html = str(blog_automation.guide_section("Apple iPhone 15 Pro", "", "Apple"))
         assert "Finder" in html and "DFU" in html
         assert "signed" in html or "signs" in html
@@ -637,6 +758,7 @@ class TestApple:
         assert "ADB" not in html
 
     def test_the_blog_guide_section_names_the_package_format_per_vendor(self):
+        """The blog guide section names the package format per vendor."""
         qualcomm = str(
             blog_automation.guide_section("Acme One", "Qualcomm Snapdragon 680", "Acme")
         )
@@ -646,8 +768,26 @@ class TestApple:
         assert "rawprogram" in qualcomm and "EDL 9008" in qualcomm
         assert "_Android_scatter.txt" in mediatek
 
+    def test_the_blog_guide_section_follows_the_oem_procedure_on_any_chipset(self):
+        """The blog guide section follows the OEM procedure on any chipset."""
+        samsung = str(
+            blog_automation.guide_section(
+                "Samsung Galaxy S23", "Qualcomm Snapdragon 8 Gen 2", "Samsung"
+            )
+        )
+        assert "Odin" in samsung and "Download mode" in samsung
+        assert "QFIL" not in samsung and "EDL" not in samsung
+        redmi = str(
+            blog_automation.guide_section(
+                "Redmi Note 13", "MediaTek Helio G99", "Redmi"
+            )
+        )
+        assert "MiFlash" in redmi and "Fastboot ROM" in redmi
+        assert "SP Flash Tool" not in redmi and "scatter" not in redmi
+
     @pytest.mark.django_db
     def test_a_non_restore_guide_is_never_generated_for_apple(self):
+        """A non restore guide is never generated for apple."""
         brand = Brand.objects.create(name="Apple", slug="apple")
         template = FlashingGuideTemplate.objects.create(
             title_template="Bypass {brand}",
@@ -658,6 +798,7 @@ class TestApple:
         assert guide_service.generate_guide_for_brand_model(template, brand) is None
 
     def test_apple_steps_describe_dfu_per_generation_and_signed_only(self):
+        """Apple steps describe dfu per generation and signed only."""
         steps = guide_service.build_standard_steps("repair", "Apple")
         assert "DFU" in steps and "iPhone 7" in steps and "iPhone 6s" in steps
         assert "Revive" in steps
@@ -668,14 +809,17 @@ class TestApple:
 
 @pytest.mark.django_db
 class TestPruneUnsupportedChipsets:
+    """Prune unsupported chipsets tests."""
+
     def make_rows(self):
+        """Make rows."""
         unused = create_chipset_record(
-            vendor="Intel", name="Atom Z3560", slug="intel-z"
+            vendor="Amlogic", name="S905X", slug="amlogic-s905x"
         )
-        used = create_chipset_record(vendor="Intel", name="Core i5", slug="intel-i5")
+        used = create_chipset_record(vendor="Amlogic", name="S905", slug="amlogic-s905")
         brand = Brand.objects.create(name="Tabco", slug="tabco")
         Model.objects.create(
-            brand=brand, name="Tab", slug="tab", chipset="Intel Core i5"
+            brand=brand, name="Tab", slug="tab", chipset="Amlogic S905"
         )
         # ``chipset`` text is not resolved for an unsupported vendor; reference it.
         Model.objects.filter(slug="tab").update(chipset_ref=used)
@@ -685,26 +829,47 @@ class TestPruneUnsupportedChipsets:
         return unused, used, supported
 
     def run(self, *args):
+        """Run."""
         out = StringIO()
         call_command("prune_unsupported_chipsets", *args, stdout=out)
         return out.getvalue()
 
     def test_dry_run_is_the_default_and_deletes_nothing(self):
+        """Dry run is the default and deletes nothing."""
         unused, used, supported = self.make_rows()
 
         output = self.run()
 
         assert "DRY RUN" in output
-        assert "Vendors outside the allow-list: Intel" in output
-        assert "Intel Atom Z3560" in output and "unreferenced" in output
+        assert "Vendors with unsupported parts: Amlogic" in output
+        assert "Amlogic S905X" in output and "unreferenced" in output
         assert "referenced by 1 models" in output
-        assert "Apple A17 Pro" not in output.split("Vendors outside")[1]
+        assert "Apple A17 Pro" not in output.split("Vendors with unsupported parts")[1]
         assert (
             Chipset.objects.filter(pk__in=[unused.pk, used.pk, supported.pk]).count()
             == 3
         )
 
+    def test_mobile_intel_parts_are_allowed_but_laptop_parts_are_reported(self):
+        """Mobile intel parts are allowed but laptop parts are reported."""
+        create_chipset_record(
+            vendor="Intel",
+            name="Atom Z2560",
+            slug="intel-atom-z2560",
+        )
+        create_chipset_record(
+            vendor="Intel",
+            name="Core i5",
+            slug="intel-core-i5",
+        )
+
+        output = self.run()
+
+        assert "Intel Core i5" in output
+        assert "Intel Atom Z2560" not in output
+
     def test_apply_deletes_only_unreferenced_unsupported_rows(self):
+        """Apply deletes only unreferenced unsupported rows."""
         unused, used, supported = self.make_rows()
 
         output = self.run("--apply")
@@ -716,19 +881,24 @@ class TestPruneUnsupportedChipsets:
         assert Model.objects.get(slug="tab").chipset_ref_id == used.pk
 
     def test_apply_is_idempotent(self):
+        """Apply is idempotent."""
         self.make_rows()
         self.run("--apply")
         output = self.run("--apply")
         assert "Deleted 0 unreferenced" in output
 
     def test_a_clean_database_reports_nothing_to_do(self):
+        """A clean database reports nothing to do."""
         create_chipset_record(vendor="Apple", name="M2", slug="apple-m2")
-        assert "No chipset rows outside the allow-list" in self.run()
+        assert "No chipset rows outside the supported catalog" in self.run()
 
 
 @pytest.mark.django_db
 class TestSeedPlatformCoverage:
+    """Seed platform coverage tests."""
+
     def test_the_full_catalogue_seeds_apple_chipsets_tools_and_brand(self):
+        """The full catalogue seeds apple chipsets tools and brand."""
         from apps.firmwares.seeding import (
             seed_brands_and_models,
             seed_chipsets,

@@ -1,6 +1,5 @@
 @layer base {
   html {
-    -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     scrollbar-gutter: stable;
     scroll-padding-block-start: calc(var(--mf-header-h) + var(--mf-space-4));
@@ -16,7 +15,7 @@
     background: var(--mf-page);
     font-feature-settings: "kern", "liga", "calt";
     -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
+    text-rendering: optimizelegibility;
     overflow-wrap: break-word;
   }
 
@@ -47,12 +46,16 @@
 
   h1,
   .h1 { font-size: var(--mf-fs-2xl); }
+
   h2,
   .h2 { font-size: var(--mf-fs-xl); }
+
   h3,
   .h3 { font-size: var(--mf-fs-lg); }
+
   h4,
   .h4 { font-size: var(--mf-fs-base); }
+
   h5,
   .h5,
   h6,
@@ -108,7 +111,10 @@
     background: var(--mf-surface-soft);
     border-radius: var(--mf-radius-md);
 
-    code { padding: 0; background: none; }
+    code {
+      padding: 0;
+      background: none;
+    }
   }
 
   img,
@@ -144,7 +150,10 @@
     transform: translateY(-200%);
     transition: transform var(--mf-duration-fast) var(--mf-ease-out);
 
-    &:focus { color: var(--mf-accent-ink); transform: none; }
+    &:focus {
+      color: var(--mf-accent-ink);
+      transform: none;
+    }
   }
 
   // Quiet, themed scrollbars

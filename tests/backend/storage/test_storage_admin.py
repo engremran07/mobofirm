@@ -1,9 +1,10 @@
+"""Tests for storage admin."""
+
 from __future__ import annotations
 
 import tempfile
 from pathlib import Path
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -11,11 +12,14 @@ from django.urls import reverse
 from apps.firmwares.models import Brand, Model, OfficialFirmware
 from apps.storage import services
 from apps.storage.models import FirmwareStorageLocation
+from apps.users.models import CustomUser
 
 DIALOG = {"_form_submitted": "on"}
 
 
 class StorageAdminTests(TestCase):
+    """Storage admin tests."""
+
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -23,7 +27,7 @@ class StorageAdminTests(TestCase):
         override = override_settings(FIRMWARE_STORAGE_ROOT=self.root)
         override.enable()
         self.addCleanup(override.disable)
-        self.admin_user = get_user_model().objects.create_superuser(
+        self.admin_user = CustomUser.objects.create_superuser(
             username="storage-admin", email="storage-admin@example.test"
         )
         # Dialogs submit through HTMX, which is answered with an HX-Redirect header.
@@ -46,6 +50,7 @@ class StorageAdminTests(TestCase):
         self.location = FirmwareStorageLocation.objects.get()
 
     def test_verify_now_dialog_records_the_health_of_one_location(self) -> None:
+        """Verify now dialog records the health of one location."""
         url = reverse(
             "admin:storage_firmwarestoragelocation_verify_now",
             args=[self.location.pk],
@@ -61,6 +66,7 @@ class StorageAdminTests(TestCase):
         self.assertIsNotNone(self.location.last_verified_at)
 
     def test_verify_now_reports_a_missing_file(self) -> None:
+        """Verify now reports a missing file."""
         Path(self.firmware.stored_file_path).unlink()
         url = reverse(
             "admin:storage_firmwarestoragelocation_verify_now",
@@ -73,6 +79,7 @@ class StorageAdminTests(TestCase):
         self.assertEqual(self.location.status, FirmwareStorageLocation.Status.MISSING)
 
     def test_bulk_verify_action_still_works(self) -> None:
+        """Bulk verify action still works."""
         self.client.post(
             reverse("admin:storage_firmwarestoragelocation_changelist"),
             {
@@ -85,6 +92,7 @@ class StorageAdminTests(TestCase):
         self.assertEqual(self.location.status, FirmwareStorageLocation.Status.AVAILABLE)
 
     def test_sync_catalogue_creates_missing_location_rows(self) -> None:
+        """Sync catalogue creates missing location rows."""
         FirmwareStorageLocation.objects.all().delete()
 
         response = self.client.post(
@@ -95,7 +103,8 @@ class StorageAdminTests(TestCase):
         self.assertEqual(FirmwareStorageLocation.objects.count(), 1)
 
     def test_users_without_change_permission_are_refused(self) -> None:
-        viewer = get_user_model().objects.create_user(
+        """Users without change permission are refused."""
+        viewer = CustomUser.objects.create_user(
             username="storage-viewer",
             email="storage-viewer@example.test",
             is_staff=True,
@@ -127,6 +136,7 @@ class StorageAdminTests(TestCase):
         self.assertEqual(self.location.status, FirmwareStorageLocation.Status.PENDING)
 
     def test_changelist_and_forms_render(self) -> None:
+        """Changelist and forms render."""
         for name in (
             reverse("admin:storage_firmwarestoragelocation_changelist"),
             reverse("admin:storage_firmwarestoragelocation_add"),

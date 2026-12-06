@@ -32,6 +32,7 @@ PASSWORD = "Pass-12345!"
 
 @pytest.fixture(name="member")
 def member_fixture(make_user) -> Any:
+    """Provide member."""
     member = make_user("flow_member")
     EmailAddress.objects.create(
         user=member, email=member.email, primary=True, verified=True
@@ -40,6 +41,7 @@ def member_fixture(make_user) -> Any:
 
 
 def csrf_token(client: Client, url: str) -> str:
+    """Return CSRF token."""
     page = client.get(url)
     found = re.search(
         r'name="csrfmiddlewaretoken" value="([^"]+)"', page.content.decode()
@@ -64,6 +66,7 @@ def sign_in(member: Any, client: Client | None = None) -> Client:
 
 
 def try_browser_only_approval(client: Client):
+    """Return try browser only approval."""
     return client.post(
         reverse("devices:acknowledge_new_device"),
         {
@@ -74,6 +77,7 @@ def try_browser_only_approval(client: Client):
 
 
 def test_new_browser_profile_remains_untrusted_without_a_device_credential(member):
+    """New browser profile remains untrusted without a device credential."""
     client = sign_in(member)
 
     device = Device.objects.get(user=member)
@@ -92,6 +96,7 @@ def test_new_browser_profile_remains_untrusted_without_a_device_credential(membe
 
 
 def test_the_same_browser_signing_in_again_is_not_a_new_device(member):
+    """The same browser signing in again is not a new device."""
     client = sign_in(member)
     client.get(reverse("users:account_logout"))
     cookie = client.cookies[DEVICE_COOKIE_NAME].value
@@ -108,6 +113,7 @@ def test_the_same_browser_signing_in_again_is_not_a_new_device(member):
 def test_full_allowance_cannot_approve_and_never_claims_a_registration(
     member, approve_browsers, settings
 ):
+    """Full allowance cannot approve and never claims a registration."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     approve_browsers(member, 1)
 
@@ -125,6 +131,7 @@ def test_full_allowance_cannot_approve_and_never_claims_a_registration(
 def test_platform_credential_can_be_verified_after_a_device_slot_is_freed(
     member, approve_browsers, settings
 ):
+    """Platform credential can be verified after a device slot is freed."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     approve_browsers(member, 1)
     client = sign_in(member)
@@ -167,6 +174,7 @@ def test_platform_credential_can_be_verified_after_a_device_slot_is_freed(
 def test_os_registered_account_signs_in_from_another_browser_without_a_new_device(
     member,
 ):
+    """OS registered account signs in from another browser without a new device."""
     authenticator = PlatformAuthenticator()
     first = sign_in(member)
     csrf = csrf_token(first, reverse("devices:my_devices"))

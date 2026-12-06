@@ -30,7 +30,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import DatabaseError, transaction
 from django.db.models import Q
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
 from django.shortcuts import redirect, render, resolve_url
 from django.urls import reverse
 from django.utils import timezone
@@ -50,6 +50,10 @@ from apps.users.forms import TellUsAboutYouForm
 from apps.users.mfa_views import begin_login_mfa
 from apps.users.models import Announcement, Notification
 from apps.users.profile_models import Profile, Reputation
+from apps.users.referral_gateway import (
+    capture_signup_referral_code,
+    resolve_signup_referral_code,
+)
 from apps.users.request_user import current_user
 from apps.users.services.device_gate import (
     device_registration_prompt,
@@ -115,7 +119,7 @@ def devices_view(request: HttpRequest) -> HttpResponse:
     return redirect("devices:my_devices")
 
 
-def password_reset_entry(request: HttpRequest) -> HttpResponse:
+def password_reset_entry(request: HttpRequest) -> HttpResponseBase:
     """Serve allauth's reset form only while the admin toggle allows it."""
     if not _get_settings(request).get("enable_password_reset", False):
         messages.error(request, "Password reset is currently unavailable.")
@@ -373,7 +377,6 @@ class EnterpriseLoginView(LoginView):
         if getattr(form, "user", None) is not None:
             reset_rate_limit(f"login:{ip}")
         if enforcement_ctx:
-            self.request.device = enforcement_ctx.get("device")
             prompt = device_registration_prompt(enforcement_ctx)
             if prompt:
                 self.request.session["device_registration_prompt"] = prompt
@@ -422,22 +425,18 @@ class EnterpriseSignupView(SignupView):
                 code = (self.cleaned_data.get("referral_code") or "").strip()
                 if not code:
                     return ""
-                from apps.referral import services
-
-                found = services.find_code(code)
+                found = resolve_signup_referral_code(code)
                 if found is None:
                     raise forms.ValidationError(
                         "That referral code is invalid or inactive."
                     )
-                return found.code
+                return found
 
             def clean(self):
                 cleaned = super().clean()
                 code = cleaned.get("referral_code") or ""
                 if code:
-                    from apps.referral import services
-
-                    services.capture_code(self.request, code)
+                    capture_signup_referral_code(self.request, code)
                 return cleaned
 
         return ReferralSignupForm
@@ -491,6 +490,7 @@ class EnterpriseSignupView(SignupView):
 # ============================================================
 # Manual email verification (MFA / email)
 # ============================================================
+@never_cache
 @require_http_methods(["GET", "POST"])
 def verify_email_view(request: HttpRequest) -> HttpResponse:
     """Verify an email with the one-time code sent alongside its signed link."""
@@ -1117,9 +1117,7 @@ def tell_us_about_you(request: HttpRequest) -> HttpResponse:
 
             referral_code = form.cleaned_data.get("referral_code") or ""
             if referral_code:
-                from apps.referral import services
-
-                services.capture_code(request, referral_code)
+                capture_signup_referral_code(request, referral_code)
 
             if profile_ready:
                 reward_profile_completion(user)

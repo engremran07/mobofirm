@@ -183,9 +183,14 @@ def _absolute(location: str, origin: str) -> str:
     return urljoin(f"{origin}/", location) if location.startswith("/") else ""
 
 
-def section_entries(section: str, origin: str) -> list[Entry]:
+def section_entries(
+    section: str,
+    origin: str,
+    *,
+    settings_row: SEOSettings | None = None,
+) -> list[Entry]:
     """Every listed entry of a section, already filtered by indexation policy."""
-    sitemap_class = get_sitemaps().get(section)
+    sitemap_class = get_sitemaps(settings_row).get(section)
     if sitemap_class is None:
         return []
     sitemap = sitemap_class()
@@ -217,7 +222,11 @@ def section_files(
     section: str, row: SEOSettings, origin: str, entries: list[Entry] | None = None
 ) -> list[SitemapFile]:
     """Numbered files of one section, one series per partition."""
-    listed = section_entries(section, origin) if entries is None else entries
+    listed = (
+        section_entries(section, origin, settings_row=row)
+        if entries is None
+        else entries
+    )
     groups: dict[str, list[Entry]] = {}
     for entry in listed:
         groups.setdefault(partition_of(section, entry.item), []).append(entry)
@@ -235,7 +244,7 @@ def section_files(
 def catalog(row: SEOSettings, origin: str) -> list[SitemapFile]:
     """Every non-empty file of every section, in registry order."""
     files: list[SitemapFile] = []
-    for section in get_sitemaps():
+    for section in get_sitemaps(row):
         files.extend(section_files(section, row, origin))
     return files
 
@@ -271,7 +280,7 @@ def news_entries(row: SEOSettings, origin: str) -> list[NewsEntry]:
             continue
         for entry in section_entries(section, origin):
             declared = news_hook(entry.item)
-            if not declared:
+            if not (isinstance(declared, tuple) and len(declared) == 2):
                 continue
             title, published = declared
             if (
@@ -332,13 +341,19 @@ def verified_image(
     return f"{origin}{path}"
 
 
+def _hook_images(hook: Callable[..., object], item: Any) -> list[object]:
+    """Images a sitemap ``images(item)`` hook declared (none when it returns nothing)."""
+    found = hook(item) or []
+    return list(found) if isinstance(found, Iterable) else []
+
+
 def images_for(
     sitemap: Any, item: Any, origin: str, rules: robots.ParsedRobots
 ) -> list[str]:
     """Verified image URLs for one entry (hook ``images(item)`` or conventional attrs)."""
     hook = getattr(sitemap, "images", None)
     candidates: list[object] = (
-        list(hook(item) or [])
+        _hook_images(hook, item)
         if callable(hook)
         else [getattr(item, name, None) for name in IMAGE_ATTRIBUTES]
     )

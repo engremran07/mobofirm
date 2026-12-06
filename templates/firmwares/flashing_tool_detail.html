@@ -2,47 +2,87 @@
 {% load seo_tags editor_tags %}
 {% block title %}{{ tool.name }} | Flashing tools{% endblock %}
 {% block content %}
-<div class="site-container cat-page">
-  {% url 'firmwares:flashing_tools' as tools_url %}
-  {% include "components/breadcrumbs.html" with current=tool.name parent_label="Flashing tools" parent_url=tools_url %}
-  <header class="hero-panel cat-head">
-    <div class="cat-head__lead">
-      <span class="logo-tile logo-tile--lg" aria-hidden="true"><i data-lucide="wrench"></i></span>
-      <div class="cat-head__main">
-        <p class="section-eyebrow">{{ tool.get_platform_display }}{% if tool.category %} · {{ tool.category.name }}{% endif %}</p>
-        <h1 class="cat-head__title">{{ tool.name }}</h1>
-        <p class="cat-head__text">{{ tool.description }}</p>
-      </div>
+    <div class="site-container cat-page">
+        {% url 'firmwares:flashing_tools' as tools_url %}
+        {% include "components/breadcrumbs.html" with current=tool.name parent_label="Flashing tools" parent_url=tools_url %}
+        <header class="hero-panel cat-head">
+            <div class="cat-head__lead">
+                <span class="logo-tile logo-tile--lg" aria-hidden="true"><i data-lucide="wrench"></i></span>
+                <div class="cat-head__main">
+                    <p class="section-eyebrow">{{ tool.get_platform_display }}{% if tool.category %} · {{ tool.category.name }}{% endif %}</p>
+                    <h1 class="cat-head__title">{{ tool.name }}</h1>
+                    <p class="cat-head__text">{{ tool.description }}</p>
+                </div>
+            </div>
+            <div class="cat-head__actions">
+                {% if tool.official_url %}<a class="btn btn-primary"
+                                             href="{{ tool.official_url }}"
+                                             rel="noopener noreferrer"><i data-lucide="external-link" aria-hidden="true"></i><span class="ms-1">Visit official tool source</span></a>{% endif %}
+                <a class="btn btn-ghost"
+                   href="{% url 'firmwares:propose_catalog_update' target_kind='flashing_tool' target_id=tool.pk %}">Suggest a correction</a>
+            </div>
+        </header>
+        {% if tool.instructions %}
+            <section class="cat-section" aria-labelledby="tool-howto-title">
+                <div class="cat-section__head">
+                    <h2 id="tool-howto-title" class="cat-section__title">How to use</h2>
+                </div>
+                <div class="cat-panel article-body">{{ tool.instructions|rich_text }}</div>
+            </section>
+        {% endif %}
+        {% if brands %}
+            <section class="cat-section" aria-labelledby="tool-brands-title">
+                <div class="cat-section__head">
+                    <h2 id="tool-brands-title" class="cat-section__title">Supported manufacturers</h2>
+                </div>
+                <div class="chip-row">{% for brand in brands %}<a class="chip-ui"
+                                                                  href="{% url 'firmwares:brand_detail' slug=brand.slug %}">{{ brand.name }}</a>{% endfor %}</div>
+            </section>
+        {% endif %}
+        {% if chipsets %}
+            <section class="cat-section" aria-labelledby="tool-chipsets-title">
+                <div class="cat-section__head">
+                    <h2 id="tool-chipsets-title" class="cat-section__title">Supported chipsets</h2>
+                </div>
+                <div class="chip-row">{% for chipset in chipsets %}<span class="d-inline-flex flex-column align-items-start"><a class="chip-ui"
+                                                                                                                                   href="{% url 'firmwares:chipset_detail' slug=chipset.slug %}">{{ chipset.display_name }}</a><small><a href="{{ chipset.vendor.get_absolute_url }}">{{ chipset.vendor.name }} vendor catalog</a></small></span>{% endfor %}</div>
+            </section>
+        {% endif %}
+        {% if related_models %}
+            <section class="cat-section" aria-labelledby="tool-models-title">
+                <div class="cat-section__head">
+                    <h2 id="tool-models-title" class="cat-section__title">Related device models</h2>
+                </div>
+                <div class="chip-row">
+                    {% for model in related_models %}
+                        <a class="chip-ui" href="{% url 'firmwares:model_detail' brand_slug=model.brand.slug model_slug=model.slug %}">{{ model.brand.name }} {{ model.display_name }}{% if model.chipset_ref %} · {{ model.chipset_ref.display_name }}{% endif %}</a>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+        {% if related_drivers %}
+            <section class="cat-section" aria-labelledby="tool-drivers-title">
+                <div class="cat-section__head">
+                    <h2 id="tool-drivers-title" class="cat-section__title">Related driver sources</h2>
+                </div>
+                <div class="card-grid card-grid--tiles">
+                    {% for driver in related_drivers %}
+                        {% include "firmwares/includes/driver_card.html" with driver=driver %}
+                    {% endfor %}
+                </div>
+                <a class="small" href="{% url 'firmwares:driver_directory' %}">Browse all reviewed driver sources</a>
+            </section>
+        {% endif %}
+        {% if related_guides %}
+            <section class="cat-section" aria-labelledby="tool-guides-title">
+                <div class="cat-section__head">
+                    <h2 id="tool-guides-title" class="cat-section__title">Related guides</h2>
+                </div>
+                <div class="cat-panel">
+                    {% include "firmwares/includes/guide_list.html" with guides=related_guides %}
+                </div>
+            </section>
+        {% endif %}
+        {% related_links tool %}
     </div>
-    <div class="cat-head__actions">
-      {% if tool.official_url %}<a class="btn btn-primary" href="{{ tool.official_url }}" rel="noopener noreferrer"><i data-lucide="external-link" aria-hidden="true"></i><span class="ms-1">Visit official tool source</span></a>{% endif %}
-      <a class="btn btn-ghost" href="{% url 'firmwares:propose_catalog_update' target_kind='flashing_tool' target_id=tool.pk %}">Suggest a correction</a>
-    </div>
-  </header>
-  {% if tool.instructions %}
-    <section class="cat-section" aria-labelledby="tool-howto-title">
-      <div class="cat-section__head"><h2 id="tool-howto-title" class="cat-section__title">How to use</h2></div>
-      <div class="cat-panel article-body">{{ tool.instructions|rich_text }}</div>
-    </section>
-  {% endif %}
-  {% if brands %}
-    <section class="cat-section" aria-labelledby="tool-brands-title">
-      <div class="cat-section__head"><h2 id="tool-brands-title" class="cat-section__title">Supported manufacturers</h2></div>
-      <div class="chip-row">{% for brand in brands %}<a class="chip-ui" href="{% url 'firmwares:brand_detail' slug=brand.slug %}">{{ brand.name }}</a>{% endfor %}</div>
-    </section>
-  {% endif %}
-  {% if chipsets %}
-    <section class="cat-section" aria-labelledby="tool-chipsets-title">
-      <div class="cat-section__head"><h2 id="tool-chipsets-title" class="cat-section__title">Supported chipsets</h2></div>
-      <div class="chip-row">{% for chipset in chipsets %}<a class="chip-ui" href="{% url 'firmwares:chipset_detail' slug=chipset.slug %}">{{ chipset.display_name }}</a>{% endfor %}</div>
-    </section>
-  {% endif %}
-  {% if related_guides %}
-    <section class="cat-section" aria-labelledby="tool-guides-title">
-      <div class="cat-section__head"><h2 id="tool-guides-title" class="cat-section__title">Related guides</h2></div>
-      <div class="cat-panel">{% include "firmwares/includes/guide_list.html" with guides=related_guides %}</div>
-    </section>
-  {% endif %}
-  {% related_links tool %}
-</div>
 {% endblock %}

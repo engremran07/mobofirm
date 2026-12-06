@@ -33,13 +33,17 @@ pytestmark = pytest.mark.django_db
 
 
 def make_firmware(name: str) -> OfficialFirmware:
+    """Make firmware."""
     return OfficialFirmware.objects.create(
         original_file_name=name, stored_file_path=f"/files/{name}", is_verified=True
     )
 
 
 class TestChangelog:
+    """Changelog tests."""
+
     def test_versions_are_unique_and_listed_newest_first(self):
+        """Versions are unique and listed newest first."""
         old = ChangelogEntry.objects.create(
             version="1.0", title="First", release_date=date(2026, 1, 1)
         )
@@ -55,6 +59,7 @@ class TestChangelog:
             )
 
     def test_notes_belong_to_their_entry_and_go_with_it(self):
+        """Notes belong to their entry and go with it."""
         entry = ChangelogEntry.objects.create(
             version="2.0", title="Notes", release_date=date(2026, 4, 1)
         )
@@ -68,7 +73,10 @@ class TestChangelog:
 
 
 class TestFirmwareDiff:
+    """Firmware diff tests."""
+
     def test_a_pair_has_one_diff_and_it_goes_with_either_file(self):
+        """A pair has one diff and it goes with either file."""
         old, new = make_firmware("old.zip"), make_firmware("new.zip")
         diff = FirmwareDiff.objects.create(old_firmware=old, new_firmware=new)
 
@@ -80,7 +88,10 @@ class TestFirmwareDiff:
 
 
 class TestVerification:
+    """Verification tests."""
+
     def test_a_report_and_its_results_and_credits_follow_the_firmware(self, make_user):
+        """A report and its results and credits follow the firmware."""
         user = make_user("tester")
         tester = TrustedTester.objects.create(user=user)
         firmware = make_firmware("verified.zip")
@@ -105,6 +116,7 @@ class TestVerification:
         assert not VerificationCredit.objects.filter(pk=credit.pk).exists()
 
     def test_a_user_is_one_tester(self, make_user):
+        """A user is one tester."""
         user = make_user("only-one")
         TrustedTester.objects.create(user=user)
 
@@ -112,6 +124,7 @@ class TestVerification:
             TrustedTester.objects.create(user=user)
 
     def test_deleting_the_report_keeps_the_credit_record(self, make_user):
+        """Deleting the report keeps the credit record."""
         user = make_user("credited")
         tester = TrustedTester.objects.create(user=user)
         firmware = make_firmware("credit.zip")
@@ -129,7 +142,10 @@ class TestVerification:
 
 
 class TestRequestSupport:
+    """Request support tests."""
+
     def test_a_user_supports_a_request_once(self, make_user, catalog):
+        """A user supports a request once."""
         user = make_user("supporter")
         request = FirmwareRequest.objects.create(
             brand=catalog.brand, requested_by=user, firmware_type="official"
@@ -140,6 +156,7 @@ class TestRequestSupport:
             FirmwareRequestSupport.objects.create(request=request, user=user)
 
     def test_support_goes_with_its_request(self, make_user, catalog):
+        """Support goes with its request."""
         user = make_user("supporter-two")
         request = FirmwareRequest.objects.create(
             brand=catalog.brand, requested_by=user, firmware_type="official"
@@ -152,7 +169,10 @@ class TestRequestSupport:
 
 
 class TestDownloadTables:
+    """Download tables tests."""
+
     def test_a_token_value_is_unique(self):
+        """A token value is unique."""
         firmware = make_firmware("tokens.zip")
         expires = timezone.now() + timedelta(minutes=5)
         DownloadToken.objects.create(
@@ -165,12 +185,14 @@ class TestDownloadTables:
             )
 
     def test_a_blocked_domain_is_listed_once(self):
+        """A blocked domain is listed once."""
         HotlinkBlock.objects.create(domain="leech.example")
 
         with pytest.raises(IntegrityError), transaction.atomic():
             HotlinkBlock.objects.create(domain="leech.example")
 
     def test_a_brand_delete_leaves_firmware_unassigned_not_deleted(self):
+        """A brand delete leaves firmware unassigned not deleted."""
         brand = Brand.objects.create(name="Gone", slug="gone")
         firmware = OfficialFirmware.objects.create(
             original_file_name="kept.zip", stored_file_path="/f/kept.zip", brand=brand
@@ -182,6 +204,7 @@ class TestDownloadTables:
         assert firmware.brand is None
 
     def test_a_brand_with_catalog_models_cannot_be_deleted(self):
+        """A brand with catalog models cannot be deleted."""
         brand = Brand.objects.create(name="Protected", slug="protected")
         model = firmware_models.Model.objects.create(
             brand=brand, name="Protected Device", slug="protected-device"

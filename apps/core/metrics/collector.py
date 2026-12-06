@@ -144,7 +144,7 @@ class MetricsCollector:
         start_time: Any | None = None,
         end_time: Any | None = None,
         tags: dict[str, Any] | None = None,
-    ):
+    ) -> models.QuerySet[Metric]:
         """
         Query metrics from database.
 
@@ -155,11 +155,11 @@ class MetricsCollector:
             tags: Filter by tags
 
         Returns:
-            QuerySet of metrics
+            QuerySet of metrics (empty when metrics are not stored in the database)
         """
         if self.backend != "database":
             logger.warning("get_metrics only works with database backend")
-            return []
+            return Metric.objects.none()
 
         qs = Metric.objects.filter(name=metric_name)
 

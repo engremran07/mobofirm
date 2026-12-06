@@ -1,19 +1,23 @@
+"""Tests for firmware blog inventory."""
+
 from io import StringIO
 from unittest.mock import patch
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.blog.firmware_panel import firmware_summary
 from apps.blog.models import Post, PostSource, PostStatus
 from apps.firmwares.blog_automation import FirmwareBlogService, get_automation_author
 from apps.firmwares.models import (
     AutomatedBlogLink,
+    BaseFirmware,
     Brand,
     Chipset,
+    DeviceDriver,
     EngineeringFirmware,
     FirmwarePackageFormat,
     FirmwareSourceType,
@@ -23,13 +27,18 @@ from apps.firmwares.models import (
     Variant,
 )
 from apps.firmwares.tasks import catchup_missing_blog_posts
+from apps.users.models import CustomUser
 
 
 class CatalogTestCase(TestCase):
+    """Catalog test case."""
+
     def commit(self):
+        """Return commit."""
         return self.captureOnCommitCallbacks(execute=True)
 
     def make_model(self, *, brand_slug="auto-brand", slug="auto-phone", **extra):
+        """Make model."""
         brand, _ = Brand.objects.get_or_create(
             slug=brand_slug, defaults={"name": brand_slug.replace("-", " ").title()}
         )
@@ -37,7 +46,15 @@ class CatalogTestCase(TestCase):
             brand=brand, name=slug.replace("-", " ").title(), slug=slug, **extra
         )
 
-    def make_firmware(self, model, name, *, model_class=OfficialFirmware, **extra):
+    def make_firmware(
+        self,
+        model,
+        name,
+        *,
+        model_class: type[BaseFirmware] = OfficialFirmware,
+        **extra,
+    ):
+        """Make firmware."""
         values = {
             "original_file_name": name,
             "stored_file_path": f"/firmware/{name}",
@@ -51,10 +68,13 @@ class CatalogTestCase(TestCase):
 
 @override_settings(FIRMWARE_BLOG_AUTOGENERATION_ASYNC=False)
 class AutomatedModelBlogTests(CatalogTestCase):
+    """Automated model blog tests."""
+
     @patch("apps.tags.tasks.sync_post_tags.delay")
     def test_automated_posts_use_catalog_tags_without_generic_tag_scan(
         self, sync_post_tags
     ):
+        """Automated posts use catalog tags without generic tag scan."""
         with self.commit():
             model = self.make_model()
 
@@ -66,6 +86,7 @@ class AutomatedModelBlogTests(CatalogTestCase):
         )
 
     def test_resync_repairs_catalog_tags_on_an_existing_post(self):
+        """Resync repairs catalog tags on an existing post."""
         with self.commit():
             model = self.make_model()
         post = Post.objects.get(firmware_model=model)
@@ -77,7 +98,8 @@ class AutomatedModelBlogTests(CatalogTestCase):
         self.assertIn(download, post.tags.all())
 
     def test_new_model_creates_exactly_one_published_post_by_the_system_author(self):
-        self.assertFalse(get_user_model().objects.filter(is_staff=True).exists())
+        """New model creates exactly one published post by the system author."""
+        self.assertFalse(CustomUser.objects.filter(is_staff=True).exists())
 
         with self.commit():
             model = self.make_model()
@@ -100,6 +122,7 @@ class AutomatedModelBlogTests(CatalogTestCase):
         )
 
         again = FirmwareBlogService.sync_model_post(model)
+        assert again is not None
         with self.commit():
             model.description = "Updated description"
             model.save()
@@ -107,6 +130,7 @@ class AutomatedModelBlogTests(CatalogTestCase):
         self.assertEqual(Post.objects.filter(firmware_model=model).count(), 1)
 
     def test_firmware_additions_update_the_same_post_grouped_by_every_category(self):
+        """Firmware additions update the same post grouped by every category."""
         with self.commit():
             model = self.make_model()
         post = Post.objects.get(firmware_model=model)
@@ -147,7 +171,27 @@ class AutomatedModelBlogTests(CatalogTestCase):
         post.refresh_from_db()
         self.assertNotIn("auto-engineering.zip", post.body)
 
+    def test_blog_summary_uses_the_firmware_api_for_driver_sources(self):
+        """Blog summary uses the firmware API for driver sources."""
+        with self.commit():
+            model = self.make_model()
+        post = Post.objects.get(firmware_model=model)
+        driver = DeviceDriver.objects.create(
+            name="Acme USB Driver",
+            slug="acme-usb-driver",
+            provider_name="Acme",
+            brand=model.brand,
+            source_url="https://support.example.test/drivers",
+            is_active=True,
+        )
+
+        summary = firmware_summary(post)
+
+        assert summary is not None
+        self.assertIn((driver.name, driver.get_absolute_url()), summary.drivers)
+
     def test_external_firmware_is_labelled_in_the_post(self):
+        """External firmware is labelled in the post."""
         with self.commit():
             model = self.make_model()
             self.make_firmware(
@@ -163,6 +207,7 @@ class AutomatedModelBlogTests(CatalogTestCase):
         self.assertNotIn("downloads.example.invalid", post.body)
 
     def test_staff_archived_post_is_not_republished_by_later_syncs(self):
+        """Staff archived post is not republished by later syncs."""
         with self.commit():
             model = self.make_model()
         post = Post.objects.get(firmware_model=model)
@@ -177,7 +222,8 @@ class AutomatedModelBlogTests(CatalogTestCase):
         self.assertIn("after-archive.zip", post.body)
 
     def test_slug_collision_with_a_manual_post_does_not_claim_it(self):
-        author = get_user_model().objects.create_user(
+        """Slug collision with a manual post does not claim it."""
+        author = CustomUser.objects.create_user(
             username="manual-writer", email="manual-writer@example.test"
         )
         manual = Post.objects.create(
@@ -199,7 +245,10 @@ class AutomatedModelBlogTests(CatalogTestCase):
 
 @override_settings(FIRMWARE_BLOG_AUTOGENERATION_ASYNC=False)
 class AutomatedBrandAndChipsetBlogTests(CatalogTestCase):
+    """Automated brand and chipset blog tests."""
+
     def test_brand_post_lists_firmware_by_category_and_updates_in_place(self):
+        """Brand post lists firmware by category and updates in place."""
         with self.commit():
             model = self.make_model()
         brand_post = Post.objects.get(
@@ -226,6 +275,7 @@ class AutomatedBrandAndChipsetBlogTests(CatalogTestCase):
         self.assertIn("brand-official.zip", brand_post.body)
 
     def test_chipset_post_is_created_and_refreshed_for_firmware_on_its_devices(self):
+        """Chipset post is created and refreshed for firmware on its devices."""
         with self.commit():
             model = self.make_model(chipset="MediaTek Helio G100 Ultra (6nm)")
         chipset = Chipset.objects.get(slug="mediatek-helio-g100-ultra")
@@ -245,6 +295,7 @@ class AutomatedBrandAndChipsetBlogTests(CatalogTestCase):
         )
 
     def test_variant_chipset_feeds_the_chipset_post(self):
+        """Variant chipset feeds the chipset post."""
         with self.commit():
             model = self.make_model()
             variant = Variant.objects.create(
@@ -261,8 +312,11 @@ class AutomatedBrandAndChipsetBlogTests(CatalogTestCase):
 
 
 class AutomationDispatchTests(CatalogTestCase):
+    """Automation dispatch tests."""
+
     @override_settings(FIRMWARE_BLOG_AUTOGENERATION_ASYNC=True)
     def test_async_generation_is_explicitly_opt_in(self):
+        """Async generation is explicitly opt in."""
         with (
             patch("apps.firmwares.tasks.sync_automated_blogs.delay") as enqueue,
             self.commit(),
@@ -280,6 +334,7 @@ class AutomationDispatchTests(CatalogTestCase):
 
     @override_settings(FIRMWARE_BLOG_AUTOGENERATION_ASYNC=False)
     def test_model_reassignment_refreshes_both_models(self):
+        """Model reassignment refreshes both models."""
         with self.commit():
             original = self.make_model(slug="original-phone")
             replacement = self.make_model(slug="replacement-phone")
@@ -295,6 +350,7 @@ class AutomationDispatchTests(CatalogTestCase):
 
     @override_settings(FIRMWARE_BLOG_AUTOGENERATION_ASYNC=False)
     def test_catch_up_task_and_command_create_missing_posts_idempotently(self):
+        """Catch up task and command create missing posts idempotently."""
         model = self.make_model(chipset="Unisoc T618")
         self.make_firmware(model, "catchup.zip")
         self.assertFalse(
@@ -321,7 +377,10 @@ class AutomationDispatchTests(CatalogTestCase):
 
 
 class BlogInventoryRenderingTests(CatalogTestCase):
+    """Blog inventory rendering tests."""
+
     def publish(self, post):
+        """Publish."""
         Post.objects.filter(pk=post.pk).update(
             status=PostStatus.PUBLISHED,
             is_published=True,
@@ -330,7 +389,8 @@ class BlogInventoryRenderingTests(CatalogTestCase):
         )
 
     def test_blog_inventory_displays_real_firmware_fields_and_all_reviewed_types(self):
-        author = get_user_model().objects.create_user(
+        """Blog inventory displays real firmware fields and all reviewed types."""
+        author = CustomUser.objects.create_user(
             username="firmware-blog-author", email="firmware-blog-author@example.test"
         )
         model = self.make_model(brand_slug="catalog-brand", slug="catalog-phone")
@@ -365,7 +425,8 @@ class BlogInventoryRenderingTests(CatalogTestCase):
         self.assertContains(response, "Unclassified")
 
     def test_model_blog_shows_inventory_empty_state_without_public_firmware(self):
-        author = get_user_model().objects.create_user(
+        """Model blog shows inventory empty state without public firmware."""
+        author = CustomUser.objects.create_user(
             username="empty-firmware-blog-author",
             email="empty-firmware-blog-author@example.test",
         )

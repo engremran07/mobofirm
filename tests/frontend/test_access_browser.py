@@ -80,6 +80,7 @@ def firmware_row(name: str, tier: str, uploader: Any = None) -> OfficialFirmware
     return OfficialFirmware.objects.create(
         original_file_name=name,
         stored_file_path=f"/firmware/{name}",
+        file_size=1024,
         brand=brand,
         model=model,
         variant=variant,
@@ -132,7 +133,7 @@ def test_library_tabs_split_active_files_from_read_only_history(live_server) -> 
             page.wait_for_url("**tab=history")
             ready(page)
             assert listed(page) == ["members-only.zip"]
-            assert page.get_by_role("link", name="Download again").count() == 0
+            assert not page.get_by_role("link", name="Download again").count()
             assert page.locator("[data-history-reason]").first.is_visible()
             assert (
                 "Package expired"
@@ -148,8 +149,8 @@ def test_library_tabs_split_active_files_from_read_only_history(live_server) -> 
             assert dimensions["document"] <= dimensions["viewport"] + 1, width
         context.close()
 
-    assert failures == []
-    assert natives == []
+    assert not failures
+    assert not natives
 
 
 @pytest.mark.django_db(transaction=True)
@@ -198,8 +199,8 @@ def test_staff_change_the_access_type_from_the_firmware_dialog(live_server) -> N
         )
         context.close()
 
-    assert failures == []
-    assert natives == []
+    assert not failures
+    assert not natives
     firmware.refresh_from_db()
     assert firmware.access_tier == "featured"
     log = AccessChangeLog.objects.get()
@@ -226,7 +227,7 @@ def test_an_uploader_requests_a_change_from_the_dialog(
         watch(page, failures)
         page.goto(f"{live_server.url}{detail}")
         ready(page)
-        assert page.locator("[data-access-change]").count() == 0
+        assert not page.locator("[data-access-change]").count()
 
         page.locator("[data-access-request]").click()
         dialog = page.locator("#firmware-access-request-dialog")
@@ -240,7 +241,7 @@ def test_an_uploader_requests_a_change_from_the_dialog(
         )
         context.close()
 
-    assert failures == []
+    assert not failures
     request = AccessChangeRequest.objects.get()
     assert (request.to_tier, request.status) == ("featured", "pending")
     firmware.refresh_from_db()

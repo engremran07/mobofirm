@@ -1,3 +1,5 @@
+"""Tests for audit static."""
+
 from __future__ import annotations
 
 from io import StringIO
@@ -10,7 +12,10 @@ from django.test import SimpleTestCase, override_settings
 
 
 class StaticAuditTests(SimpleTestCase):
+    """Static audit tests."""
+
     def test_reports_duplicate_and_empty_assets_without_deleting_them(self):
+        """Reports duplicate and empty assets without deleting them."""
         with TemporaryDirectory() as first_dir, TemporaryDirectory() as second_dir:
             first = Path(first_dir)
             second = Path(second_dir)
@@ -37,6 +42,7 @@ class StaticAuditTests(SimpleTestCase):
             self.assertIn("Scanned", output.getvalue())
 
     def test_reports_identical_content_across_distinct_paths(self):
+        """Reports identical content across distinct paths."""
         with TemporaryDirectory() as static_dir:
             first = Path(static_dir, "first.css")
             second = Path(static_dir, "nested", "second.css")
@@ -63,6 +69,7 @@ class StaticAuditTests(SimpleTestCase):
             self.assertTrue(second.exists())
 
     def test_report_only_returns_success_for_findings(self):
+        """Report only returns success for findings."""
         with TemporaryDirectory() as static_dir:
             Path(static_dir, "empty-audit.js").write_text("", encoding="utf-8")
             output = StringIO()

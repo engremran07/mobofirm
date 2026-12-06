@@ -72,7 +72,7 @@ def country_label(code: str | None) -> str:
 def calling_code_label(
     calling_code: str | None, country_code: str | None = None
 ) -> str:
-    """ "Pakistan (PK) +92" for a calling code, preferring ``country_code`` when shared."""
+    """Return "Pakistan (PK) +92", preferring ``country_code`` when shared."""
     value = (calling_code or "").strip()
     if not value:
         return ""

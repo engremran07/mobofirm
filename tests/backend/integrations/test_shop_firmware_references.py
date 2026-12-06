@@ -22,6 +22,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_the_shop_listens_to_exactly_the_firmware_models() -> None:
+    """The shop listens to exactly the firmware models."""
     assert file_references.FIRMWARE_MODEL_LABELS == FIRMWARE_SENDERS
 
 
@@ -29,6 +30,7 @@ def test_the_shop_listens_to_exactly_the_firmware_models() -> None:
 def test_deleting_any_typed_firmware_purges_the_shop_rows(
     label: str, django_user_model
 ) -> None:
+    """Deleting any typed firmware purges the shop rows."""
     model = apps.get_model(label)
     user = django_user_model.objects.create_user(
         username="purge_user", email="purge_user@example.com", password="Pass-12345!"

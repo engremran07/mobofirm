@@ -28,8 +28,9 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet, Sum
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
@@ -41,6 +42,8 @@ from apps.site_settings.services import get_site_settings
 from .access import (
     check_download_access,
     concurrency_refusal,
+    external_download_limit,
+    finalize_served_download,
     has_ad_unlock,
     has_perk,
 )
@@ -59,6 +62,7 @@ from .models import (
 )
 from .references import content_type_for
 from .tracking_models import FirmwareDownloadAttempt
+from .tracking_privacy import daily_identifier_hash
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +77,8 @@ ANON_TOKENS_PER_IP_HOUR = 40
 # What the server records as the kind of sponsor step; the client never chooses it.
 SPONSOR_AD_TYPE = "banner"
 MAX_LOGGED_SECONDS = 32767
+COUNTDOWN_HEARTBEAT_MAX_GAP_SECONDS = 3
+BYTES_PER_GB = 1024**3
 
 
 class TokenError(Exception):
@@ -98,6 +104,9 @@ def _get_download_config() -> dict[str, Any]:
         "max_per_day": policy.max_per_day,
         "hotlink_protection": policy.hotlink_protection,
         "link_ttl_seconds": policy.link_ttl_seconds,
+        "external_window_hours": policy.external_window_hours,
+        "guest_external_max_files": policy.guest_external_max_files,
+        "guest_external_max_gb": policy.guest_external_max_size_gb,
     }
 
 
@@ -164,6 +173,7 @@ def create_download_token(
         token=secrets.token_urlsafe(32),
         ad_gate_required=ad_required,
         ad_gate_completed=not ad_required,
+        countdown_paused_at=now,
         ip=ip,
         anon_hash=identity.anon_hash,
         status=DownloadToken.Status.ACTIVE,
@@ -190,10 +200,29 @@ def validate_download_token(token_str: str) -> DownloadToken | None:
     return token
 
 
+def countdown_elapsed_milliseconds(
+    token: DownloadToken, now: datetime | None = None
+) -> int:
+    """Visible countdown time, capped by the most recent visibility heartbeat."""
+    now = now or timezone.now()
+    if token.countdown_paused_at is not None:
+        ends_at = token.countdown_paused_at
+    elif token.countdown_heartbeat_at is not None:
+        ends_at = min(
+            now,
+            token.countdown_heartbeat_at
+            + timedelta(seconds=COUNTDOWN_HEARTBEAT_MAX_GAP_SECONDS),
+        )
+    else:
+        return 0
+    active = int((ends_at - token.created_at).total_seconds() * 1000)
+    return max(0, active - token.countdown_paused_milliseconds)
+
+
 def seconds_until(token: DownloadToken, wait_seconds: int) -> int:
-    """Whole seconds still to wait, measured from token creation."""
-    elapsed = (timezone.now() - token.created_at).total_seconds()
-    return max(0, math.ceil(wait_seconds - elapsed))
+    """Whole visible seconds still to wait; hidden tabs do not advance the timer."""
+    remaining_ms = wait_seconds * 1000 - countdown_elapsed_milliseconds(token)
+    return max(0, math.ceil(remaining_ms / 1000))
 
 
 def countdown_remaining(token: DownloadToken) -> int:
@@ -225,7 +254,7 @@ def complete_ad_gate(token: DownloadToken) -> bool:
     )
     token.ad_gate_completed = True
     if flipped:
-        elapsed = int((timezone.now() - token.created_at).total_seconds())
+        elapsed = countdown_elapsed_milliseconds(token) // 1000
         AdGateLog.objects.create(
             token=token,
             ad_type=SPONSOR_AD_TYPE,
@@ -266,7 +295,70 @@ def check_download_allowed(request: HttpRequest, firmware: Any) -> tuple[bool, s
         if used.count() >= config["max_per_day"]:
             return False, f"Daily download limit ({config['max_per_day']}) reached."
 
+    if firmware.is_external:
+        identity = resolve_identity(request)
+        reason = _external_link_limit_reason(
+            request.user, identity.anon_hash, firmware, config
+        )
+        if reason:
+            return False, reason
+
     return True, ""
+
+
+def _external_link_limit_reason(
+    user: Any,
+    anon_hash: str,
+    firmware: Any,
+    config: dict[str, Any],
+    *,
+    now: datetime | None = None,
+) -> str:
+    """Return a user-facing reason when a rolling external-link cap is reached."""
+    now = now or timezone.now()
+    hours = int(config["external_window_hours"])
+    cutoff = now - timedelta(hours=hours)
+    served = FirmwareDownloadAttempt.objects.filter(external_link_served_at__gte=cutoff)
+
+    if user is not None and user.is_authenticated:
+        limit = external_download_limit(user)
+        if limit is None:
+            return ""
+        used = served.filter(user=user).count()
+        if used >= limit:
+            return (
+                f"Your package allows {limit} external download links per rolling "
+                f"{hours}-hour window. Try again after an earlier link leaves the window."
+            )
+        return ""
+
+    if not anon_hash:
+        return "Enable cookies to use the guest external-download allowance."
+
+    usage = served.filter(
+        user__isnull=True, session__token__anon_hash=anon_hash
+    ).aggregate(files=Count("pk"), size_bytes=Sum("external_link_size_bytes"))
+    used_files = int(usage["files"] or 0)
+    used_bytes = int(usage["size_bytes"] or 0)
+    file_size = getattr(firmware, "file_size", None)
+    if not isinstance(file_size, int) or isinstance(file_size, bool) or file_size <= 0:
+        return "A verified file size is required for the guest download allowance."
+
+    max_files = int(config["guest_external_max_files"])
+    if 0 < max_files <= used_files:
+        return (
+            f"Guest limit reached: up to {max_files} external links per rolling "
+            f"{hours}-hour window. Try again after an earlier link leaves the window."
+        )
+
+    max_bytes = int(config["guest_external_max_gb"]) * BYTES_PER_GB
+    if 0 < max_bytes < used_bytes + file_size:
+        max_gb = int(config["guest_external_max_gb"])
+        return (
+            f"This file would exceed the guest limit of {max_gb} GB per rolling "
+            f"{hours}-hour window. Try again after an earlier link leaves the window."
+        )
+    return ""
 
 
 def check_hotlink(request: HttpRequest) -> bool:
@@ -319,6 +411,67 @@ def _binding_error(
     return None
 
 
+def update_countdown_visibility(
+    token_str: str,
+    firmware: Any,
+    identity: DownloadIdentity,
+    *,
+    visible: bool,
+) -> DownloadToken:
+    """Record a visibility pulse or pause, verifying the token under a row lock."""
+    now = timezone.now()
+    error: TokenError | None = None
+    with transaction.atomic():
+        token = (
+            DownloadToken.objects.select_for_update()
+            .filter(token=token_str, status=DownloadToken.Status.ACTIVE)
+            .first()
+        )
+        error = _binding_error(token, firmware, identity)
+        if error is None and token is not None:
+            if visible:
+                if token.countdown_paused_at is not None:
+                    paused_ms = int(
+                        (now - token.countdown_paused_at).total_seconds() * 1000
+                    )
+                    token.countdown_paused_milliseconds += max(0, paused_ms)
+                    token.countdown_paused_at = None
+                elif token.countdown_heartbeat_at is not None:
+                    heartbeat_expires = token.countdown_heartbeat_at + timedelta(
+                        seconds=COUNTDOWN_HEARTBEAT_MAX_GAP_SECONDS
+                    )
+                    if heartbeat_expires < now:
+                        token.countdown_paused_milliseconds += int(
+                            (now - heartbeat_expires).total_seconds() * 1000
+                        )
+                token.countdown_heartbeat_at = now
+            else:
+                if token.countdown_paused_at is None:
+                    token.countdown_paused_at = (
+                        min(
+                            now,
+                            token.countdown_heartbeat_at
+                            + timedelta(seconds=COUNTDOWN_HEARTBEAT_MAX_GAP_SECONDS),
+                        )
+                        if token.countdown_heartbeat_at is not None
+                        else now
+                    )
+                token.countdown_heartbeat_at = None
+
+            token.save(
+                update_fields=[
+                    "countdown_paused_at",
+                    "countdown_paused_milliseconds",
+                    "countdown_heartbeat_at",
+                ]
+            )
+    if error is not None:
+        raise error
+    if token is None:
+        raise TokenError("expired")
+    return token
+
+
 def _admission_error(
     token: DownloadToken | None,
     firmware: Any,
@@ -364,6 +517,18 @@ def consume_download_token(
     content_type = content_type_for(firmware)
     error: TokenError | None = None
     with transaction.atomic():
+        candidate = DownloadToken.objects.filter(token=token_str).first()
+        if candidate is not None and candidate.user_id is None and candidate.anon_hash:
+            anchor_id = (
+                DownloadToken.objects.filter(
+                    user__isnull=True, anon_hash=candidate.anon_hash
+                )
+                .order_by("pk")
+                .values_list("pk", flat=True)
+                .first()
+            )
+            if anchor_id is not None:
+                DownloadToken.objects.select_for_update().filter(pk=anchor_id).first()
         token = (
             DownloadToken.objects.select_for_update()
             .filter(token=token_str, status=DownloadToken.Status.ACTIVE)
@@ -374,6 +539,17 @@ def consume_download_token(
                 pk=token.user_id
             ).first()
         error = _admission_error(token, firmware, identity, config)
+        if error is None and token is not None and firmware.is_external:
+            reason = _external_link_limit_reason(
+                token.user, token.anon_hash, firmware, config
+            )
+            if reason:
+                error = TokenError("external_limit", message=reason)
+            else:
+                try:
+                    finalize_served_download(token.user, firmware)
+                except PermissionDenied as permission_error:
+                    error = TokenError("quota", message=str(permission_error))
         if error is None and token is not None:
             ip = get_request_ip(request) or None
             session = DownloadSession.objects.create(
@@ -397,7 +573,13 @@ def consume_download_token(
                 user=token.user,
                 session=session,
                 status="downloading" if firmware.is_external else "ready",
-                ip_address=ip,
+                ip_hash=daily_identifier_hash(ip or "", kind="ip"),
+                external_link_served_at=timezone.now()
+                if firmware.is_external
+                else None,
+                external_link_size_bytes=firmware.file_size
+                if firmware.is_external
+                else 0,
             )
             token.status = DownloadToken.Status.USED
             token.used_at = timezone.now()

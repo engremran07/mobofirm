@@ -36,6 +36,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(name="notices")
 def notices_fixture(monkeypatch) -> list[dict[str, Any]]:
+    """Provide notices."""
     sent: list[dict[str, Any]] = []
 
     def capture(user_ids: list[int], **kwargs: Any) -> None:
@@ -48,6 +49,7 @@ def notices_fixture(monkeypatch) -> list[dict[str, Any]]:
 
 @pytest.fixture(name="seller_ids")
 def seller_ids_fixture(monkeypatch) -> set[int]:
+    """Provide seller IDs."""
     sellers: set[int] = set()
     monkeypatch.setattr(
         access_changes, "is_seller", lambda user: getattr(user, "pk", 0) in sellers
@@ -60,6 +62,7 @@ def seller_ids_fixture(monkeypatch) -> set[int]:
 
 @pytest.fixture(name="people")
 def people_fixture(django_user_model) -> dict[str, Any]:
+    """Provide people."""
     make = django_user_model.objects.create_user
     return {
         "staff": make(username="boss", email="boss@e.test", is_staff=True),
@@ -71,6 +74,7 @@ def people_fixture(django_user_model) -> dict[str, Any]:
 
 @pytest.fixture(name="make_file")
 def make_file_fixture(people) -> Any:
+    """Provide a file factory."""
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone One", slug="phone-one")
     variant = Variant.objects.create(model=model, name="Global", slug="global")
@@ -95,16 +99,20 @@ def make_file_fixture(people) -> Any:
 
 
 def promote(firmware: OfficialFirmware, to_tier: str, price: Any = None, **kw: Any):
+    """Return promote."""
     return apply_access_change(
         firmware, AccessChange(to_tier=to_tier, price=price, **kw)
     )
 
 
 class TestStaffChange:
+    """Staff change tests."""
+
     @pytest.mark.usefixtures("notices")
     def test_free_to_featured_to_paid_and_back_is_recorded(
         self, make_file, people, seller_ids
     ) -> None:
+        """Free to featured to paid and back is recorded."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         staff = people["staff"]
@@ -129,6 +137,7 @@ class TestStaffChange:
     def test_the_uploader_is_notified_after_commit(
         self, make_file, people, notices, django_capture_on_commit_callbacks
     ) -> None:
+        """The uploader is notified after commit."""
         firmware = make_file()
 
         with django_capture_on_commit_callbacks(execute=True):
@@ -140,6 +149,7 @@ class TestStaffChange:
     def test_paid_needs_a_price_and_only_paid_has_one(
         self, make_file, people, seller_ids
     ) -> None:
+        """Paid needs a price and only paid has one."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         staff = people["staff"]
@@ -155,6 +165,7 @@ class TestStaffChange:
     def test_the_price_of_a_paid_file_can_be_changed(
         self, make_file, people, seller_ids
     ) -> None:
+        """The price of a paid file can be changed."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         promote(firmware, "paid", "4", actor=people["staff"])
@@ -167,6 +178,7 @@ class TestStaffChange:
             promote(firmware, "paid", "6", actor=people["staff"])
 
     def test_paid_files_need_a_seller_uploader(self, make_file, people) -> None:
+        """Paid files need a seller uploader."""
         firmware = make_file()
         with pytest.raises(AccessChangeError, match="seller"):
             promote(firmware, "paid", "4", actor=people["staff"])
@@ -176,16 +188,19 @@ class TestStaffChange:
         assert staff_file.access_tier == "paid"
 
     def test_unapproved_files_cannot_change(self, make_file, people) -> None:
+        """Unapproved files cannot change."""
         firmware = make_file(is_verified=False)
         with pytest.raises(AccessChangeError, match="approved"):
             promote(firmware, "featured", actor=people["staff"])
 
     def test_staff_cannot_promote_their_own_file(self, make_file, people) -> None:
+        """Staff cannot promote their own file."""
         firmware = make_file(uploader=people["staff"])
         with pytest.raises(AccessChangeError, match="your own"):
             promote(firmware, "featured", actor=people["staff"])
 
     def test_the_history_is_append_only(self, make_file, people) -> None:
+        """The history is append only."""
         log = promote(make_file(), "featured", actor=people["staff"])
 
         log.reason = "tampered"
@@ -197,6 +212,7 @@ class TestStaffChange:
     def test_a_direct_change_closes_other_open_requests(
         self, make_file, people, seller_ids
     ) -> None:
+        """A direct change closes other open requests."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         access_requests.submit_request(
@@ -215,7 +231,10 @@ class TestStaffChange:
 
 
 class TestRequests:
+    """Requests tests."""
+
     def test_only_the_uploader_can_ask(self, make_file, people, seller_ids) -> None:
+        """Only the uploader can ask."""
         seller_ids.update({people["uploader"].pk, people["stranger"].pk})
         firmware = make_file()
 
@@ -230,6 +249,7 @@ class TestRequests:
     def test_normal_uploaders_cannot_ask_for_paid_or_featured(
         self, make_file, people, seller_ids
     ) -> None:
+        """Normal uploaders cannot ask for paid or featured."""
         firmware = make_file()
         with pytest.raises(AccessChangeError, match="sellers"):
             access_requests.submit_request(
@@ -243,6 +263,7 @@ class TestRequests:
     def test_a_paid_request_needs_a_price_and_a_reason(
         self, make_file, people, seller_ids
     ) -> None:
+        """A paid request needs a price and a reason."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         with pytest.raises(AccessChangeError, match="price"):
@@ -259,6 +280,7 @@ class TestRequests:
             )
 
     def test_one_open_request_per_file(self, make_file, people, seller_ids) -> None:
+        """One open request per file."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         access_requests.submit_request(
@@ -282,6 +304,7 @@ class TestRequests:
         notices,
         django_capture_on_commit_callbacks,
     ) -> None:
+        """Approval applies the change with the staff price."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file()
         request = access_requests.submit_request(
@@ -319,6 +342,7 @@ class TestRequests:
         notices,
         django_capture_on_commit_callbacks,
     ) -> None:
+        """Rejection needs a note and notifies."""
         seller_ids.add(people["uploader"].pk)
         request = access_requests.submit_request(
             make_file(),
@@ -344,6 +368,7 @@ class TestRequests:
     def test_staff_cannot_decide_their_own_request(
         self, make_file, people, seller_ids
     ) -> None:
+        """Staff cannot decide their own request."""
         staff = people["staff"]
         seller_ids.add(staff.pk)
         request = access_requests.submit_request(
@@ -364,6 +389,7 @@ class TestRequests:
         notices,
         django_capture_on_commit_callbacks,
     ) -> None:
+        """New requests notify the reviewers."""
         seller_ids.add(people["uploader"].pk)
 
         with django_capture_on_commit_callbacks(execute=True):
@@ -379,6 +405,7 @@ class TestRequests:
         assert notices[0]["user_ids"] == []
 
     def test_withdrawing(self, make_file, people, seller_ids) -> None:
+        """Withdrawing."""
         seller_ids.add(people["uploader"].pk)
         request = access_requests.submit_request(
             make_file(),
@@ -396,6 +423,7 @@ class TestRequests:
 
 
 def download(firmware: OfficialFirmware, count: int, *, days_ago: int = 1) -> None:
+    """Download."""
     content_type = ContentType.objects.get_for_model(firmware, for_concrete_model=False)
     when = timezone.now() - timedelta(days=days_ago)
     DownloadToken.objects.bulk_create(
@@ -415,6 +443,7 @@ def download(firmware: OfficialFirmware, count: int, *, days_ago: int = 1) -> No
 
 @pytest.fixture(name="auto_config")
 def auto_config_fixture() -> AutoFeatureSettings:
+    """Provide auto config."""
     config = AutoFeatureSettings.get_solo()
     config.enabled = True
     config.dry_run = False
@@ -430,9 +459,12 @@ def auto_config_fixture() -> AutoFeatureSettings:
 
 
 class TestAutoFeature:
+    """Auto feature tests."""
+
     def test_a_popular_free_file_is_promoted_as_the_system(
         self, make_file, auto_config, notices, django_capture_on_commit_callbacks
     ) -> None:
+        """A popular free file is promoted as the system."""
         firmware = make_file()
         download(firmware, 30)
 
@@ -454,6 +486,7 @@ class TestAutoFeature:
         assert auto_config.last_run_report["promoted"]
 
     def test_dry_run_changes_nothing(self, make_file, auto_config) -> None:
+        """Dry run changes nothing."""
         firmware = make_file()
         download(firmware, 30)
         auto_config.dry_run = True
@@ -469,6 +502,7 @@ class TestAutoFeature:
     def test_disabled_does_nothing_unless_previewing(
         self, make_file, auto_config
     ) -> None:
+        """Disabled does nothing unless previewing."""
         firmware = make_file()
         download(firmware, 30)
         auto_config.enabled = False
@@ -482,6 +516,7 @@ class TestAutoFeature:
 
     @pytest.mark.usefixtures("auto_config")
     def test_every_threshold_must_be_met(self, make_file) -> None:
+        """Every threshold must be met."""
         few = make_file()
         download(few, 5)
         stale = make_file()
@@ -512,6 +547,7 @@ class TestAutoFeature:
 
     @pytest.mark.usefixtures("auto_config")
     def test_paid_files_are_never_touched(self, make_file, people, seller_ids) -> None:
+        """Paid files are never touched."""
         seller_ids.add(people["uploader"].pk)
         firmware = make_file(access_tier="paid", approved_price=Decimal("5.00"))
         download(firmware, 50)
@@ -526,6 +562,7 @@ class TestAutoFeature:
     def test_a_manually_demoted_file_is_never_promoted_again(
         self, make_file, people
     ) -> None:
+        """A manually demoted file is never promoted again."""
         firmware = make_file()
         download(firmware, 30)
         auto_feature.run_auto_feature()
@@ -542,6 +579,7 @@ class TestAutoFeature:
     def test_revert_returns_the_file_and_blocks_a_second_promotion(
         self, make_file, people
     ) -> None:
+        """Revert returns the file and blocks a second promotion."""
         firmware = make_file()
         download(firmware, 30)
         auto_feature.run_auto_feature()
@@ -561,6 +599,7 @@ class TestAutoFeature:
 
     @pytest.mark.usefixtures("auto_config")
     def test_the_cooldown_skips_recently_changed_files(self, make_file, people) -> None:
+        """The cooldown skips recently changed files."""
         firmware = make_file()
         download(firmware, 30)
         AccessChangeLog.objects.create(
@@ -583,6 +622,7 @@ class TestAutoFeature:
         assert result.skipped == {"cooldown": 1}
 
     def test_the_run_cap(self, make_file, auto_config) -> None:
+        """The run cap."""
         popular = [make_file() for _ in range(3)]
         for firmware in popular:
             download(firmware, 30)

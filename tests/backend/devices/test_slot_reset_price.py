@@ -23,37 +23,44 @@ SINK = "device.slot_reset"
 
 @pytest.fixture(autouse=True)
 def economy() -> None:
+    """Provide economy."""
     sync_registry()
 
 
 @pytest.fixture(name="funded")
 def funded_fixture(user):
+    """Provide funded."""
     wallet.credit(user, 500, reason=wallet.LedgerReason.ADJUSTMENT, key="seed-price")
     return user
 
 
 @pytest.fixture(name="full_account")
 def full_account_fixture(user, approve_browsers):
+    """Provide full account."""
     return approve_browsers(user, 3)
 
 
 @pytest.fixture
 def seeded() -> None:
+    """Provide seeded."""
     call_command("seed_packages")
 
 
 def hold(user, slug: str) -> None:
+    """Return hold."""
     UserPackage.objects.create(
         user=user, package=PackageTier.objects.get(slug=slug), source="admin"
     )
 
 
 def test_the_registry_default_is_ten_credits():
+    """The registry default is ten credits."""
     assert wallet_credits.SLOT_RESET_DEFAULT_CREDITS == 10
     assert CreditPrice.objects.get(sink_key=SINK).credits == 10
 
 
 def test_sync_never_overwrites_a_row_staff_already_priced():
+    """Sync never overwrites a row staff already priced."""
     CreditPrice.objects.filter(sink_key=SINK).update(credits=50)
 
     sync_registry()
@@ -62,8 +69,11 @@ def test_sync_never_overwrites_a_row_staff_already_priced():
 
 
 class TestGlobalPrice:
+    """Global price tests."""
+
     @pytest.mark.usefixtures("full_account")
     def test_an_admin_edit_takes_effect_everywhere_at_once(self, client, staff, funded):
+        """An admin edit takes effect everywhere at once."""
         admin = Client()
         admin.force_login(staff)
         row = CreditPrice.objects.get(sink_key=SINK)
@@ -95,16 +105,20 @@ class TestGlobalPrice:
         assert LedgerEntry.objects.get(key=reset.ledger_key).amount == 25
 
     def test_a_disabled_sink_means_credits_are_unavailable(self, user):
+        """A disabled sink means credits are unavailable."""
         CreditPrice.objects.filter(sink_key=SINK).update(enabled=False)
 
         assert wallet_credits.price(user) is None
 
 
 class TestPackageOverride:
+    """Package override tests."""
+
     @pytest.mark.usefixtures("seeded")
     def test_the_free_seed_pays_twenty_and_the_others_the_global_price(
         self, user, make_user
     ):
+        """The free seed pays twenty and the others the global price."""
         assert PackageTier.objects.get(slug="free").slot_reset_credits == 20
         assert PackageTier.objects.get(slug="premium").slot_reset_credits is None
         assert PackageTier.objects.get(slug="gold").slot_reset_credits is None
@@ -118,6 +132,7 @@ class TestPackageOverride:
     def test_a_package_override_is_what_the_dialog_shows_and_the_ledger_debits(
         self, client, funded
     ):
+        """A package override is what the dialog shows and the ledger debits."""
         client.force_login(funded)
 
         body = client.get(reverse("devices:slot_pay_credits")).content.decode()
@@ -130,6 +145,7 @@ class TestPackageOverride:
 
     @pytest.mark.usefixtures("seeded")
     def test_a_null_override_falls_back_to_the_global_price(self, make_user):
+        """A null override falls back to the global price."""
         premium = make_user("premium_two")
         hold(premium, "premium")
         CreditPrice.objects.filter(sink_key=SINK).update(credits=15)
@@ -138,12 +154,15 @@ class TestPackageOverride:
 
     @pytest.mark.usefixtures("seeded")
     def test_changing_the_override_applies_to_the_next_read(self, user):
+        """Changing the override applies to the next read."""
         PackageTier.objects.filter(slug="free").update(slot_reset_credits=7)
 
         assert wallet_credits.price(user) == 7
 
     @pytest.mark.usefixtures("seeded")
     def test_price_modifiers_still_apply_to_an_override(self, user, monkeypatch):
+        """Price modifiers still apply to an override."""
+
         def half(sink: str, total: int, _quantity: int, _context) -> int:
             return total // 2 if sink == SINK else total
 
@@ -155,6 +174,7 @@ class TestPackageOverride:
     def test_the_spend_page_shows_each_account_its_own_price(
         self, client, user, make_user
     ):
+        """The spend page shows each account its own price."""
         premium = make_user("premium_three")
         hold(premium, "premium")
 
@@ -167,12 +187,14 @@ class TestPackageOverride:
         assert "10 credits" in premium_page
 
     def test_the_model_rejects_a_zero_override(self):
+        """The model rejects a zero override."""
         tier = PackageTier(name="Odd", slug="odd", slot_reset_credits=0)
 
         with pytest.raises(Exception, match="slot_reset_credits"):
             tier.full_clean()
 
     def test_the_package_admin_explains_the_override(self, staff):
+        """The package admin explains the override."""
         client = Client()
         client.force_login(staff)
         free = PackageTier.objects.create(

@@ -1,3 +1,5 @@
+"""Public URL routes for CMS page listings and details."""
+
 from django.urls import path
 
 from . import views

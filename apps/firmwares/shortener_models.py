@@ -117,7 +117,7 @@ class ShortenerSettings(SingletonModel):
         max_length=200, blank=True, default="", editable=False
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Link shortener settings"
         verbose_name_plural = "Link shortener settings"
 

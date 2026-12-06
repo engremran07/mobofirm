@@ -1,3 +1,5 @@
+"""Tests for robots RFC."""
+
 from __future__ import annotations
 
 import re
@@ -13,6 +15,7 @@ class ParserTests(SimpleTestCase):
     """RFC 9309 matching semantics."""
 
     def test_longest_matching_rule_wins_regardless_of_order(self):
+        """Longest matching rule wins regardless of order."""
         rules = robots.parse(
             "User-agent: *\nDisallow: /files/\nAllow: /files/public/\n"
         )
@@ -25,6 +28,7 @@ class ParserTests(SimpleTestCase):
             self.assertFalse(parsed.can_fetch("AnyBot", "/files/private/a.zip"))
 
     def test_allow_wins_a_tie(self):
+        """Allow wins a tie."""
         parsed = robots.parse("User-agent: *\nDisallow: /page\nAllow: /page\n")
 
         decision = parsed.test("Bot", "/page")
@@ -33,6 +37,7 @@ class ParserTests(SimpleTestCase):
         self.assertEqual(decision.rule, robots.Rule(True, "/page"))
 
     def test_wildcards_and_end_anchor(self):
+        """Wildcards and end anchor."""
         parsed = robots.parse("User-agent: *\nDisallow: /*?sort=\nDisallow: /*.pdf$\n")
 
         self.assertFalse(parsed.can_fetch("Bot", "/list/?sort=new"))
@@ -41,6 +46,7 @@ class ParserTests(SimpleTestCase):
         self.assertTrue(parsed.can_fetch("Bot", "/list/?page=2"))
 
     def test_the_most_specific_group_applies_and_star_is_the_fallback(self):
+        """The most specific group applies and star is the fallback."""
         parsed = robots.parse(
             "User-agent: *\nDisallow: /\n\n"
             "User-agent: Googlebot\nDisallow: /private/\n\n"
@@ -54,6 +60,7 @@ class ParserTests(SimpleTestCase):
         self.assertFalse(parsed.can_fetch("OtherBot", "/open/"))
 
     def test_googlebot_image_falls_back_to_googlebot_before_star(self):
+        """Googlebot image falls back to googlebot before star."""
         parsed = robots.parse(
             "User-agent: *\nDisallow: /\n\nUser-agent: Googlebot\nAllow: /\n"
         )
@@ -61,6 +68,7 @@ class ParserTests(SimpleTestCase):
         self.assertTrue(parsed.can_fetch("Googlebot-Image", "/a.png"))
 
     def test_groups_for_the_same_agent_merge_and_empty_disallow_allows(self):
+        """Groups for the same agent merge and empty disallow allows."""
         parsed = robots.parse(
             "User-agent: Bot\nDisallow: /a/\n\nUser-agent: bot\nDisallow: /b/\n"
             "\nUser-agent: Free\nDisallow:\n"
@@ -71,17 +79,20 @@ class ParserTests(SimpleTestCase):
         self.assertTrue(parsed.can_fetch("Free", "/a/1"))
 
     def test_percent_encoding_compares_case_insensitively(self):
+        """Percent encoding compares case insensitively."""
         parsed = robots.parse("User-agent: *\nDisallow: /caf%c3%a9/\n")
 
         self.assertFalse(parsed.can_fetch("Bot", "/caf%C3%A9/menu"))
 
     def test_no_robots_means_everything_is_allowed(self):
+        """No robots means everything is allowed."""
         decision = robots.parse("").test("Bot", "/anything")
 
         self.assertTrue(decision.allowed)
         self.assertIsNone(decision.rule)
 
     def test_comments_sitemaps_and_crawl_delay_are_parsed(self):
+        """Comments sitemaps and crawl delay are parsed."""
         parsed = robots.parse(
             "# note\nUser-agent: bingbot # inline\nCrawl-delay: 5\nDisallow: /x\n"
             "Sitemap: https://example.org/sitemap.xml\n"
@@ -94,10 +105,14 @@ class ParserTests(SimpleTestCase):
 
 @override_settings(SITE_URL=SITE)
 class GeneratedRobotsTests(TestCase):
+    """Generated robots tests."""
+
     def body(self) -> str:
+        """Return body."""
         return self.client.get("/robots.txt").content.decode()
 
     def test_search_engines_get_explicit_groups_with_the_same_private_rules(self):
+        """Search engines get explicit groups with the same private rules."""
         parsed = robots.parse(self.body())
 
         for agent in ("Googlebot", "Googlebot-Image", "bingbot", "*"):
@@ -109,12 +124,14 @@ class GeneratedRobotsTests(TestCase):
         self.assertTrue({"Googlebot", "Googlebot-Image", "bingbot"} <= agents)
 
     def test_rules_are_ordered_most_specific_first(self):
+        """Rules are ordered most specific first."""
         group = robots.parse(self.body()).groups[0]
         lengths = [len(rule.pattern) for rule in group.rules]
 
         self.assertEqual(lengths, sorted(lengths, reverse=True))
 
     def test_parameter_traps_block_duplicates_but_never_css_or_js(self):
+        """Parameter traps block duplicates but never CSS or JS."""
         parsed = robots.parse(self.body())
 
         for url in (
@@ -136,6 +153,7 @@ class GeneratedRobotsTests(TestCase):
                 self.assertTrue(parsed.can_fetch("Googlebot-Image", url))
 
     def test_every_documented_ai_crawler_token_is_in_policy_and_follows_settings(self):
+        """Every documented AI crawler token is in policy and follows settings."""
         expected = {
             "GPTBot",
             "OAI-SearchBot",
@@ -173,6 +191,7 @@ class GeneratedRobotsTests(TestCase):
         self.assertTrue(parsed.can_fetch("Googlebot", "/firmwares/"))
 
     def test_crawl_delay_only_for_bots_that_honour_it(self):
+        """Crawl delay only for bots that honour it."""
         self.assertNotIn("Crawl-delay:", self.body())
         row = SEOSettings.get_solo()
         row.robots_crawl_delay = 7
@@ -188,6 +207,7 @@ class GeneratedRobotsTests(TestCase):
         )
 
     def test_header_comment_size_and_sitemap_lines(self):
+        """Header comment size and sitemap lines."""
         body = self.body()
 
         self.assertTrue(body.startswith("# robots.txt generated by Mobofirm SEO"))
@@ -199,6 +219,7 @@ class GeneratedRobotsTests(TestCase):
         )
 
     def test_etag_conditional_get_head_and_cache_headers(self):
+        """Etag conditional get head and cache headers."""
         first = self.client.get("/robots.txt")
 
         again = self.client.get("/robots.txt", headers={"If-None-Match": first["ETag"]})
@@ -212,6 +233,7 @@ class GeneratedRobotsTests(TestCase):
         self.assertEqual(head["ETag"], first["ETag"])
 
     def test_sitemap_line_disappears_when_sitemaps_are_disabled(self):
+        """Sitemap line disappears when sitemaps are disabled."""
         row = SEOSettings.get_solo()
         row.sitemap_enabled = False
         row.save()
@@ -219,6 +241,7 @@ class GeneratedRobotsTests(TestCase):
         self.assertNotIn("Sitemap:", self.body())
 
     def test_diff_between_generated_files_shows_what_changed(self):
+        """Diff between generated files shows what changed."""
         row = SEOSettings.get_solo()
         before = robots.generate(row, SITE)
         row.allow_ai_training_bots = True
@@ -230,6 +253,7 @@ class GeneratedRobotsTests(TestCase):
         self.assertEqual(robots.diff_lines(after, after), [])
 
     def test_the_tester_reports_the_rule_and_group_that_matched(self):
+        """The tester reports the rule and group that matched."""
         parsed = robots.parse(self.body())
 
         blocked = parsed.test("Googlebot", "/admin/login/")

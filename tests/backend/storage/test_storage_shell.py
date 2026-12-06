@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from apps.users.models import CustomUser
+
 
 class StorageStatusShellTests(TestCase):
+    """Storage status shell tests."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.staff = user_model.objects.create_user(
             username="ss-staff", email="ss-staff@example.test", is_staff=True
         )
@@ -19,6 +22,7 @@ class StorageStatusShellTests(TestCase):
         self.url = reverse("storage:status")
 
     def test_status_page_renders_in_the_admin_shell(self):
+        """Status page renders in the admin shell."""
         self.client.force_login(self.staff)
 
         response = self.client.get(self.url)
@@ -36,6 +40,7 @@ class StorageStatusShellTests(TestCase):
             self.assertNotIn(marker, html)
 
     def test_status_page_requires_a_staff_session(self):
+        """Status page requires a staff session."""
         anonymous = Client().get(self.url)
         self.assertEqual(anonymous.status_code, 302)
         self.assertIn("login", anonymous["Location"])

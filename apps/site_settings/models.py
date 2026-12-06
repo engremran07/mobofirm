@@ -13,7 +13,7 @@ stored. Read everything through ``apps.site_settings.services.get_site_settings`
 from __future__ import annotations
 
 import re
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
@@ -211,6 +211,10 @@ class SiteSettings(SingletonModel):
     email_mode = models.CharField(
         max_length=16, choices=EmailMode.choices, default=EmailMode.ENVIRONMENT
     )
+    if TYPE_CHECKING:
+
+        def get_email_mode_display(self) -> str: ...
+
     from_email = models.EmailField(
         blank=True,
         default="",
@@ -307,6 +311,25 @@ class SiteSettings(SingletonModel):
         blank=True,
         validators=[MinValueValidator(30), MaxValueValidator(86400)],
     )
+    download_external_window_hours = models.PositiveSmallIntegerField(
+        verbose_name="External-link rolling window (hours)",
+        default=24,
+        validators=[MinValueValidator(1), MaxValueValidator(168)],
+        help_text="Rolling window for external-link limits (1–168 hours).",
+    )
+    download_guest_external_max_files = models.PositiveIntegerField(
+        default=10,
+        verbose_name="Guest external-link limit (files)",
+        help_text="Maximum external links for a guest in the window; 0 = unlimited.",
+    )
+    download_guest_external_max_size_gb = models.PositiveIntegerField(
+        default=10,
+        verbose_name="Guest external-link size cap (GB)",
+        help_text=(
+            "Maximum listed external firmware size for a guest in the window, in GB; "
+            "0 = unlimited."
+        ),
+    )
 
     # Analytics (loaded through a same-origin script; off unless an ID is set) --
     google_analytics_id = models.CharField(
@@ -336,7 +359,7 @@ class SiteSettings(SingletonModel):
         ("social_telegram", "Telegram"),
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Site settings"
         verbose_name_plural = "Site settings"
 

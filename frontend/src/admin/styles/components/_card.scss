@@ -12,6 +12,7 @@
     min-inline-size: 0;
     color: var(--mf-text);
     border: 1px solid;
+
     @include shared.card-surface;
   }
 
@@ -59,9 +60,17 @@
   }
 
   .c-card--flush > .c-card__body { padding: 0; }
-  .c-card--flush > .c-card__body > :last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+
+  .c-card--flush > .c-card__body > :last-child {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+
   .c-card--tint,
-  .c-card--accent { background: var(--mf-accent-soft); border-color: color-mix(in srgb, var(--mf-accent) 28%, var(--mf-border)); }
+  .c-card--accent {
+    background: var(--mf-accent-soft);
+    border-color: color-mix(in srgb, var(--mf-accent) 28%, var(--mf-border));
+  }
   .c-card--danger { border-color: color-mix(in srgb, var(--mf-danger) 45%, var(--mf-border)); }
 
   .c-card--interactive {

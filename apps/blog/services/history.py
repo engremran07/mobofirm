@@ -1,13 +1,22 @@
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Iterable
+from enum import Enum, auto
+from typing import Any, Final
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.blog.models import Post, PostRevision, PostStatus
 
-_TAGS_UNSET = object()
+
+class _Unset(Enum):
+    """Marks an omitted ``tags`` argument (``None`` is a valid value)."""
+
+    TOKEN = auto()
+
+
+_TAGS_UNSET: Final = _Unset.TOKEN
 
 VERSIONED_FIELDS = {
     "title",
@@ -107,7 +116,7 @@ class PostHistoryService:
         cls,
         post: Post,
         fields: dict[str, Any],
-        tags=_TAGS_UNSET,
+        tags: Iterable[Any] | _Unset = _TAGS_UNSET,
     ) -> bool:
         field_map = cls._field_map()
         for name, value in fields.items():
@@ -132,7 +141,7 @@ class PostHistoryService:
         user,
         change_summary: str,
         fields: dict[str, Any],
-        tags=_TAGS_UNSET,
+        tags: Iterable[Any] | _Unset = _TAGS_UNSET,
     ) -> Post:
         fields = cls._validate_fields(fields)
         content_changed = cls._content_changed(post, fields, tags)
@@ -184,7 +193,7 @@ class PostHistoryService:
         fields = {
             name: snapshot[name] for name in RESTORABLE_FIELDS if name in snapshot
         }
-        tags = _TAGS_UNSET
+        tags: Iterable[Any] | _Unset = _TAGS_UNSET
         if "tags" in snapshot:
             slugs = snapshot["tags"]
             if not isinstance(slugs, list) or not all(

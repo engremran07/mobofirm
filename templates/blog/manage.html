@@ -1,101 +1,140 @@
 {% extends "base.html" %}
 {% load mf_ui %}
 {% block content %}
-<div class="site-container py-4 py-lg-5">
-  {% include "components/breadcrumbs.html" with current="Editorial workspace" %}
-  <header class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
-    <div>
-      <p class="section-eyebrow mb-1">Editorial workspace</p>
-      <h1 class="page-title mb-1">Manage journal posts</h1>
-      <p class="muted mb-0">Drafts, submissions, scheduled and published articles. Automated posts refresh themselves; review them here.</p>
-    </div>
-    <div class="d-flex gap-2">
-      {% if can_moderate %}<a class="btn btn-outline-secondary" href="{% url 'blog:update_proposal_queue' %}">Update proposals</a>{% endif %}
-      {% if can_manage_all %}<a class="btn btn-outline-secondary" href="{% url 'blog:category_create' %}">New category</a>{% endif %}
-      <a class="btn btn-primary" href="{% url 'blog:post_create' %}">Write a post</a>
-    </div>
-  </header>
-  <section class="filter-bar workspace-filters" aria-label="Filter posts">
-    <form class="row g-3 align-items-end w-100 m-0" method="get" action="{% url 'blog:manage_posts' %}">
-      <div class="col-12 col-md-5">
-        <label class="form-label" for="editorial-query">Search posts</label>
-        <input class="form-control" id="editorial-query" type="search" name="q" value="{{ query }}" maxlength="200">
-      </div>
-      <div class="col-6 col-md-3">
-        <label class="form-label" for="editorial-status">Status</label>
-        <select class="form-select" id="editorial-status" name="status">
-          <option value="">All statuses</option>
-          {% for value, label in status_choices %}<option value="{{ value }}"{% if status_filter == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="col-6 col-md-2">
-        <label class="form-label" for="editorial-source">Source</label>
-        <select class="form-select" id="editorial-source" name="source">
-          <option value="">All sources</option>
-          <option value="editorial"{% if source_filter == "editorial" %} selected{% endif %}>Editorial</option>
-          <option value="automated"{% if source_filter == "automated" %} selected{% endif %}>Automated</option>
-          <option value="community_contribution"{% if source_filter == "community_contribution" %} selected{% endif %}>Community contribution</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-2"><button class="btn btn-primary w-100" type="submit">Apply filters</button></div>
-    </form>
-  </section>
-  <section aria-labelledby="editorial-posts-title">
-    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
-      <h2 class="section-heading mb-0" id="editorial-posts-title">Posts</h2>
-      <p class="small muted mb-0">{{ page_obj.paginator.count }} total</p>
-    </div>
-    {% if posts %}
-      <form method="post" action="{% url 'blog:bulk_publish' %}" id="bulk-form">{% csrf_token %}</form>
-      {% table_scroll "Journal posts" %}
-      <table class="table align-middle">
-        <thead>
-          <tr>
-            {% if can_moderate %}<th scope="col"><span class="visually-hidden">Select</span></th>{% endif %}
-            <th scope="col">Title</th>
-            {% if can_manage_all %}<th scope="col">Author</th>{% endif %}
-            <th scope="col">Status</th>
-            <th scope="col">Source</th>
-            <th scope="col">Updated</th>
-            <th scope="col"><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for post in posts %}
-            <tr>
-              {% if can_moderate %}<td><input class="form-check-input" type="checkbox" name="post_id" value="{{ post.pk }}" form="bulk-form" aria-label="Select {{ post.title }}"></td>{% endif %}
-              <th scope="row">{% if post.is_live %}<a href="{{ post.get_absolute_url }}">{{ post.title }}</a>{% else %}{{ post.title }}{% endif %}</th>
-              {% if can_manage_all %}<td>{{ post.author.public_display_name }}</td>{% endif %}
-              <td><span class="badge-ui badge-ui--{% if post.status == 'published' %}free{% elif post.status == 'review' %}warning{% elif post.status == 'scheduled' %}verified{% endif %}">{{ post.get_status_display }}</span></td>
-              <td>{{ post.get_content_source_display }}</td>
-              <td><time datetime="{{ post.updated_at|date:'c' }}">{{ post.updated_at|date:"M j, Y" }}</time></td>
-              <td>
-                <div class="d-flex flex-wrap gap-2 align-items-center">
-                  <a href="{% url 'blog:post_create' %}?edit={{ post.slug }}">Edit</a>
-                  <a href="{% url 'blog:post_history' slug=post.slug %}">History</a>
-                  {% if post.status == "draft" %}
-                    <form method="post" action="{% url 'blog:post_workflow' slug=post.slug %}">{% csrf_token %}<input type="hidden" name="action" value="request_review"><button class="btn btn-sm btn-outline-secondary" type="submit">Request review</button></form>
-                  {% endif %}
-                  {% if can_moderate and post.status != "published" and post.status != "archived" %}
-                    <a class="btn btn-sm btn-primary" href="{% url 'blog:post_workflow_dialog' slug=post.slug action='publish' %}" hx-get="{% url 'blog:post_workflow_dialog' slug=post.slug action='publish' %}" hx-target="#dialog-slot" hx-swap="innerHTML">Publish</a>
-                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'blog:post_workflow_dialog' slug=post.slug action='schedule' %}" hx-get="{% url 'blog:post_workflow_dialog' slug=post.slug action='schedule' %}" hx-target="#dialog-slot" hx-swap="innerHTML">Schedule</a>
-                  {% endif %}
-                  {% if can_moderate and post.status != "archived" %}
-                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'blog:post_workflow_dialog' slug=post.slug action='archive' %}" hx-get="{% url 'blog:post_workflow_dialog' slug=post.slug action='archive' %}" hx-target="#dialog-slot" hx-swap="innerHTML">Archive</a>
-                  {% endif %}
+    <div class="site-container py-4 py-lg-5">
+        {% include "components/breadcrumbs.html" with current="Editorial workspace" %}
+        <header class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <p class="section-eyebrow mb-1">Editorial workspace</p>
+                <h1 class="page-title mb-1">Manage journal posts</h1>
+                <p class="muted mb-0">Drafts, submissions, scheduled and published articles. Automated posts refresh themselves; review them here.</p>
+            </div>
+            <div class="d-flex gap-2">
+                {% if can_moderate %}<a class="btn btn-outline-secondary"
+                                        href="{% url 'blog:update_proposal_queue' %}">Update proposals</a>{% endif %}
+                {% if can_manage_all %}<a class="btn btn-outline-secondary"
+                                          href="{% url 'blog:category_create' %}">New category</a>{% endif %}
+                <a class="btn btn-primary" href="{% url 'blog:post_create' %}">Write a post</a>
+            </div>
+        </header>
+        <section class="filter-bar workspace-filters" aria-label="Filter posts">
+            <form class="row g-3 align-items-end w-100 m-0"
+                  method="get"
+                  action="{% url 'blog:manage_posts' %}">
+                <div class="col-12 col-md-5">
+                    <label class="form-label" for="editorial-query">Search posts</label>
+                    <input class="form-control"
+                           id="editorial-query"
+                           type="search"
+                           name="q"
+                           value="{{ query }}"
+                           maxlength="200">
                 </div>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% endtable_scroll %}
-      {% if can_moderate %}<button class="btn btn-outline-secondary mt-3" type="submit" form="bulk-form" data-confirm-dialog="Publish every selected post? Only posts you are permitted to publish go live." data-confirm-title="Publish selected posts?" data-confirm-label="Publish selected">Publish selected</button>{% endif %}
-      {% include "components/pagination.html" with page_obj=page_obj label="Post pages" %}
-    {% else %}
-      {% url 'blog:post_create' as create_url %}
-      {% include "components/empty_ui.html" with icon="newspaper" title="No posts match these filters" message="Try another status or source, or write a new post." action_label="Write a post" action_url=create_url %}
-    {% endif %}
-  </section>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="editorial-status">Status</label>
+                    <select class="form-select" id="editorial-status" name="status">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}<option value="{{ value }}"{% if status_filter == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="editorial-source">Source</label>
+                    <select class="form-select" id="editorial-source" name="source">
+                        <option value="">All sources</option>
+                        <option value="editorial"{% if source_filter == "editorial" %} selected{% endif %}>Editorial</option>
+                        <option value="automated"{% if source_filter == "automated" %} selected{% endif %}>Automated</option>
+                        <option value="community_contribution"{% if source_filter == "community_contribution" %} selected{% endif %}>Community contribution</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-2">
+                    <button class="btn btn-primary w-100" type="submit">Apply filters</button>
+                </div>
+            </form>
+        </section>
+        <section aria-labelledby="editorial-posts-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
+                <h2 class="section-heading mb-0" id="editorial-posts-title">Posts</h2>
+                <p class="small muted mb-0">{{ page_obj.paginator.count }} total</p>
+            </div>
+            {% if posts %}
+                <form method="post" action="{% url 'blog:bulk_publish' %}" id="bulk-form">
+                    {% csrf_token %}
+                </form>
+                {% table_scroll "Journal posts" %}
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            {% if can_moderate %}<th scope="col"><span class="visually-hidden">Select</span></th>{% endif %}
+                            <th scope="col">Title</th>
+                            {% if can_manage_all %}<th scope="col">Author</th>{% endif %}
+                            <th scope="col">Status</th>
+                            <th scope="col">Source</th>
+                            <th scope="col">Updated</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for post in posts %}
+                            <tr>
+                                {% if can_moderate %}
+                                    <td>
+                                        <input class="form-check-input"
+                                               type="checkbox"
+                                               name="post_id"
+                                               value="{{ post.pk }}"
+                                               form="bulk-form"
+                                               aria-label="Select {{ post.title }}">
+                                    </td>
+                                {% endif %}
+                                <th scope="row">{% if post.is_live %}<a href="{{ post.get_absolute_url }}">{{ post.title }}</a>{% else %}{{ post.title }}{% endif %}</th>
+                                {% if can_manage_all %}<td>{{ post.author.public_display_name }}</td>{% endif %}
+                                <td><span class="badge-ui badge-ui--{% if post.status == 'published' %}free{% elif post.status == 'review' %}warning{% elif post.status == 'scheduled' %}verified{% endif %}">{{ post.get_status_display }}</span></td>
+                                <td>{{ post.get_content_source_display }}</td>
+                                <td><time datetime="{{ post.updated_at|date:'c' }}">{{ post.updated_at|date:"M j, Y" }}</time></td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                                        <a href="{% url 'blog:post_create' %}?edit={{ post.slug }}">Edit</a>
+                                        <a href="{% url 'blog:post_history' slug=post.slug %}">History</a>
+                                        {% if post.status == "draft" %}
+                                            <form method="post" action="{% url 'blog:post_workflow' slug=post.slug %}">{% csrf_token %}<input type="hidden" name="action" value="request_review"><button class="btn btn-sm btn-outline-secondary" type="submit">Request review</button></form>
+                                        {% endif %}
+                                        {% if can_moderate and post.status != "published" and post.status != "archived" %}
+                                            <a class="btn btn-sm btn-primary"
+                                               href="{% url 'blog:post_workflow_dialog' slug=post.slug action='publish' %}"
+                                               hx-get="{% url 'blog:post_workflow_dialog' slug=post.slug action='publish' %}"
+                                               hx-target="#dialog-slot"
+                                               hx-swap="innerHTML">Publish</a>
+                                            <a class="btn btn-sm btn-outline-secondary"
+                                               href="{% url 'blog:post_workflow_dialog' slug=post.slug action='schedule' %}"
+                                               hx-get="{% url 'blog:post_workflow_dialog' slug=post.slug action='schedule' %}"
+                                               hx-target="#dialog-slot"
+                                               hx-swap="innerHTML">Schedule</a>
+                                        {% endif %}
+                                        {% if can_moderate and post.status != "archived" %}
+                                            <a class="btn btn-sm btn-outline-secondary"
+                                               href="{% url 'blog:post_workflow_dialog' slug=post.slug action='archive' %}"
+                                               hx-get="{% url 'blog:post_workflow_dialog' slug=post.slug action='archive' %}"
+                                               hx-target="#dialog-slot"
+                                               hx-swap="innerHTML">Archive</a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endtable_scroll %}
+            {% if can_moderate %}<button class="btn btn-outline-secondary mt-3"
+                                         type="submit"
+                                         form="bulk-form"
+                                         data-confirm-dialog="Publish every selected post? Only posts you are permitted to publish go live."
+                                         data-confirm-title="Publish selected posts?"
+                                         data-confirm-label="Publish selected">Publish selected</button>{% endif %}
+            {% include "components/pagination.html" with page_obj=page_obj label="Post pages" %}
+{% else %}
+    {% url 'blog:post_create' as create_url %}
+    {% include "components/empty_ui.html" with icon="newspaper" title="No posts match these filters" message="Try another status or source, or write a new post." action_label="Write a post" action_url=create_url %}
+{% endif %}
+</section>
 </div>
 {% endblock %}

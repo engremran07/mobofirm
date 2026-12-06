@@ -1,3 +1,5 @@
+"""Django startup registration for firmware storage synchronization."""
+
 from importlib import import_module
 
 from django.apps import AppConfig

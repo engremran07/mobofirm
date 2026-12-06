@@ -44,8 +44,8 @@ The pack works as a single loop:
 
 ## Required invariant
 
-No implementation is considered complete until the repository can show all of the
-following:
+No implementation is considered complete until the repository can show all of
+the following:
 
 - owning app identified
 - affected routes, templates, assets, and callers traced

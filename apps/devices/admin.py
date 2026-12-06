@@ -33,6 +33,7 @@ from apps.core.admin_filters import (
     RangeDateTimeFilter,
     RangeNumericFilter,
 )
+from apps.core.permissions import user_has_perm
 from apps.devices import slots
 from apps.devices.dialogs import DeclineSlotRequestForm, ResetSlotsForm
 from apps.devices.models import (
@@ -314,7 +315,7 @@ class DeviceAdmin(ModelAdmin):
     def has_reset_device_slots_permission(
         self, request: HttpRequest, _object_id: str | None = None
     ) -> bool:
-        return bool(request.user.has_perm(slots.STAFF_PERMISSION))
+        return bool(user_has_perm(request.user, slots.STAFF_PERMISSION))
 
     @action(
         description=_("Reset account slots"),
@@ -508,7 +509,7 @@ class DeviceSlotRequestAdmin(ReadOnlyModelAdmin):
     def has_reset_device_slots_permission(
         self, request: HttpRequest, _object_id: str | None = None
     ) -> bool:
-        return bool(request.user.has_perm(slots.STAFF_PERMISSION))
+        return bool(user_has_perm(request.user, slots.STAFF_PERMISSION))
 
     def _answer(
         self, request: HttpRequest, object_id: str, form: BaseDialogForm, *, reset: bool

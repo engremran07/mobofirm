@@ -21,6 +21,7 @@ from tests.frontend.browser_support import (
 
 @pytest.mark.django_db(transaction=True)
 def test_setup_page_shows_qr_and_toggles_the_setup_key(live_server):
+    """Verify QR visibility, setup-key disclosure, and responsive layout."""
     user = make_user("mfa_browser")
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True

@@ -1,15 +1,19 @@
+"""Tests for tag admin actions."""
+
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 
 class TagAdminApprovalTests(TestCase):
+    """Tag admin approval tests."""
+
     def setUp(self):
-        self.admin_user = get_user_model().objects.create_superuser(
+        self.admin_user = CustomUser.objects.create_superuser(
             username="tag-admin", email="tag-admin@example.test"
         )
         self.client = Client()
@@ -20,12 +24,14 @@ class TagAdminApprovalTests(TestCase):
         self.url = reverse("admin:tags_tag_changelist")
 
     def run_action(self, action):
+        """Run action."""
         return self.client.post(
             self.url,
             {"action": action, "_selected_action": [str(self.tag.pk)], "index": "0"},
         )
 
     def test_staff_approve_and_reject_suggested_tags(self):
+        """Staff approve and reject suggested tags."""
         self.run_action("approve_selected")
         self.tag.refresh_from_db()
         self.assertTrue(self.tag.is_curated)

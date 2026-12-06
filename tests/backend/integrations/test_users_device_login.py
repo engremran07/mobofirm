@@ -1,8 +1,9 @@
+"""Tests for users device login."""
+
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from allauth.account.models import EmailAddress
-from django.contrib.auth import get_user_model
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.core.cache import cache
 from django.test import RequestFactory, TestCase
@@ -12,7 +13,7 @@ from apps.core.app_service import AppService
 from apps.devices.models import Device, DeviceConfig
 from apps.devices.services import DevicePolicyError, enforce_device_policy_for_login
 from apps.users.mfa import TOTPService
-from apps.users.models import MFADevice
+from apps.users.models import CustomUser, MFADevice
 from apps.users.services.rate_limit import get_attempt_count
 
 GATE_CONTRACT = "apps.users.services.device_gate.AppService.get"
@@ -39,9 +40,11 @@ def patch_device_contract(enforcement):
 
 
 class UserDeviceLoginContractTests(TestCase):
+    """User device login contract tests."""
+
     def setUp(self):
         cache.clear()
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="device_login_user",
             email="device-login-user@example.com",
             password="test-password",
@@ -55,6 +58,7 @@ class UserDeviceLoginContractTests(TestCase):
         )
 
     def test_device_policy_denial_does_not_create_an_authenticated_session(self):
+        """Device policy denial does not create an authenticated session."""
         enforcement = Mock(side_effect=DevicePolicyError("blocked_device"))
         with patch_device_contract(enforcement):
             response = self.client.post(
@@ -67,6 +71,7 @@ class UserDeviceLoginContractTests(TestCase):
         enforcement.assert_called_once()
 
     def test_false_device_policy_result_does_not_create_an_authenticated_session(self):
+        """False device policy result does not create an authenticated session."""
         enforcement = Mock(return_value=(False, {}))
         with patch_device_contract(enforcement):
             response = self.client.post(
@@ -79,6 +84,7 @@ class UserDeviceLoginContractTests(TestCase):
         enforcement.assert_called_once()
 
     def test_successful_logins_do_not_consume_the_failed_attempt_budget(self):
+        """Successful logins do not consume the failed attempt budget."""
         enforcement = Mock(return_value=(True, {}))
         with patch_device_contract(enforcement):
             for _ in range(6):
@@ -92,6 +98,7 @@ class UserDeviceLoginContractTests(TestCase):
         self.assertEqual(get_attempt_count("login:127.0.0.1"), 0)
 
     def test_failed_logins_exhaust_the_budget_before_a_valid_login(self):
+        """Failed logins exhaust the budget before a valid login."""
         login_url = reverse("users:account_login")
         for _ in range(5):
             self.client.post(
@@ -110,6 +117,7 @@ class UserDeviceLoginContractTests(TestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_successful_login_resets_failed_attempts(self):
+        """Successful login resets failed attempts."""
         login_url = reverse("users:account_login")
         self.client.post(
             login_url,
@@ -127,6 +135,7 @@ class UserDeviceLoginContractTests(TestCase):
         self.assertEqual(get_attempt_count("login:127.0.0.1"), 0)
 
     def test_device_mfa_challenge_authenticates_only_after_totp_verification(self):
+        """Device MFA challenge authenticates only after TOTP verification."""
         secret = TOTPService.generate_secret()
         device = MFADevice.objects.create(
             user=self.user,
@@ -183,6 +192,7 @@ class UserDeviceLoginContractTests(TestCase):
         )
 
     def test_enrolled_user_requires_totp_even_when_device_policy_allows_login(self):
+        """Enrolled user requires TOTP even when device policy allows login."""
         secret = TOTPService.generate_secret()
         device = MFADevice.objects.create(
             user=self.user,
@@ -225,6 +235,7 @@ class UserDeviceLoginContractTests(TestCase):
         )
 
     def test_repeated_new_device_attempts_remain_pending_until_approval(self):
+        """Repeated new device attempts remain pending until approval."""
         config = DeviceConfig.get_solo()
         config.strict_new_device_login = True
         config.save(update_fields=["strict_new_device_login"])

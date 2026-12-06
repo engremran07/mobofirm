@@ -42,6 +42,7 @@ from apps.core.admin_forms import (
     ConsoleIntegerWidget,
     ConsoleTextInputWidget,
 )
+from apps.core.permissions import user_has_perm
 from apps.users.request_user import current_user
 
 from . import registry, services
@@ -86,7 +87,7 @@ class AdjustForm(BaseDialogForm):
 
     def clean_credits(self) -> int:
         value = int(self.cleaned_data["credits"])
-        if value == 0:
+        if not value:
             raise forms.ValidationError(_("Enter a non-zero number of credits."))
         return value
 
@@ -389,7 +390,7 @@ class WalletAdmin(ReadOnlyModelAdmin):
     def has_adjust_permission(
         self, request: HttpRequest, _object_id: str | None = None
     ) -> bool:
-        return request.user.has_perm("wallet.adjust_wallet")
+        return user_has_perm(request.user, "wallet.adjust_wallet")
 
 
 @register(LedgerEntry)

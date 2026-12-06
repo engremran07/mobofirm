@@ -1,16 +1,15 @@
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import sync_playwright
 
-from apps.users.models import Notification
+from apps.users.models import CustomUser, Notification
 
 
 @pytest.mark.django_db(transaction=True)
 def test_notification_detail_uses_explicit_read_action_and_fits_mobile(live_server):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username="browser-notification-reader",
         email="browser-notification-reader@example.com",
         password="test-password",
@@ -61,7 +60,7 @@ def test_notification_detail_uses_explicit_read_action_and_fits_mobile(live_serv
 
         page.get_by_role("button", name="Mark as read").click()
         page.get_by_role("status").get_by_text("Read").wait_for()
-        assert page.get_by_role("button", name="Mark as read").count() == 0
+        assert not page.get_by_role("button", name="Mark as read").count()
         assert not errors
 
         browser.close()

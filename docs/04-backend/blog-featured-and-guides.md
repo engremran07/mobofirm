@@ -24,13 +24,13 @@ Verified members can contribute a post for review when the blog is on and
 `forms.ContributionForm`, templates `blog/contribute_form.html`.
 
 * **Flow.** `submit` creates a `Post`
-  (`content_source=PostSource.COMMUNITY_CONTRIBUTION`),
-  records its first revision and moves it to `PostStatus.IN_REVIEW` in one
-  transaction; reviewers holding `blog.change_post` are notified (and
-  `blog.contribution_submitted` is published) after commit. A member can never
-  publish: only `workflow.publish` by a moderator does. The author may edit or
-  withdraw (`workflow.withdraw`) while it waits; a post sent back returns to
-  `DRAFT` with `review_note`, and saving it resubmits it.
+  (`content_source=PostSource.COMMUNITY_CONTRIBUTION`), records its first
+  revision and moves it to `PostStatus.IN_REVIEW` in one transaction; reviewers
+  holding `blog.change_post` are notified (and `blog.contribution_submitted` is
+  published) after commit. A member can never publish: only `workflow.publish`
+  by a moderator does. The author may edit or withdraw (`workflow.withdraw`)
+  while it waits; a post sent back returns to `DRAFT` with `review_note`, and
+  saving it resubmits it.
 * **Title suggestions.** The new-post form checks titles through a debounced,
   rate-limited HTMX request against published blog content, public guide
   requests and the public brand/model/chipset/tool/approved-firmware catalog.
@@ -173,21 +173,21 @@ public summary.
 ## Member update proposals
 
 Verified members with read access can suggest field-level changes to live,
-human-authored posts from the article page. Proposals are private to the submitter
-and staff holding `blog.change_post`; they never change public content on submit.
-Only title, summary, sanitized body, category and curated tags can be proposed.
-Automated posts are excluded.
+human-authored posts from the article page. Proposals are private to the
+submitter and staff holding `blog.change_post`; they never change public content
+on submit. Only title, summary, sanitized body, category and curated tags can be
+proposed. Automated posts are excluded.
 
 The blog-owned `PostUpdateProposal` captures the post version at submission,
-proposed values, submitter and any reviewer decision/reason. One pending proposal
-per member and post is enforced by a partial unique constraint; an identical retry
-returns the existing proposal, while a different concurrent proposal is refused.
-Staff approve the proposed or corrected values through the dedicated console
-queue, or reject with a reason. Approval updates the post through
-`PostHistoryService` so the previous published revision remains recoverable.
-If the post version or eligible status changed before review, the proposal is
-marked stale and cannot overwrite newer editorial work. Members can track their
-own decision status at `/blog/contribute/updates/`.
+proposed values, submitter and any reviewer decision/reason. One pending
+proposal per member and post is enforced by a partial unique constraint; an
+identical retry returns the existing proposal, while a different concurrent
+proposal is refused. Staff approve the proposed or corrected values through the
+dedicated console queue, or reject with a reason. Approval updates the post
+through `PostHistoryService` so the previous published revision remains
+recoverable. If the post version or eligible status changed before review, the
+proposal is marked stale and cannot overwrite newer editorial work. Members can
+track their own decision status at `/blog/contribute/updates/`.
 
 ## Rewards and spend
 

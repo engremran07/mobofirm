@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -11,6 +10,7 @@ from playwright.sync_api import expect
 
 from apps.blog.models import Post, PostStatus
 from apps.firmwares.models import Brand
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie, watch
 from tests.frontend.console_browser_support import (
     HOOKS,
@@ -18,6 +18,7 @@ from tests.frontend.console_browser_support import (
     Probe,
     crawl_page,
     open_console,
+    serialize_requests,
     visible_first,
 )
 
@@ -26,7 +27,7 @@ WIDTHS = (390, 768, 1365)
 
 
 def _superuser():
-    return get_user_model().objects.create_superuser(
+    return CustomUser.objects.create_superuser(
         username="browser-admin",
         email="browser-admin@example.test",
         email_verified_at=timezone.now(),
@@ -42,6 +43,41 @@ def test_anonymous_admin_visit_goes_through_the_project_login(live_server):
         assert page.url.startswith(f"{live_server.url}{reverse('users:account_login')}")
         assert "next=%2Fadmin%2F" in page.url
     assert not failures, "\n".join(failures)
+
+
+def test_dashboard_stat_tiles_render_as_links_without_raw_markup(live_server):
+    serialize_requests(live_server)
+    user = _superuser()
+    server = ConsoleServer(live_server.url, user, login_cookie(user))
+    problems: list[str] = []
+
+    with chromium() as browser:
+        context = server.context(browser)
+        page = context.new_page()
+        probe = Probe(origin=server.url)
+        probe.attach(page)
+        probe.begin()
+        open_console(page, probe, server, "/admin/", problems)
+
+        overview = page.locator("#widget-overview")
+        for label in ("Waiting for you", "Needs a fix"):
+            expect(
+                overview.get_by_role("link", name=label, exact=False)
+            ).to_be_visible()
+        assert "< a href" not in overview.inner_text()
+
+        for width in (390, 1365):
+            page.set_viewport_size({"width": width, "height": 900})
+            viewport, document = page.evaluate(
+                "() => [document.documentElement.clientWidth,"
+                " document.documentElement.scrollWidth]"
+            )
+            assert document <= viewport + 1
+
+        problems.extend(probe.end())
+        context.close()
+
+    assert not problems, "\n".join(problems)
 
 
 def test_every_sidebar_page_loads_cleanly_in_light_and_dark_at_every_width(
@@ -70,6 +106,7 @@ def test_every_sidebar_page_loads_cleanly_in_light_and_dark_at_every_width(
 
 
 def test_post_workflow_from_dashboard_to_published(live_server):
+    serialize_requests(live_server)
     user = _superuser()
     posts = [
         Post.objects.create(title=title, body=f"<p>Body for {title}.</p>", author=user)
@@ -92,6 +129,13 @@ def test_post_workflow_from_dashboard_to_published(live_server):
         expect(page.locator("#widget-attention")).to_have_attribute(
             "aria-busy", "false"
         )
+        overview = page.locator("#widget-overview")
+        expect(
+            overview.get_by_role("link", name="Waiting for you", exact=False)
+        ).to_be_visible()
+        expect(
+            overview.get_by_role("link", name="Needs a fix", exact=False)
+        ).to_be_visible()
         assert page.evaluate("() => Boolean(window.Alpine && window.htmx)")
 
         # Sidebar navigation reaches a changelist.

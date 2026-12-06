@@ -27,6 +27,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import chain
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -39,6 +40,8 @@ from .models import (
     FlashingTool,
     FlashingToolCategory,
     GeneratedFlashingGuide,
+    Model,
+    Variant,
 )
 from .package_formats import APPLE_BRAND_SLUGS
 
@@ -79,15 +82,24 @@ class VendorSpec:
 
 VENDOR_SPECS: tuple[VendorSpec, ...] = (
     VendorSpec("Allwinner", "Allwinner chipsets"),
+    VendorSpec("ASR Microelectronics", "ASR Microelectronics chipsets"),
     VendorSpec(
         "Apple",
         "Apple chipsets",
         (("A-series", "Apple A-series"), ("M-series", "Apple M-series")),
     ),
+    VendorSpec("Broadcom", "Broadcom chipsets"),
     VendorSpec("Google", "Google Tensor chipsets", (("Tensor", "Google Tensor"),)),
     VendorSpec(
         "HiSilicon", "HiSilicon Kirin chipsets", (("Kirin", "HiSilicon Kirin"),)
     ),
+    VendorSpec(
+        "Intel",
+        "Intel mobile chipsets",
+        (("Atom", "Intel Atom"), ("Merrifield", "Intel Merrifield")),
+    ),
+    VendorSpec("LG", "LG chipsets"),
+    VendorSpec("Marvell", "Marvell chipsets"),
     VendorSpec(
         "MediaTek",
         "MediaTek chipsets",
@@ -97,11 +109,20 @@ VENDOR_SPECS: tuple[VendorSpec, ...] = (
             ("Kompanio", "MediaTek Kompanio"),
         ),
     ),
+    VendorSpec("NVIDIA", "NVIDIA chipsets", (("Tegra", "NVIDIA Tegra"),)),
+    VendorSpec("Pinecone", "Pinecone chipsets"),
     VendorSpec(
         "Qualcomm", "Qualcomm chipsets", (("Snapdragon", "Qualcomm Snapdragon"),)
     ),
     VendorSpec("Rockchip", "Rockchip chipsets"),
     VendorSpec("Samsung", "Samsung Exynos chipsets", (("Exynos", "Samsung Exynos"),)),
+    VendorSpec("SmarterSilicon", "SmarterSilicon chipsets"),
+    VendorSpec("ST-Ericsson", "ST-Ericsson chipsets"),
+    VendorSpec(
+        "Texas Instruments",
+        "Texas Instruments chipsets",
+        (("OMAP", "Texas Instruments OMAP"),),
+    ),
     VendorSpec(
         "Unisoc",
         "Unisoc chipsets",
@@ -111,6 +132,8 @@ VENDOR_SPECS: tuple[VendorSpec, ...] = (
             ("RDA", "Unisoc RDA"),
         ),
     ),
+    VendorSpec("WonderMedia", "WonderMedia chipsets"),
+    VendorSpec("XRing", "XRing chipsets"),
 )
 
 VENDOR_SORT_BASE = 100
@@ -380,12 +403,23 @@ def published_guides():
 
 @dataclass
 class CategoryIndex:
-    """Which active tools and published guides belong to which category."""
+    """Which active tools and published guides belong to each category.
+
+    Brand membership may be inferred from exact chipset references on active
+    models/variants, but only for tools without explicit brand restrictions.
+    """
 
     categories: list[FlashingToolCategory]
     tools: dict[int, set[int]]
     guides: dict[int, set[int]]
     children: dict[int, list[int]]
+    _category_by_pk: dict[int, FlashingToolCategory] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _listed_cache: dict[int, bool] = field(default_factory=dict, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._category_by_pk = {category.pk: category for category in self.categories}
 
     @classmethod
     def build(
@@ -434,7 +468,9 @@ class CategoryIndex:
         apple_brand_ids: set[int],
     ) -> None:
         active = dict(
-            FlashingTool.objects.filter(is_active=True).values_list("pk", "category_id")
+            FlashingTool.objects.filter(is_active=True)
+            .exclude(category__slug="oem-usb-drivers")
+            .values_list("pk", "category_id")
         )
         for tool_id, legacy in active.items():
             tools[legacy].add(tool_id)
@@ -443,22 +479,54 @@ class CategoryIndex:
         ).values_list("flashingtool_id", "brand_id")
         chipset_rows = (
             FlashingTool.chipsets.through.objects.filter(flashingtool_id__in=active)
-            .values_list("flashingtool_id", "chipset__vendor__name", "chipset__family")
+            .values_list(
+                "flashingtool_id",
+                "chipset_id",
+                "chipset__vendor__name",
+                "chipset__family",
+            )
             .distinct()
         )
+        tool_ids_by_chipset: dict[int, set[int]] = defaultdict(set)
+        brands_by_tool: dict[int, set[int]] = defaultdict(set)
         ios: set[int] = set()
         for tool_id, brand_id in brand_rows:
+            brands_by_tool[tool_id].add(brand_id)
             if brand_id in by_brand:
                 tools[by_brand[brand_id]].add(tool_id)
             if brand_id in apple_brand_ids:
                 ios.add(tool_id)
-        for tool_id, vendor, family in chipset_rows:
+        for tool_id, chipset_id, vendor, family in chipset_rows:
+            tool_ids_by_chipset[chipset_id].add(tool_id)
             if vendor in by_vendor:
                 tools[by_vendor[vendor]].add(tool_id)
             if (vendor, family) in by_family:
                 tools[by_family[(vendor, family)]].add(tool_id)
             if vendor == "Apple":
                 ios.add(tool_id)
+        model_chipsets = (
+            Model.objects.filter(is_active=True, chipset_ref_id__in=tool_ids_by_chipset)
+            .values_list("chipset_ref_id", "brand_id")
+            .distinct()
+        )
+        variant_chipsets = (
+            Variant.objects.filter(
+                is_active=True,
+                model__is_active=True,
+                chipset_ref_id__in=tool_ids_by_chipset,
+            )
+            .values_list("chipset_ref_id", "model__brand_id")
+            .distinct()
+        )
+        for chipset_id, brand_id in chain(
+            model_chipsets.iterator(), variant_chipsets.iterator()
+        ):
+            category_id = by_brand.get(brand_id)
+            if category_id is None:
+                continue
+            for tool_id in tool_ids_by_chipset.get(chipset_id, ()):
+                if not brands_by_tool.get(tool_id):
+                    tools[category_id].add(tool_id)
         for tool_id in active:
             key = OS_IOS if tool_id in ios else OS_ANDROID
             if key in by_os:
@@ -514,16 +582,22 @@ class CategoryIndex:
 
     def is_listed(self, category: FlashingToolCategory) -> bool:
         """Public rule: active and holding content, or a child that does."""
+        if category.pk in self._listed_cache:
+            return self._listed_cache[category.pk]
         if not category.is_active:
+            self._listed_cache[category.pk] = False
             return False
         if not self.is_empty(category):
+            self._listed_cache[category.pk] = True
             return True
-        by_pk = {cat.pk: cat for cat in self.categories}
-        return any(
-            self.is_listed(by_pk[child])
+        self._listed_cache[category.pk] = False
+        listed = any(
+            self.is_listed(self._category_by_pk[child])
             for child in self.children.get(category.pk, ())
-            if child in by_pk
+            if child in self._category_by_pk
         )
+        self._listed_cache[category.pk] = listed
+        return listed
 
     def listed(self) -> list[FlashingToolCategory]:
         return [cat for cat in self.categories if self.is_listed(cat)]
@@ -548,12 +622,20 @@ PUBLIC_GROUPS: tuple[tuple[str, str], ...] = (
 
 def listed_groups(
     index: CategoryIndex,
+    *,
+    kinds: Iterable[str] | None = None,
 ) -> list[tuple[str, list[tuple[FlashingToolCategory, list[FlashingToolCategory]]]]]:
     """``[(label, [(category, listed children)])]`` for the public browse-by nav."""
-    listed = index.listed()
+    included_kinds = set(kinds) if kinds is not None else None
     groups = []
     for kind, label in PUBLIC_GROUPS:
-        rows = [(cat, index.listed_children(cat)) for cat in listed if cat.kind == kind]
+        if included_kinds is not None and kind not in included_kinds:
+            continue
+        rows = [
+            (cat, index.listed_children(cat))
+            for cat in index.categories
+            if cat.kind == kind and index.is_listed(cat)
+        ]
         if rows:
             groups.append((label, rows))
     return groups

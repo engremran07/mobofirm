@@ -6,7 +6,7 @@
 //   data-bs-theme      resolved theme, "light" | "dark"   (Bootstrap + tokens key off this)
 //   data-theme-mode    the choice, "light" | "dark" | "auto"
 //   data-contrast      "high" when high contrast is on
-// No flash: the existing classic script `build/theme-init.js` (<1 KB, synchronous in <head>)
+// No flash: the content-hashed public theme initializer (synchronous in <head>)
 // applies the stored choice before first paint; this module owns the controls afterwards and
 // resolves identically, so it is safe if that script is absent (CSS should then default to
 // prefers-color-scheme).

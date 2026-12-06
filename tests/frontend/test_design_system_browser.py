@@ -10,6 +10,7 @@ from django.urls import reverse
 from playwright.sync_api import Page, Route, expect
 
 from apps.firmwares.models import Brand, Model
+from tests.backend import design_tokens as tokens
 from tests.frontend.browser_support import chromium, overflow, ready, watch
 
 WIDTHS = (360, 768, 1440)
@@ -60,6 +61,14 @@ def _root_value(page: Page, name: str) -> str:
         ".getPropertyValue(name).trim()",
         name,
     )
+
+
+def _hex(value: str) -> str:
+    if value.startswith("#"):
+        return value
+    channels = [int(part) for part in re.findall(r"\d+", value)[:3]]
+    red, green, blue = channels
+    return f"#{red:02x}{green:02x}{blue:02x}"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -117,8 +126,8 @@ def test_theme_mode_and_contrast_persist_across_reloads(live_server):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_public_command_palette_is_removed_and_global_search_remains(live_server):
-    """Public pages have no command menu; the shared search still works."""
+def test_public_command_palette_is_removed_and_home_search_remains(live_server):
+    """Public pages have no command menu or search in the header."""
     brand = Brand.objects.create(name="Zephyrix", slug="zephyrix")
     Model.objects.create(
         brand=brand, name="Zephyrix Nova 5", slug="zephyrix-nova-5", model_code="ZX-5"
@@ -128,20 +137,21 @@ def test_public_command_palette_is_removed_and_global_search_remains(live_server
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         watch(page, failures)
         _prepare(page, live_server)
-        assert page.locator("#command-palette").count() == 0
-        assert page.locator("[data-command-palette-open]").count() == 0
+        assert not page.locator("#command-palette").count()
+        assert not page.locator("[data-command-palette-open]").count()
 
         page.keyboard.press("Control+k")
-        search = page.locator("#site-search")
+        search = page.locator("#home-search")
         expect(search).to_be_focused()
 
         page.keyboard.type("Zephyrix", delay=30)
-        options = page.locator("#site-search-results [role='option']")
+        options = page.locator("#home-search-results [role='option']")
         expect(options.first).to_be_visible(timeout=5_000)
         page.set_viewport_size({"width": 360, "height": 640})
         page.get_by_role("button", name="Toggle navigation").click()
-        assert page.locator("#site-search-mobile").is_visible()
-        assert page.locator("#command-palette").count() == 0
+        assert not page.locator(".site-header [role='combobox']").count()
+        assert page.locator("#home-search").is_visible()
+        assert not page.locator("#command-palette").count()
     assert not failures, failures
 
 
@@ -151,15 +161,15 @@ def test_mega_menu_opens_on_hover_and_by_keyboard(live_server):
     with chromium() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         _prepare(page, live_server)
-        panel = page.locator("#mega-brands")
+        panel = page.locator("#mega-firmware")
         assert not panel.is_visible()
 
-        page.locator("#primary-navigation").get_by_role("link", name="Brands").hover()
+        page.locator("#primary-navigation [data-nav-item]").first.hover()
         expect(panel).to_be_visible()
         page.mouse.move(700, 600)
         expect(panel).not_to_be_visible()
 
-        toggle = page.get_by_role("button", name="Brands menu")
+        toggle = page.get_by_role("button", name="Firmware menu")
         toggle.focus()
         page.keyboard.press("Enter")
         expect(panel).to_be_visible()
@@ -167,7 +177,7 @@ def test_mega_menu_opens_on_hover_and_by_keyboard(live_server):
         page.keyboard.press("Escape")
         expect(panel).not_to_be_visible()
         assert page.evaluate("document.activeElement.getAttribute('aria-label')") == (
-            "Brands menu"
+            "Firmware menu"
         )
         assert overflow(page)["document"] <= 1440 + 1
 
@@ -214,7 +224,7 @@ def test_htmx_events_become_toasts(live_server):
             "{target: '#main-content', swap: 'beforeend'}); }"
         )
         expect(page.locator("#toast-region .toast-ui--info")).to_be_visible()
-        assert page.locator("[data-flash-messages]").count() == 0
+        assert not page.locator("[data-flash-messages]").count()
 
         page.evaluate(
             "() => { htmx.ajax('GET', '/__toast/fail/', "
@@ -365,4 +375,72 @@ def test_shell_and_components_do_not_overflow_at_key_widths(live_server):
             footer = page.locator(".site-footer").bounding_box()
             assert footer and footer["x"] >= 0
             assert footer["x"] + footer["width"] <= width + 1
+    assert not failures, failures
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_public_button_intent_and_hierarchy_are_independent(live_server, theme):
+    """Button intent and visual hierarchy should remain independently selectable."""
+    intents = (
+        "primary",
+        "positive",
+        "caution",
+        "destructive",
+        "informational",
+        "neutral",
+        "minimal",
+    )
+    hierarchies = ("solid", "soft", "outline", "ghost", "link")
+    markup = "".join(
+        f'<button class="btn btn-secondary" data-intent="{intent}" '
+        f'data-hierarchy="{hierarchy}">{intent} {hierarchy}</button>'
+        for intent in intents
+        for hierarchy in hierarchies
+    )
+    failures: list[str] = []
+    with chromium() as browser:
+        context = browser.new_context(viewport={"width": 360, "height": 900})
+        context.add_init_script(f"localStorage.setItem('mobofirm-theme', '{theme}')")
+        page = context.new_page()
+        watch(page, failures)
+        _prepare(page, live_server)
+        page.locator("main").evaluate(
+            "(element, html) => element.insertAdjacentHTML('beforeend', html)",
+            f'<div id="button-taxonomy" class="d-flex flex-wrap gap-2">{markup}</div>',
+        )
+        palette = tokens.themes()[theme]
+        rendered = page.locator("#button-taxonomy .btn").evaluate_all(
+            """elements => elements.map(element => {
+                const style = getComputedStyle(element);
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d', {willReadFrequently: true});
+                const toRgba = color => {
+                    context.clearRect(0, 0, 1, 1);
+                    context.fillStyle = color;
+                    context.fillRect(0, 0, 1, 1);
+                    const [red, green, blue, alpha] =
+                        context.getImageData(0, 0, 1, 1).data;
+                    return `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
+                };
+                return {
+                    intent: element.dataset.intent,
+                    hierarchy: element.dataset.hierarchy,
+                    color: toRgba(style.color),
+                    background: toRgba(style.backgroundColor)
+                };
+            })"""
+        )
+
+        assert len(rendered) == len(intents) * len(hierarchies)
+        for button in rendered:
+            background = button["background"]
+            if background in {"transparent", "rgba(0, 0, 0, 0)"}:
+                background = palette["page"]
+            assert tokens.contrast(_hex(button["color"]), _hex(background)) >= 4.5, (
+                button
+            )
+
+        dimensions = overflow(page)
+        assert dimensions["document"] <= dimensions["viewport"] + 1, dimensions
+        context.close()
     assert not failures, failures

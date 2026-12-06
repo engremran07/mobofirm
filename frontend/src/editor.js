@@ -1,31 +1,36 @@
 // Lazy loader for the rich-text editor. This tiny module is the only part shipped to
-// pages that merely *contain* an editor field; the heavy bundle (Summernote + jQuery,
-// `editor-core.js` + `editor-core.css`, same directory) is fetched only once an
-// `textarea[data-mf-editor]` is actually visible, so collapsed reply forms, tabs and
-// closed dialogs cost nothing and pages without an editor never load it.
+// pages that merely contain an editor field; the hashed core bundle is fetched only
+// once a `textarea[data-mf-editor]` is actually visible.
 const SELECTOR = "textarea[data-mf-editor]";
-const base = import.meta.url.replace(/[^/]*$/, "");
 
 let corePromise = null;
-let styleLoaded = false;
 const watching = new WeakSet();
 
-function loadStyles() {
-  if (styleLoaded) return;
-  styleLoaded = true;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = `${base}editor-core.css`;
-  document.head.appendChild(link);
+function loadStyles(stylesheets) {
+  stylesheets.forEach((href) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    document.head.appendChild(link);
+  });
 }
 
-function loadCore() {
+function loadCore(textarea) {
   if (corePromise) return corePromise;
+  const config = JSON.parse(textarea.dataset.mfEditorConfig || "{}");
+  const assets = config.assets || {};
+  if (
+    typeof assets.core !== "string" ||
+    !Array.isArray(assets.stylesheets) ||
+    assets.stylesheets.some((href) => typeof href !== "string")
+  ) {
+    throw new Error("The editor core assets are missing from its profile.");
+  }
   const mounted = new Promise((resolve) => {
     document.addEventListener("mf:editor-core", (event) => resolve(event.detail.mountEditors), { once: true });
   });
-  loadStyles();
-  corePromise = import(/* @vite-ignore */ `${base}editor-core.js`).then(() => mounted);
+  loadStyles(assets.stylesheets);
+  corePromise = import(/* @vite-ignore */ assets.core).then(() => mounted);
   return corePromise;
 }
 
@@ -33,7 +38,7 @@ async function mount(targets) {
   const fresh = targets.filter((element) => !element.dataset.mfEditorReady);
   if (!fresh.length) return;
   try {
-    const mountEditors = await loadCore();
+    const mountEditors = await loadCore(fresh[0]);
     mountEditors(fresh);
   } catch (error) {
     corePromise = null;

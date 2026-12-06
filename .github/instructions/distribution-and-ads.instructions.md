@@ -12,9 +12,9 @@ applyTo: ["apps/ads/**/*.py", "apps/distribution/**/*.py"]
   current or change `GRAPH_VERSION` without compatibility tests.
 - Do not record raw IP addresses or User-Agent strings in analytics. Keep click
   redirects same-origin, GET/HEAD-only, and protected against open redirects.
-- Keep channel credentials encrypted and channels disabled until staff enable them.
-  Respect opt-in, platform limits, consent requirements, approval modes, retries,
-  idempotency, and the existing circuit breaker.
+- Keep channel credentials encrypted and channels disabled until staff enable
+  them. Respect opt-in, platform limits, consent requirements, approval modes,
+  retries, idempotency, and the existing circuit breaker.
 - Preserve streaming for large media and bounded Celery work. Do not perform
   synchronous high-volume event writes during page rendering or redirects.
 - Test adapters with stub fetchers and cover secret scrubbing, allow-list

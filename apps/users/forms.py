@@ -23,10 +23,16 @@ from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.widgets import ComboboxSelect
+from apps.users.referral_gateway import (
+    capture_signup_referral_code,
+    resolve_signup_referral_code,
+    signup_referral_enabled,
+)
 from apps.users.services.country_detection import COUNTRY_PHONE_CODES
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
+MAX_PASSWORD_INPUT_LENGTH = 4096
 
 
 def country_form_choices() -> list[tuple[str, str]]:
@@ -115,6 +121,7 @@ class CustomSignupForm(forms.Form):
 
     password1 = forms.CharField(
         label=_("Password"),
+        max_length=MAX_PASSWORD_INPUT_LENGTH,
         strip=False,
         widget=forms.PasswordInput(
             attrs={
@@ -127,6 +134,7 @@ class CustomSignupForm(forms.Form):
 
     password2 = forms.CharField(
         label=_("Confirm password"),
+        max_length=MAX_PASSWORD_INPUT_LENGTH,
         strip=False,
         widget=forms.PasswordInput(
             attrs={
@@ -215,14 +223,12 @@ class CustomSignupForm(forms.Form):
         code = (self.cleaned_data.get("referral_code") or "").strip()
         if not code:
             return ""
-        from apps.referral import services
-
-        if not services.get_settings().enabled:
+        if not signup_referral_enabled():
             return ""
-        found = services.find_code(code)
+        found = resolve_signup_referral_code(code)
         if found is None:
             raise ValidationError(_("That referral code is invalid or inactive."))
-        return found.code
+        return found
 
     def clean_phone(self) -> str:
         """Validate phone number - digits only, 6-15 characters."""
@@ -251,9 +257,7 @@ class CustomSignupForm(forms.Form):
             raise ValidationError(_("Passwords do not match."))
         referral_code = cleaned.get("referral_code") or ""
         if referral_code and self.request is not None:
-            from apps.referral import services
-
-            services.capture_code(self.request, referral_code)
+            capture_signup_referral_code(self.request, referral_code)
         return cleaned
 
     def signup(self, request: HttpRequest, user: Any) -> Any:
@@ -440,6 +444,7 @@ class TellUsAboutYouForm(forms.Form):
     password1 = forms.CharField(
         label=_("Password"),
         required=False,
+        max_length=MAX_PASSWORD_INPUT_LENGTH,
         widget=forms.PasswordInput(
             attrs={
                 "autocomplete": "new-password",
@@ -452,6 +457,7 @@ class TellUsAboutYouForm(forms.Form):
     password2 = forms.CharField(
         label=_("Confirm password"),
         required=False,
+        max_length=MAX_PASSWORD_INPUT_LENGTH,
         widget=forms.PasswordInput(
             attrs={
                 "autocomplete": "new-password",
@@ -535,14 +541,12 @@ class TellUsAboutYouForm(forms.Form):
         code = (self.cleaned_data.get("referral_code") or "").strip()
         if not code:
             return ""
-        from apps.referral import services
-
-        if not services.get_settings().enabled:
+        if not signup_referral_enabled():
             return ""
-        found = services.find_code(code)
+        found = resolve_signup_referral_code(code)
         if found is None:
             raise ValidationError(_("That referral code is invalid or inactive."))
-        return found.code
+        return found
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
@@ -551,9 +555,7 @@ class TellUsAboutYouForm(forms.Form):
 
         referral_code = cleaned.get("referral_code") or ""
         if referral_code and self.request is not None:
-            from apps.referral import services
-
-            services.capture_code(self.request, referral_code)
+            capture_signup_referral_code(self.request, referral_code)
 
         if self.require_password:
             # Field-level errors so each message lands next to the input it concerns.

@@ -1,8 +1,9 @@
+"""Tests for marketplace onboarding."""
+
 from __future__ import annotations
 
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
@@ -18,9 +19,10 @@ from apps.marketplace.models import (
     SellerVerification,
 )
 from apps.marketplace.validators import validate_https_url
-from apps.users.models import Notification
+from apps.users.models import CustomUser, Notification
 from apps.users.profile_models import Profile
 from apps.users.services.profile_completion import profile_completion_url
+from tests.backend.html_helpers import tags_normalized
 
 PASSWORD = "Pass-12345!"
 BIO = (
@@ -30,7 +32,8 @@ SELL_URL = "marketplace:become_seller"
 
 
 def make_user(name: str, *, complete: bool = True, **extra):
-    user = get_user_model().objects.create_user(
+    """Make user."""
+    user = CustomUser.objects.create_user(
         username=name,
         email=f"{name}@example.com",
         password=PASSWORD,
@@ -49,6 +52,7 @@ def make_user(name: str, *, complete: bool = True, **extra):
 
 
 def payload(links: list[tuple[str, str]] | None = None, **overrides: object) -> dict:
+    """Return payload."""
     data: dict[str, object] = {
         "bio": BIO,
         "website": "",
@@ -69,6 +73,8 @@ def payload(links: list[tuple[str, str]] | None = None, **overrides: object) -> 
 
 
 class OnboardingTestCase(TestCase):
+    """Onboarding test case."""
+
     def setUp(self):
         self.applicant = make_user("applicant")
         self.staff = make_user("review_staff", is_staff=True, is_superuser=True)
@@ -78,14 +84,18 @@ class OnboardingTestCase(TestCase):
 
 
 class ProfileGateTests(OnboardingTestCase):
+    """Profile gate tests."""
+
     def test_anonymous_visitors_are_sent_to_login(self):
+        """Anonymous visitors are sent to login."""
         response = Client().get(self.url)
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("login", response["Location"])
 
     def test_unverified_email_cannot_apply(self):
-        unverified = get_user_model().objects.create_user(
+        """Unverified email cannot apply."""
+        unverified = CustomUser.objects.create_user(
             username="unverified", email="unverified@example.com", password=PASSWORD
         )
         client = Client()
@@ -100,6 +110,7 @@ class ProfileGateTests(OnboardingTestCase):
         )
 
     def test_incomplete_profile_is_sent_to_completion_with_next_and_a_message(self):
+        """Incomplete profile is sent to completion with next and a message."""
         incomplete = make_user("incomplete", complete=False)
         client = Client()
         client.force_login(incomplete)
@@ -116,6 +127,7 @@ class ProfileGateTests(OnboardingTestCase):
         self.assertIn("at least one interest", text)
 
     def test_incomplete_profile_cannot_post_an_application(self):
+        """Incomplete profile cannot post an application."""
         incomplete = make_user("incomplete", complete=False)
         client = Client()
         client.force_login(incomplete)
@@ -126,6 +138,7 @@ class ProfileGateTests(OnboardingTestCase):
         self.assertFalse(SellerProfile.objects.filter(user=incomplete).exists())
 
     def test_complete_profile_sees_only_the_seller_part(self):
+        """Complete profile sees only the seller part."""
         response = self.client.get(self.url)
 
         self.assertContains(response, "About your work")
@@ -135,6 +148,7 @@ class ProfileGateTests(OnboardingTestCase):
             self.assertNotContains(response, profile_label)
 
     def test_form_is_csrf_protected(self):
+        """Form is CSRF protected."""
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.applicant)
 
@@ -142,7 +156,10 @@ class ProfileGateTests(OnboardingTestCase):
 
 
 class ApplicationSubmissionTests(OnboardingTestCase):
+    """Application submission tests."""
+
     def test_valid_application_creates_one_pending_review_and_notifies_staff(self):
+        """Valid application creates one pending review and notifies staff."""
         brand = Brand.objects.create(name="Tecno", slug="tecno")
         chipset = create_chipset_record(vendor="MediaTek", name="Helio G99", slug="g99")
         data = payload(
@@ -189,6 +206,7 @@ class ApplicationSubmissionTests(OnboardingTestCase):
         )
 
     def test_status_page_shows_the_review_state(self):
+        """Status page shows the review state."""
         self.client.post(self.url, payload())
 
         response = self.client.get(reverse("marketplace:application_status"))
@@ -197,6 +215,7 @@ class ApplicationSubmissionTests(OnboardingTestCase):
         self.assertContains(response, BIO)
 
     def test_duplicate_submission_keeps_a_single_pending_review(self):
+        """Duplicate submission keeps a single pending review."""
         self.client.post(self.url, payload())
         second = self.client.post(self.url, payload(bio=BIO + " Updated."))
 
@@ -209,6 +228,7 @@ class ApplicationSubmissionTests(OnboardingTestCase):
         self.assertEqual(SellerProfile.objects.get().bio, BIO)
 
     def test_service_refuses_to_submit_twice(self):
+        """Service refuses to submit twice."""
         data = services.ApplicationData(bio=BIO, accepted_terms=True)
         services.submit_application(self.applicant, data)
 
@@ -220,6 +240,7 @@ class ApplicationSubmissionTests(OnboardingTestCase):
             )
 
     def test_rate_limit_blocks_the_post_without_creating_anything(self):
+        """Rate limit blocks the post without creating anything."""
         with mock.patch("apps.marketplace.views.allow_action", return_value=False):
             response = self.client.post(self.url, payload())
 
@@ -229,13 +250,17 @@ class ApplicationSubmissionTests(OnboardingTestCase):
 
 
 class ApplicationValidationTests(OnboardingTestCase):
+    """Application validation tests."""
+
     def assert_rejected(self, response, *, text: str | None = None):
+        """Assert rejected."""
         self.assertEqual(response.status_code, 200)
         self.assertFalse(SellerProfile.objects.filter(user=self.applicant).exists())
         if text:
             self.assertContains(response, text)
 
     def test_short_bio_and_missing_terms_are_rejected(self):
+        """Short bio and missing terms are rejected."""
         self.assert_rejected(self.client.post(self.url, payload(bio="Too short")))
         no_terms = payload()
         del no_terms["accept_terms"]
@@ -245,6 +270,7 @@ class ApplicationValidationTests(OnboardingTestCase):
 
     @mock.patch("apps.marketplace.views.allow_action", return_value=True)
     def test_link_scheme_and_host_abuse_is_rejected(self, _allowed):
+        """Link scheme and host abuse is rejected."""
         bad_links = [
             ("other", "javascript:alert(1)"),
             ("other", "JaVaScRiPt:alert(1)"),
@@ -267,6 +293,7 @@ class ApplicationValidationTests(OnboardingTestCase):
                 self.assert_rejected(response)
 
     def test_website_must_be_https(self):
+        """Website must be HTTPS."""
         for website in ("http://example.org", "javascript:alert(1)", "example.org"):
             with self.subTest(website=website):
                 self.assert_rejected(
@@ -274,6 +301,7 @@ class ApplicationValidationTests(OnboardingTestCase):
                 )
 
     def test_duplicate_links_are_rejected(self):
+        """Duplicate links are rejected."""
         response = self.client.post(
             self.url,
             payload(
@@ -287,6 +315,7 @@ class ApplicationValidationTests(OnboardingTestCase):
         self.assert_rejected(response, text="only be added once")
 
     def test_more_than_the_maximum_links_never_saves_extra_rows(self):
+        """More than the maximum links never saves extra rows."""
         data = payload()
         data["links-TOTAL_FORMS"] = "9"
         for index in range(9):
@@ -300,6 +329,7 @@ class ApplicationValidationTests(OnboardingTestCase):
         self.assertLessEqual(saved, MAX_SOCIAL_LINKS)
 
     def test_too_many_specialities_are_rejected(self):
+        """Too many specialities are rejected."""
         brands = [
             Brand.objects.create(name=f"Brand {i}", slug=f"brand-{i}")
             for i in range(11)
@@ -312,9 +342,11 @@ class ApplicationValidationTests(OnboardingTestCase):
         self.assert_rejected(response, text="Choose at most 10 brands")
 
     def test_unknown_speciality_ids_are_rejected(self):
+        """Unknown speciality IDs are rejected."""
         self.assert_rejected(self.client.post(self.url, payload(brands=[999999])))
 
     def test_invalid_input_keeps_what_the_user_typed(self):
+        """Invalid input keeps what the user typed."""
         response = self.client.post(
             self.url,
             payload([("other", "http://example.org/plain")], bio=BIO + " Keep me."),
@@ -325,7 +357,10 @@ class ApplicationValidationTests(OnboardingTestCase):
 
 
 class ValidatorTests(TestCase):
+    """Validator tests."""
+
     def test_accepts_plain_https_links(self):
+        """Accepts plain HTTPS links."""
         for platform, url in (
             ("youtube", "https://youtu.be/abc"),
             ("x", "https://twitter.com/me"),
@@ -336,19 +371,24 @@ class ValidatorTests(TestCase):
                 self.assertEqual(validate_https_url(url, platform), url)
 
     def test_rejects_empty_and_oversized_links(self):
+        """Rejects empty and oversized links."""
         for url in ("", "   ", "https://example.org/" + "a" * 300):
             with self.subTest(url=url[:30]), self.assertRaises(ValidationError):
                 validate_https_url(url)
 
 
 class ReviewFlowTests(OnboardingTestCase):
+    """Review flow tests."""
+
     def apply(self):
+        """Apply."""
         self.client.post(
             self.url, payload([("github", "https://github.com/applicant")])
         )
         return SellerVerification.objects.get(seller__user=self.applicant)
 
     def test_approval_makes_an_active_seller_and_notifies_the_applicant(self):
+        """Approval makes an active seller and notifies the applicant."""
         verification = self.apply()
         self.assertFalse(services.is_active_seller(self.applicant))
 
@@ -373,6 +413,7 @@ class ReviewFlowTests(OnboardingTestCase):
         )
 
     def test_rejection_shows_the_reason_and_allows_a_corrected_application(self):
+        """Rejection shows the reason and allows a corrected application."""
         verification = self.apply()
         with self.captureOnCommitCallbacks(execute=True):
             services.review_verification(
@@ -410,6 +451,7 @@ class ReviewFlowTests(OnboardingTestCase):
         )
 
     def test_admin_dialog_shows_the_application_and_approves(self):
+        """Admin dialog shows the application and approves."""
         verification = self.apply()
         client = Client()
         client.force_login(self.staff)
@@ -433,7 +475,10 @@ class ReviewFlowTests(OnboardingTestCase):
 
 
 class SellerContractTests(TestCase):
+    """Seller contract tests."""
+
     def test_is_active_seller_states(self):
+        """Is active seller states."""
         user = make_user("contract")
         self.assertFalse(services.is_active_seller(None))
         self.assertFalse(services.is_active_seller(user))
@@ -451,6 +496,7 @@ class SellerContractTests(TestCase):
         self.assertIsNone(services.seller_for(user))
 
     def test_anonymous_users_are_never_sellers(self):
+        """Anonymous users are never sellers."""
         from django.contrib.auth.models import AnonymousUser
 
         self.assertFalse(services.is_active_seller(AnonymousUser()))
@@ -458,6 +504,8 @@ class SellerContractTests(TestCase):
 
 
 class PickerTests(OnboardingTestCase):
+    """Picker tests."""
+
     def setUp(self):
         super().setUp()
         self.tecno = Brand.objects.create(name="Tecno", slug="tecno")
@@ -465,6 +513,7 @@ class PickerTests(OnboardingTestCase):
         self.chipset = create_chipset_record(vendor="Unisoc", name="T606", slug="t606")
 
     def test_search_returns_matching_options_only(self):
+        """Search returns matching options only."""
         url = reverse("marketplace:picker", kwargs={"kind": "brands"})
 
         response = self.client.get(url, {"q": "tec"})
@@ -474,19 +523,23 @@ class PickerTests(OnboardingTestCase):
         self.assertNotContains(response, "<html")
 
     def test_chosen_options_stay_checked_after_a_search(self):
+        """Chosen options stay checked after a search."""
         url = reverse("marketplace:picker", kwargs={"kind": "brands"})
 
         response = self.client.get(url, {"q": "inf", "brands": [str(self.tecno.pk)]})
 
-        self.assertContains(response, f'value="{self.tecno.pk}" checked')
+        html = tags_normalized(response.content.decode())
+        self.assertIn(f'value="{self.tecno.pk}" checked', html)
         self.assertContains(response, "Infinix")
 
     def test_chipsets_search_by_vendor(self):
+        """Chipsets search by vendor."""
         url = reverse("marketplace:picker", kwargs={"kind": "chipsets"})
 
         self.assertContains(self.client.get(url, {"q": "unisoc"}), "Unisoc T606")
 
     def test_no_match_shows_a_message_and_bad_ids_are_ignored(self):
+        """No match shows a message and bad IDs are ignored."""
         url = reverse("marketplace:picker", kwargs={"kind": "brands"})
 
         response = self.client.get(
@@ -496,6 +549,7 @@ class PickerTests(OnboardingTestCase):
         self.assertContains(response, "No brand matches")
 
     def test_unknown_kind_is_404_and_anonymous_is_redirected(self):
+        """Unknown kind is 404 and anonymous is redirected."""
         self.assertEqual(
             self.client.get(
                 reverse("marketplace:picker", kwargs={"kind": "users"})

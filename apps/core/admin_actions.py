@@ -73,6 +73,7 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
 from apps.core.admin_forms import BaseDialogForm
+from apps.core.permissions import user_has_perm
 
 if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
@@ -163,7 +164,7 @@ ICON_ALIASES: Mapping[str, str] = {
 
 
 def lucide_icon(name: str | None) -> str | None:
-    """A lucide icon name: aliases translated, ``snake_case`` turned into ``kebab-case``."""
+    """Translate aliases and convert ``snake_case`` to ``kebab-case``."""
     if not name:
         return None
     return ICON_ALIASES.get(name, name.replace("_", "-"))
@@ -182,7 +183,7 @@ def render_badge(
     raw: object, label: bool | str | Mapping[Any, str] | None = True
 ) -> SafeString | None:
     """Render a display value as a badge; ``None``/empty values render nothing."""
-    if raw is None or raw == "":
+    if raw in (None, ""):
         return None
     if isinstance(raw, tuple):
         value, text = raw
@@ -202,7 +203,7 @@ def render_badge(
 
 
 def _render_header(raw: Any) -> SafeString | str | None:
-    if raw is None or raw == "":
+    if raw in (None, ""):
         return None
     parts = [raw] if isinstance(raw, str) else list(raw)
     title = parts[0]
@@ -284,7 +285,7 @@ def _permission_allowed(
     pass_object: bool,
 ) -> bool:
     if "." in permission:
-        return bool(request.user.has_perm(permission))
+        return bool(user_has_perm(request.user, permission))
     rule = getattr(model_admin, f"has_{permission}_permission")
     # The four stock rules take a model *instance* as ``obj``; only project-defined
     # rules (``has_adjust_permission(request, _object_id)``) receive the object id.
@@ -299,15 +300,16 @@ def _dialog_response(
     form: BaseDialogForm,
     variant: ActionVariant,
 ) -> HttpResponse:
-    # Imported here: the template tag module needs the app registry (see MobofirmAdminSite.each_context).
+    # Imported here because the template tag module needs the app registry
+    # (see MobofirmAdminSite.each_context).
     from apps.core.templatetags.console_ui import console_layout
 
     return render(
         request,
         ACTION_DIALOG_TEMPLATE,
         {
-            # `render()` bypasses AdminSite.each_context, so choose the layout here: an HTMX dialog request must
-            # get the content-only fragment, never the whole shell.
+            # `render()` bypasses AdminSite.each_context. For HTMX dialogs, use the
+            # content-only fragment rather than rendering the full shell.
             "console_layout": console_layout(request),
             "dialog": dialog,
             "title": dialog["title"],
@@ -434,7 +436,8 @@ ActionLayout = Sequence[str | Mapping[str, Any]]
 
 
 class ConsoleActionsMixin(admin.ModelAdmin):
-    """``actions_list`` / ``actions_row`` / ``actions_detail`` / ``actions_submit_line``.
+    """Configure ``actions_list``, ``actions_row``, ``actions_detail``, and
+    ``actions_submit_line``.
 
     Each attribute lists method names decorated with :func:`action`. ``actions_list``
     and ``actions_detail`` entries may also be ``{"title", "icon", "variant", "items":

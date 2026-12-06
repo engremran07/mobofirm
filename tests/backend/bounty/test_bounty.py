@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
-from django.contrib.auth import get_user_model
 from django.template import Context, Template
 from django.test import Client, RequestFactory
 from django.urls import reverse
@@ -19,14 +18,17 @@ from apps.core.events.bus import event_bus
 from apps.core.models import AppRegistry
 from apps.firmwares.models import Brand, Model, Variant
 from apps.firmwares.tracking_models import FirmwareRequest
+from apps.users.models import CustomUser
 from apps.wallet import api as wallet
 
 pytestmark = pytest.mark.django_db
 PASSWORD = "Pass-12345!"
 
 
-@pytest.fixture
-def make_user(django_user_model):
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model):
+    """Provide a user factory."""
+
     def build(name: str, *, verified: bool = True, credits: int = 0, **extra):
         user = django_user_model.objects.create_user(
             username=name,
@@ -47,18 +49,21 @@ def make_user(django_user_model):
     return build
 
 
-@pytest.fixture
-def poster(make_user):
+@pytest.fixture(name="poster")
+def fixture_poster(make_user):
+    """Provide poster."""
     return make_user("poster", credits=500)
 
 
-@pytest.fixture
-def uploader(make_user):
+@pytest.fixture(name="uploader")
+def fixture_uploader(make_user):
+    """Provide uploader."""
     return make_user("uploader")
 
 
-@pytest.fixture
-def catalogue(poster):
+@pytest.fixture(name="catalogue")
+def fixture_catalogue(poster):
+    """Provide catalogue."""
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone One", slug="phone-one")
     variant = Variant.objects.create(model=model, name="Global", slug="global")
@@ -69,10 +74,12 @@ def catalogue(poster):
 
 
 def available(user) -> int:
+    """Return available."""
     return apps.get_model("wallet", "Wallet").objects.get(user=user).available
 
 
-def post(user, kind="request", object_id=None, credits=100, **extra):
+def post(user, kind: str, object_id: int, credits: int = 100, **extra):
+    """Post."""
     return services.post_bounty(
         user, kind=kind, object_id=object_id, amount=credits, **extra
     )
@@ -81,6 +88,7 @@ def post(user, kind="request", object_id=None, credits=100, **extra):
 def approved(
     uploader, *, request_ids=(), model_id=None, variant_id=None, uploaded_at=None
 ):
+    """Return approved."""
     pending = SimpleNamespace(created_at=uploaded_at) if uploaded_at else None
     return {
         "uploader": uploader,
@@ -94,6 +102,7 @@ def approved(
 
 
 def test_posting_escrows_credits_and_logs(poster, catalogue):
+    """Posting escrows credits and logs."""
     bounty = post(poster, "request", catalogue.request.pk, 120, note="  Need EU build ")
     assert bounty.status == Bounty.Status.OPEN
     assert bounty.target_label.startswith("Acme Phone One")
@@ -103,6 +112,7 @@ def test_posting_escrows_credits_and_logs(poster, catalogue):
 
 
 def test_posting_needs_enough_credits_and_leaves_nothing_behind(make_user, catalogue):
+    """Posting needs enough credits and leaves nothing behind."""
     broke = make_user("broke", credits=5)
     with pytest.raises(services.NotEnoughCredits) as caught:
         post(broke, "request", catalogue.request.pk, 50)
@@ -115,6 +125,7 @@ def test_posting_needs_enough_credits_and_leaves_nothing_behind(make_user, catal
     [(9, 30), (100_001, 30), (50, 0), (50, 91)],
 )
 def test_posting_validates_amount_and_duration(poster, catalogue, credits, days):
+    """Posting validates amount and duration."""
     with pytest.raises(services.BountyError):
         post(poster, "request", catalogue.request.pk, credits, days=days)
     assert not Bounty.objects.exists()
@@ -123,6 +134,7 @@ def test_posting_validates_amount_and_duration(poster, catalogue, credits, days)
 def test_posting_requires_verified_email_valid_target_and_open_request(
     make_user, poster, catalogue
 ):
+    """Posting requires verified email valid target and open request."""
     with pytest.raises(services.BountyError, match="Verify"):
         post(
             make_user("unverified", verified=False, credits=500),
@@ -139,6 +151,7 @@ def test_posting_requires_verified_email_valid_target_and_open_request(
 
 
 def test_open_bounty_limit(poster, catalogue, monkeypatch):
+    """Open bounty limit."""
     monkeypatch.setattr(services, "MAX_OPEN_PER_USER", 2)
     post(poster, "model", catalogue.model.pk, 10)
     post(poster, "variant", catalogue.variant.pk, 10)
@@ -147,6 +160,7 @@ def test_open_bounty_limit(poster, catalogue, monkeypatch):
 
 
 def test_approved_request_upload_pays_the_uploader_once(poster, uploader, catalogue):
+    """Approved request upload pays the uploader once."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     payload = approved(uploader, request_ids=[catalogue.request.pk])
     event_bus.publish("firmware.approved", payload)
@@ -163,6 +177,7 @@ def test_approved_request_upload_pays_the_uploader_once(poster, uploader, catalo
 def test_model_and_variant_bounties_settle_on_matching_approval_only(
     poster, uploader, catalogue
 ):
+    """Model and variant bounties settle on matching approval only."""
     on_model = post(poster, "model", catalogue.model.pk, 30)
     on_variant = post(poster, "variant", catalogue.variant.pk, 40)
     other_variant = Variant.objects.create(
@@ -188,6 +203,7 @@ def test_model_and_variant_bounties_settle_on_matching_approval_only(
 
 
 def test_unrelated_or_anonymous_approvals_change_nothing(poster, uploader, catalogue):
+    """Unrelated or anonymous approvals change nothing."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     event_bus.publish("firmware.approved", approved(uploader, request_ids=[424242]))
     event_bus.publish(
@@ -201,6 +217,7 @@ def test_unrelated_or_anonymous_approvals_change_nothing(poster, uploader, catal
 def test_uploads_submitted_before_the_bounty_do_not_qualify(
     poster, uploader, catalogue
 ):
+    """Uploads submitted before the bounty do not qualify."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     old = bounty.created_at - timedelta(days=1)
     event_bus.publish(
@@ -212,6 +229,7 @@ def test_uploads_submitted_before_the_bounty_do_not_qualify(
 
 
 def test_poster_fulfilling_their_own_bounty_gets_credits_back(poster, catalogue):
+    """Poster fulfilling their own bounty gets credits back."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     event_bus.publish(
         "firmware.approved", approved(poster, request_ids=[catalogue.request.pk])
@@ -225,6 +243,7 @@ def test_poster_fulfilling_their_own_bounty_gets_credits_back(poster, catalogue)
 def test_refused_payout_goes_to_staff_review_with_the_reason(
     make_user, poster, catalogue
 ):
+    """Refused payout goes to staff review with the reason."""
     unverified = make_user("unverified-up", verified=False)
     bounty = post(poster, "request", catalogue.request.pk, 100)
     event_bus.publish(
@@ -238,6 +257,7 @@ def test_refused_payout_goes_to_staff_review_with_the_reason(
 
 
 def test_cancel_refunds_once_and_enforces_permissions(poster, uploader, catalogue):
+    """Cancel refunds once and enforces permissions."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     with pytest.raises(services.BountyError):
         services.cancel(bounty, actor=uploader)
@@ -251,6 +271,7 @@ def test_cancel_refunds_once_and_enforces_permissions(poster, uploader, catalogu
 
 
 def test_expiry_refunds_only_due_open_bounties(poster, catalogue):
+    """Expiry refunds only due open bounties."""
     due = post(poster, "model", catalogue.model.pk, 10)
     later = post(poster, "variant", catalogue.variant.pk, 10)
     Bounty.objects.filter(pk=due.pk).update(
@@ -265,6 +286,7 @@ def test_expiry_refunds_only_due_open_bounties(poster, catalogue):
 
 
 def test_claims_are_idempotent_and_restricted(make_user, poster, uploader, catalogue):
+    """Claims are idempotent and restricted."""
     bounty = post(poster, "request", catalogue.request.pk, 50)
     services.claim(bounty, uploader, "on it")
     services.claim(bounty, uploader, "again")
@@ -276,6 +298,7 @@ def test_claims_are_idempotent_and_restricted(make_user, poster, uploader, catal
 
 
 def test_dispute_flow_refund_pay_and_dismiss(make_user, poster, uploader, catalogue):
+    """Dispute flow refund pay and dismiss."""
     staff = make_user("staffer", is_staff=True)
     refund = post(poster, "request", catalogue.request.pk, 100)
     paid = post(poster, "model", catalogue.model.pk, 60)
@@ -309,6 +332,7 @@ def test_dispute_flow_refund_pay_and_dismiss(make_user, poster, uploader, catalo
 
 
 def test_bounties_pause_honestly_when_credits_are_off(poster, catalogue):
+    """Bounties pause honestly when credits are off."""
     registry = AppRegistry.get_solo()
     registry.wallet_enabled = False
     registry.save()
@@ -320,6 +344,7 @@ def test_bounties_pause_honestly_when_credits_are_off(poster, catalogue):
 
 
 def test_api_summary_and_cta_tag(poster, catalogue):
+    """API summary and cta tag."""
     post(poster, "request", catalogue.request.pk, 40)
     post(poster, "request", catalogue.request.pk, 60)
     assert api.bounty_summary("request", catalogue.request.pk) == (2, 100)
@@ -339,13 +364,16 @@ def test_api_summary_and_cta_tag(poster, catalogue):
 
 
 def test_target_kind_lookup_roundtrip(catalogue):
+    """Target kind lookup roundtrip."""
     target = targets.resolve("variant", catalogue.variant.pk)
     assert targets.kind_of(target.content_type) == "variant"
     assert "Global" in target.label
     assert target.url == "/firmwares/acme/phone-one/"
 
 
-def test_public_pages_and_the_posting_flow(poster, uploader, catalogue):
+@pytest.mark.usefixtures("uploader")
+def test_public_pages_and_the_posting_flow(poster, catalogue):
+    """Public pages and the posting flow."""
     anon = Client()
     assert anon.get("/bounty/").status_code == 200
     assert "No bounties here" in anon.get("/bounty/").content.decode()
@@ -387,6 +415,7 @@ def test_public_pages_and_the_posting_flow(poster, uploader, catalogue):
 
 
 def test_invalid_claim_note_is_rejected_before_claiming(poster, uploader, catalogue):
+    """Invalid claim note is rejected before claiming."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     client = Client()
     client.force_login(uploader)
@@ -403,6 +432,7 @@ def test_invalid_claim_note_is_rejected_before_claiming(poster, uploader, catalo
 
 
 def test_disabled_bounty_app_returns_404_for_all_public_routes(poster, catalogue):
+    """Disabled bounty app returns 404 for all public routes."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     registry = AppRegistry.get_solo()
     registry.bounty_enabled = False
@@ -425,6 +455,7 @@ def test_disabled_bounty_app_returns_404_for_all_public_routes(poster, catalogue
 
 
 def test_detail_actions_claim_report_and_cancel_dialog(poster, uploader, catalogue):
+    """Detail actions claim report and cancel dialog."""
     bounty = post(poster, "request", catalogue.request.pk, 100)
     other = Client()
     other.force_login(uploader)
@@ -466,6 +497,7 @@ def test_detail_actions_claim_report_and_cancel_dialog(poster, uploader, catalog
 
 
 def test_my_bounties_lists_posted_claimed_and_won(poster, uploader, catalogue):
+    """My bounties lists posted claimed and won."""
     bounty = post(poster, "request", catalogue.request.pk, 50)
     services.claim(bounty, uploader)
     event_bus.publish(
@@ -479,7 +511,8 @@ def test_my_bounties_lists_posted_claimed_and_won(poster, uploader, catalogue):
 
 
 def test_admin_screens(poster, catalogue):
-    admin = get_user_model().objects.create_superuser(
+    """Admin screens."""
+    admin = CustomUser.objects.create_superuser(
         username="b-admin", email="b-admin@example.com", password=PASSWORD
     )
     client = Client()

@@ -38,9 +38,11 @@ class PlatformAuthenticator:
 
     @property
     def credential_id_b64(self) -> str:
+        """Return credential ID b64."""
         return b64url_encode(self.credential_id)
 
     def public_key_der(self) -> bytes:
+        """Return public key der."""
         return self._key.public_key().public_bytes(
             serialization.Encoding.DER,
             serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -148,6 +150,7 @@ def post(client: Client, name: str, body: Any, **extra: Any):
 
 
 def get_options(client: Client, purpose: str, **extra: Any) -> dict[str, Any]:
+    """Get options."""
     response = post(client, "os_options", {"purpose": purpose}, **extra)
     assert response.status_code == 200, response.content
     return response.json()

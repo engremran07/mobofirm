@@ -32,6 +32,8 @@ Public API (see ``admin_actions``, ``admin_forms`` and ``admin_filters`` for det
     ``console_conditional_rules``: ``[{"field": target, "when": [{"field", "op"
     ("eq"|"ne"), "value"}, ...]}]`` (render it with ``json_script``; no expression
     is ever evaluated in the browser).
+``allow_bulk_delete``
+    Explicitly opt a model into Django's generic ``delete_selected`` action.
 Inlines: ``per_page`` paginates the rows (``formset.paginator`` / ``formset.page``;
 the page number travels as ``<prefix>-page``), ``tab = True`` asks the form template
 to show the inline on its own tab, ``collapsible`` is a presentation hint.
@@ -48,7 +50,12 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django import forms
 from django.apps import apps as django_apps
 from django.contrib import admin
-from django.contrib.admin.options import BaseModelAdmin, InlineModelAdmin
+from django.contrib.admin.options import (
+    Action,
+    ActionLocation,
+    BaseModelAdmin,
+    InlineModelAdmin,
+)
 from django.core import checks
 from django.core.paginator import Page, Paginator
 from django.db.models import Model
@@ -184,8 +191,20 @@ class ModelAdmin(ConsoleAutocompleteMixin, ConsoleActionsMixin, admin.ModelAdmin
     list_filter_submit = True
     action_form = ActionForm
     conditional_fields: ClassVar[Mapping[str, str]] = {}
+    allow_bulk_delete: ClassVar[bool] = False
+
+    def get_actions(
+        self,
+        request: HttpRequest,
+        action_location: ActionLocation = ActionLocation.CHANGE_LIST,
+    ) -> dict[str, Action | None]:
+        actions = super().get_actions(request, action_location)
+        if not self.allow_bulk_delete:
+            actions.pop("delete_selected", None)
+        return actions
 
     def get_conditional_rules(self) -> list[dict[str, Any]]:
+        """Return field conditions in the structure expected by the console template."""
         return [
             {"field": target, "when": parse_condition(expression)}
             for target, expression in self.conditional_fields.items()
@@ -221,7 +240,9 @@ class ModelAdmin(ConsoleAutocompleteMixin, ConsoleActionsMixin, admin.ModelAdmin
         ``help_text`` would carry an ``aria-describedby`` that resolves to nothing.
         """
         formset = super().get_changelist_formset(request, **kwargs)
-        for form_field in formset.form.base_fields.values():
+        # The formset factory stores ``form`` on the generated class itself.
+        form_class: type[forms.ModelForm] = vars(formset)["form"]
+        for form_field in form_class.base_fields.values():
             form_field.help_text = ""
         return formset
 
@@ -280,7 +301,7 @@ class SingletonModelAdmin(SoloSingletonModelAdmin, ModelAdmin):
     def render_change_form(
         self, request: HttpRequest, context: dict[str, Any], *args: Any, **kwargs: Any
     ) -> HttpResponse:
-        """Settings pages show their boolean options as switches (same inputs and names)."""
+        """Render settings booleans as switches without changing their form fields."""
         context["console_switches"] = True
         return super().render_change_form(request, context, *args, **kwargs)
 
@@ -348,6 +369,7 @@ class RelatedOverviewMixin(admin.ModelAdmin):
 
     @display(description=_("Related records"))
     def related_overview(self, obj: Model | None) -> SafeString | str:
+        """Build permission-filtered changelist links for related records."""
         request = active_request()
         if request is None or obj is None or obj.pk is None:
             return "—"
@@ -412,9 +434,11 @@ class PaginatedInlineFormSet(BaseInlineFormSet):
 
     @property
     def page_key(self) -> str:
+        """Return the query parameter key used to store the inline page."""
         return f"{self.prefix}-page"
 
     def page_number(self) -> int:
+        """Resolve a positive page number from GET or POST, defaulting to page one."""
         if self.request is None:
             return 1
         for source in (self.request.GET, self.request.POST):
@@ -435,11 +459,11 @@ class _InlineOptions:
 
 
 class TabularInline(ConsoleAutocompleteMixin, _InlineOptions, admin.TabularInline):
-    pass
+    """Tabular admin inline with console defaults and optional pagination."""
 
 
 class StackedInline(ConsoleAutocompleteMixin, _InlineOptions, admin.StackedInline):
-    pass
+    """Stacked admin inline with console defaults and optional pagination."""
 
 
 def image_preview(url: str | None, alt: str = "") -> SafeString | str:
@@ -509,10 +533,12 @@ def return_url(request: HttpRequest, fallback: str) -> str:
 
 
 def changelist_url(model_admin: BaseModelAdmin) -> str:
+    """Return the registered changelist URL for ``model_admin``."""
     opts = model_admin.opts
     return reverse(f"admin:{opts.app_label}_{opts.model_name}_changelist")
 
 
 def change_url(model_admin: BaseModelAdmin, object_id: object) -> str:
+    """Return the change-form URL for ``object_id`` in ``model_admin``."""
     opts = model_admin.opts
     return reverse(f"admin:{opts.app_label}_{opts.model_name}_change", args=[object_id])

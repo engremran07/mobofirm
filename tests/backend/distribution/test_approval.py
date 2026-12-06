@@ -11,13 +11,15 @@ from django.utils import timezone
 
 from apps.distribution import services
 from apps.distribution.models import ShareJob, ShareLog
+from apps.users.models import CustomUser
 
 pytestmark = pytest.mark.django_db
 NOW = datetime(2026, 11, 7, 12, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def pending(make_channel, make_content):
+@pytest.fixture(name="pending")
+def fixture_pending(make_channel, make_content):
+    """Provide pending."""
     channel = make_channel(
         "mastodon", use_composer=True, approval_mode="approval", timezone="UTC"
     )
@@ -26,6 +28,7 @@ def pending(make_channel, make_content):
 
 
 def test_approval_channels_hold_posts_until_staff_decide(pending, net):
+    """Approval channels hold posts until staff decide."""
     _channel, job = pending
     assert job.status == ShareJob.Status.PENDING
     fetcher = net.Fetcher()
@@ -37,6 +40,7 @@ def test_approval_channels_hold_posts_until_staff_decide(pending, net):
 def test_approving_queues_the_post_and_records_who_and_when(
     pending, django_user_model, net
 ):
+    """Approving queues the post and records who and when."""
     _channel, job = pending
     reviewer = django_user_model.objects.create_user(
         username="rev", email="rev@example.com"
@@ -57,6 +61,7 @@ def test_approving_queues_the_post_and_records_who_and_when(
 
 
 def test_staff_can_edit_the_text_before_it_is_sent(pending, django_user_model, net):
+    """Staff can edit the text before it is sent."""
     _channel, job = pending
     reviewer = django_user_model.objects.create_user(
         username="rev2", email="rev2@example.com"
@@ -72,6 +77,7 @@ def test_staff_can_edit_the_text_before_it_is_sent(pending, django_user_model, n
 
 
 def test_an_edit_longer_than_the_platform_allows_is_refused(pending):
+    """An edit longer than the platform allows is refused."""
     _channel, job = pending
     with pytest.raises(ValueError, match="500"):
         services.approve_job(job, None, text="x" * 600, now=NOW)
@@ -80,6 +86,7 @@ def test_an_edit_longer_than_the_platform_allows_is_refused(pending):
 
 
 def test_rejecting_keeps_the_reason_and_never_sends(pending, django_user_model, net):
+    """Rejecting keeps the reason and never sends."""
     _channel, job = pending
     reviewer = django_user_model.objects.create_user(
         username="rev3", email="rev3@example.com"
@@ -97,6 +104,7 @@ def test_rejecting_keeps_the_reason_and_never_sends(pending, django_user_model, 
 
 
 def test_approval_respects_the_channels_windows(make_channel, make_content):
+    """Approval respects the channels windows."""
     make_channel(
         "mastodon",
         use_composer=True,
@@ -112,6 +120,7 @@ def test_approval_respects_the_channels_windows(make_channel, make_content):
 
 
 def test_staff_can_reschedule_or_cancel_waiting_posts(make_channel, make_content):
+    """Staff can reschedule or cancel waiting posts."""
     make_channel("webhook")
     (job,) = services.enqueue(make_content(), now=NOW)
     target = NOW + timedelta(days=3)
@@ -127,6 +136,7 @@ def test_staff_can_reschedule_or_cancel_waiting_posts(make_channel, make_content
 
 
 def test_review_page_lists_pending_posts_with_editable_text(admin_client, pending):
+    """Review page lists pending posts with editable text."""
     _channel, job = pending
     page = admin_client.get(reverse("admin:distribution_channel_review"))
     body = page.content.decode()
@@ -138,6 +148,7 @@ def test_review_page_lists_pending_posts_with_editable_text(admin_client, pendin
 def test_approve_and_reject_through_the_review_page(
     admin_client, make_channel, make_content
 ):
+    """Approve and reject through the review page."""
     make_channel("mastodon", use_composer=True, approval_mode="approval")
     (first,) = services.enqueue(make_content(ref="official:1"))
     (second,) = services.enqueue(make_content(ref="official:2"))
@@ -156,6 +167,7 @@ def test_approve_and_reject_through_the_review_page(
 
 
 def test_an_overlong_edit_shows_an_error_and_changes_nothing(admin_client, pending):
+    """An overlong edit shows an error and changes nothing."""
     _channel, job = pending
     url = reverse("admin:distribution_channel_job_decide", args=[job.pk])
     response = admin_client.post(
@@ -169,6 +181,7 @@ def test_an_overlong_edit_shows_an_error_and_changes_nothing(admin_client, pendi
 def test_calendar_groups_posts_by_day_and_allows_reschedule_and_cancel(
     admin_client, make_channel, make_content
 ):
+    """Calendar groups posts by day and allows reschedule and cancel."""
     make_channel("webhook")
     (soon,) = services.enqueue(make_content(ref="official:1"))
     (gone,) = services.enqueue(make_content(ref="official:2"))
@@ -194,13 +207,14 @@ def test_calendar_groups_posts_by_day_and_allows_reschedule_and_cancel(
 
 
 def test_calendar_is_empty_friendly(admin_client):
+    """Calendar is empty friendly."""
     page = admin_client.get(reverse("admin:distribution_channel_calendar"))
     assert "Nothing scheduled" in page.content.decode()
 
 
-def test_job_actions_need_the_change_permission_and_csrf(
-    staff_client, admin_client, pending, make_content
-):
+@pytest.mark.usefixtures("admin_client", "make_content")
+def test_job_actions_need_the_change_permission_and_csrf(staff_client, pending):
+    """Job actions need the change permission and CSRF."""
     _channel, job = pending
     decide = reverse("admin:distribution_channel_job_decide", args=[job.pk])
     viewer = staff_client("view_sharejob")
@@ -217,6 +231,5 @@ def test_job_actions_need_the_change_permission_and_csrf(
 
 
 def _superuser():
-    from django.contrib.auth import get_user_model
 
-    return get_user_model().objects.get(username="d-admin")
+    return CustomUser.objects.get(username="d-admin")

@@ -122,7 +122,7 @@ def parse_authenticator_data(raw: bytes) -> AuthenticatorData:
             raise WebAuthnError("malformed")
         length = int.from_bytes(raw[start : start + 2], "big")
         credential_id = raw[start + 2 : start + 2 + length]
-        if length == 0 or len(credential_id) != length:
+        if not length or len(credential_id) != length:
             raise WebAuthnError("malformed")
     return AuthenticatorData(
         rp_id_hash=raw[:32],

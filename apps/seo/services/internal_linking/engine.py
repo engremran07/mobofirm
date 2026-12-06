@@ -53,7 +53,7 @@ def _balanced_link_score(
 ) -> float:
     score = tfidf_score
 
-    if inbound_count == 0:
+    if not inbound_count:
         score += 0.22
     elif inbound_count <= 2:
         score += 0.1
@@ -283,7 +283,7 @@ def tfidf_similarity(source_text: str, candidate_texts: list[str]) -> list[float
         dot = sum(a[token] * b[token] for token in common)
         mag_a = math.sqrt(sum(v * v for v in a.values()))
         mag_b = math.sqrt(sum(v * v for v in b.values()))
-        if mag_a == 0.0 or mag_b == 0.0:
+        if not mag_a or not mag_b:
             return 0.0
         return dot / (mag_a * mag_b)
 
@@ -373,7 +373,7 @@ def generate_interlink_suggestions(source: LinkableEntity, limit: int = 10) -> i
 
     ranked.sort(
         key=lambda row: (
-            row[3] != 0,
+            bool(row[3]),
             -row[2],
             -row[1],
         )
@@ -399,7 +399,7 @@ def generate_interlink_suggestions(source: LinkableEntity, limit: int = 10) -> i
         created += 1
 
     # Keep at least one recommendation for discoverability unless all are excluded.
-    if created == 0 and ranked:
+    if not created and ranked:
         fallback_target, fallback_raw_score, fallback_balanced_score, _ = ranked[0]
         if not _is_excluded(source.url, fallback_target.url, source.title):
             LinkSuggestion.objects.update_or_create(

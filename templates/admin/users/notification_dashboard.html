@@ -1,55 +1,61 @@
 {% extends "admin/staff_page.html" %}
 {% load i18n staff_ui %}
 {% block page_body %}
-{% staff_grid %}
-  {% blocktranslate with count=user_stats.with_preferences percent=user_stats.prefs_percentage asvar users_hint %}{{ count }} with preferences ({{ percent }}%){% endblocktranslate %}
-  {% staff_stat label=_("Active users") value=user_stats.total hint=users_hint %}
-  {% blocktranslate with unread=notification_stats.unread rate=notification_stats.read_rate asvar notif_hint %}{{ unread }} unread · {{ rate }}% read rate{% endblocktranslate %}
-  {% staff_stat label=_("Notifications") value=notification_stats.total hint=notif_hint %}
-  {% blocktranslate with week=notification_stats.last_7d month=notification_stats.last_30d asvar volume_hint %}last 24 hours · {{ week }} / 7d · {{ month }} / 30d{% endblocktranslate %}
-  {% staff_stat label=_("Volume") value=notification_stats.last_24h hint=volume_hint %}
-  {% blocktranslate with total=push_stats.total new=push_stats.new_24h asvar push_hint %}{{ total }} total · {{ new }} new in 24h{% endblocktranslate %}
-  {% staff_stat label=_("Push subscriptions") value=push_stats.active hint=push_hint %}
+    {% staff_grid %}
+    {% blocktranslate with count=user_stats.with_preferences percent=user_stats.prefs_percentage asvar users_hint %}{{ count }} with preferences ({{ percent }}%){% endblocktranslate %}
+    {% staff_stat label=_("Active users") value=user_stats.total hint=users_hint %}
+    {% blocktranslate with unread=notification_stats.unread rate=notification_stats.read_rate asvar notif_hint %}{{ unread }} unread · {{ rate }}% read rate{% endblocktranslate %}
+    {% staff_stat label=_("Notifications") value=notification_stats.total hint=notif_hint %}
+    {% blocktranslate with week=notification_stats.last_7d month=notification_stats.last_30d asvar volume_hint %}last 24 hours · {{ week }} / 7d · {{ month }} / 30d{% endblocktranslate %}
+    {% staff_stat label=_("Volume") value=notification_stats.last_24h hint=volume_hint %}
+    {% blocktranslate with total=push_stats.total new=push_stats.new_24h asvar push_hint %}{{ total }} total · {{ new }} new in 24h{% endblocktranslate %}
+    {% staff_stat label=_("Push subscriptions") value=push_stats.active hint=push_hint %}
 {% endstaff_grid %}
-
 {% staff_section title=_("Delivery health") ident="notif-health" %}
-  {% staff_card %}
-    {% staff_list %}
-      {% for check in health_checks %}
-        {% staff_item %}
-          {% if check.ok %}{% staff_badge _("OK") "success" %}{% else %}{% staff_badge _("Attention") "danger" %}{% endif %}
-          <span class="fw-medium">{{ check.name }}</span>
-          <span class="text-body-secondary">{{ check.message }}</span>
-        {% endstaff_item %}
-      {% endfor %}
-    {% endstaff_list %}
-  {% endstaff_card %}
+{% staff_card %}
+{% staff_list %}
+{% for check in health_checks %}
+    {% staff_item %}
+    {% if check.ok %}
+        {% staff_badge _("OK") "success" %}
+    {% else %}
+        {% staff_badge _("Attention") "danger" %}
+    {% endif %}
+    <span class="fw-medium">{{ check.name }}</span>
+    <span class="text-body-secondary">{{ check.message }}</span>
+{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+{% endstaff_card %}
 {% endstaff_section %}
-
 {% staff_grid wide=True %}
-  {% staff_card title=_("Notification types") ident="notif-types" cell=True %}
-    {% staff_list %}
-      {% for item in type_distribution %}{% staff_item split=True %}<span>{{ item.action_type }}</span><span>{{ item.count }}</span>{% endstaff_item %}
-      {% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "No notifications have been sent yet." %}</span>{% endstaff_item %}{% endfor %}
-    {% endstaff_list %}
-  {% endstaff_card %}
-  {% staff_card title=_("Push browsers") ident="notif-browsers" cell=True %}
-    {% staff_list %}
-      {% for item in push_stats.browsers %}{% staff_item split=True %}<span>{{ item.name }}</span><span>{{ item.count }} ({{ item.percentage }}%)</span>{% endstaff_item %}
-      {% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "No active push subscriptions." %}</span>{% endstaff_item %}{% endfor %}
-    {% endstaff_list %}
-  {% endstaff_card %}
-  {% staff_card title=_("Top recipients") ident="notif-top" cell=True %}
-    {% staff_list %}
-      {% for item in top_recipients %}{% staff_item split=True %}<span class="text-truncate">{{ item.recipient__email|default:item.recipient__username }}</span><span>{{ item.total }} ({{ item.unread }} {% translate "unread" %})</span>{% endstaff_item %}
-      {% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "No recipients yet." %}</span>{% endstaff_item %}{% endfor %}
-    {% endstaff_list %}
-  {% endstaff_card %}
-  {% staff_card title=_("Recent notifications") ident="notif-recent" cell=True %}
-    {% staff_list %}
-      {% for item in recent_notifications %}{% staff_item split=True %}<span class="text-truncate">{{ item.title }}</span><small class="text-body-secondary text-nowrap">{{ item.created_at|timesince }} {% translate "ago" %}</small>{% endstaff_item %}
-      {% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "Nothing sent yet." %}</span>{% endstaff_item %}{% endfor %}
-    {% endstaff_list %}
-  {% endstaff_card %}
+{% staff_card title=_("Notification types") ident="notif-types" cell=True %}
+{% staff_list %}
+{% for item in type_distribution %}{% staff_item split=True %}<span>{{ item.action_type }}</span><span>{{ item.count }}</span>{% endstaff_item %}
+{% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "No notifications have been sent yet." %}</span>{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+{% endstaff_card %}
+{% staff_card title=_("Push browsers") ident="notif-browsers" cell=True %}
+{% staff_list %}
+{% for item in push_stats.browsers %}{% staff_item split=True %}<span>{{ item.name }}</span><span>{{ item.count }} ({{ item.percentage }}%)</span>{% endstaff_item %}
+{% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "No active push subscriptions." %}</span>{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+{% endstaff_card %}
+{% staff_card title=_("Top recipients") ident="notif-top" cell=True %}
+{% staff_list %}
+{% for item in top_recipients %}{% staff_item split=True %}<span class="text-truncate">{{ item.recipient__email|default:item.recipient__username }}</span><span>{{ item.total }} ({{ item.unread }} {% translate "unread" %})</span>{% endstaff_item %}
+{% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "No recipients yet." %}</span>{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+{% endstaff_card %}
+{% staff_card title=_("Recent notifications") ident="notif-recent" cell=True %}
+{% staff_list %}
+{% for item in recent_notifications %}{% staff_item split=True %}<span class="text-truncate">{{ item.title }}</span><small class="text-body-secondary text-nowrap">{{ item.created_at|timesince }} {% translate "ago" %}</small>{% endstaff_item %}
+{% empty %}{% staff_item %}<span class="text-body-secondary">{% translate "Nothing sent yet." %}</span>{% endstaff_item %}
+{% endfor %}
+{% endstaff_list %}
+{% endstaff_card %}
 {% endstaff_grid %}
 {% endblock %}

@@ -7,43 +7,66 @@
   action_name, cancel_url, opts.
 {% endcomment %}
 {% block page_body %}
-<form method="post" class="d-flex flex-column gap-4" data-bulk-request-decision="{{ action_name }}" novalidate>
-  {% csrf_token %}
-  <input type="hidden" name="action" value="{{ action_name }}">
-  <input type="hidden" name="select_across" value="0">
-  <input type="hidden" name="index" value="0">
-  <input type="hidden" name="confirm" value="1">
-  {% for pending in requests %}<input type="hidden" name="_selected_action" value="{{ pending.pk }}">{% endfor %}
-
-  {% if reject %}{% translate "Reject the selected requests" as decision_title %}{% else %}{% translate "Approve the selected requests" as decision_title %}{% endif %}
-  {% if reject %}{% translate "Each request is closed with the reason below and its requester is notified." as decision_intro %}{% else %}{% translate "Each request creates (or links) its catalogue record from the requested data and its requester is notified. Open a request on its own to correct its data first." as decision_intro %}{% endif %}
-  {% staff_section title=decision_title ident="bulk-decision-title" intro=decision_intro %}
-    {% staff_table label=_("Selected requests") caption=_("Selected requests") %}
-      <thead><tr><th scope="col">{% translate "Request" %}</th><th scope="col">{% translate "Requested by" %}</th><th scope="col">{% translate "Filed" %}</th></tr></thead>
-      <tbody>
-        {% for pending in requests %}
-          <tr>
-            <td>{{ pending }}</td>
-            <td>{{ pending.requested_by|default:"—" }}</td>
-            <td>{{ pending.created_at|date:"SHORT_DATETIME_FORMAT" }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    {% endstaff_table %}
-  {% endstaff_section %}
-
-  {% staff_card %}
-    {% if form.non_field_errors %}{% staff_notice tone="danger" %}{{ form.non_field_errors }}{% endstaff_notice %}{% endif %}
-    <div class="console-staff-field">
-      <label class="form-label" for="{{ form.reason.id_for_label }}">{{ form.reason.label }}{% if form.reason.field.required %} *{% endif %}</label>
-      {{ form.reason|mf_widget }}
-      <div class="invalid-feedback" id="{{ form.reason.auto_id }}_errors" role="alert"{% if not form.reason.errors %} hidden{% endif %}>{{ form.reason.errors|join:" " }}</div>
-      {% if form.reason.help_text %}<div class="form-text" id="{{ form.reason.auto_id }}_help">{{ form.reason.help_text }}</div>{% endif %}
-    </div>
-    {% staff_row %}
-      {% if reject %}{% staff_button _("Reject requests") tone="danger-solid" %}{% else %}{% staff_button _("Approve requests") tone="primary" %}{% endif %}
-      {% staff_button _("Cancel") href=cancel_url %}
-    {% endstaff_row %}
-  {% endstaff_card %}
+    <form method="post"
+          class="d-flex flex-column gap-4"
+          data-bulk-request-decision="{{ action_name }}"
+          novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{{ action_name }}">
+        <input type="hidden" name="select_across" value="0">
+        <input type="hidden" name="index" value="0">
+        <input type="hidden" name="confirm" value="1">
+        {% for pending in requests %}<input type="hidden" name="_selected_action" value="{{ pending.pk }}">{% endfor %}
+        {% if reject %}
+            {% translate "Reject the selected requests" as decision_title %}
+        {% else %}
+            {% translate "Approve the selected requests" as decision_title %}
+        {% endif %}
+        {% if reject %}
+            {% translate "Each request is closed with the reason below and its requester is notified." as decision_intro %}
+        {% else %}
+            {% translate "Each request creates (or links) its catalogue record from the requested data and its requester is notified. Open a request on its own to correct its data first." as decision_intro %}
+        {% endif %}
+        {% staff_section title=decision_title ident="bulk-decision-title" intro=decision_intro %}
+        {% staff_table label=_("Selected requests") caption=_("Selected requests") %}
+        <thead>
+            <tr>
+                <th scope="col">{% translate "Request" %}</th>
+                <th scope="col">{% translate "Requested by" %}</th>
+                <th scope="col">{% translate "Filed" %}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for pending in requests %}
+                <tr>
+                    <td>{{ pending }}</td>
+                    <td>{{ pending.requested_by|default:"—" }}</td>
+                    <td>{{ pending.created_at|date:"SHORT_DATETIME_FORMAT" }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+{% endstaff_table %}
+{% endstaff_section %}
+{% staff_card %}
+{% if form.non_field_errors %}{% staff_notice tone="danger" %}{{ form.non_field_errors }}{% endstaff_notice %}{% endif %}
+<div class="console-staff-field">
+    <label class="form-label"
+           for="{{ form.reason.id_for_label }}">{{ form.reason.label }}{% if form.reason.field.required %} *{% endif %}</label>
+    {{ form.reason|mf_widget }}
+    <div class="invalid-feedback"
+         id="{{ form.reason.auto_id }}_errors"
+         role="alert"{% if not form.reason.errors %} hidden{% endif %}>{{ form.reason.errors|join:" " }}</div>
+    {% if form.reason.help_text %}<div class="form-text"
+                                       id="{{ form.reason.auto_id }}_help">{{ form.reason.help_text }}</div>{% endif %}
+</div>
+{% staff_row %}
+{% if reject %}
+    {% staff_button _("Reject requests") tone="danger-solid" %}
+{% else %}
+    {% staff_button _("Approve requests") tone="primary" %}
+{% endif %}
+{% staff_button _("Cancel") href=cancel_url %}
+{% endstaff_row %}
+{% endstaff_card %}
 </form>
 {% endblock %}

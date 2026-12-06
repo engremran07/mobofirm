@@ -43,6 +43,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(name="member")
 def member_fixture(django_user_model) -> Any:
+    """Provide member."""
     return django_user_model.objects.create_user(
         username="member",
         email="member@example.com",
@@ -52,6 +53,7 @@ def member_fixture(django_user_model) -> Any:
 
 @pytest.fixture(name="make_file")
 def make_file_fixture() -> Any:
+    """Provide a file factory."""
     brand = Brand.objects.create(name="Acme", slug="acme")
     model = Model.objects.create(brand=brand, name="Phone One", slug="phone-one")
     variant = Variant.objects.create(model=model, name="Global", slug="global")
@@ -65,6 +67,7 @@ def make_file_fixture() -> Any:
             brand=brand,
             model=model,
             variant=variant,
+            file_size=1024,
             is_verified=True,
             is_active=True,
             access_tier=tier,
@@ -76,6 +79,7 @@ def make_file_fixture() -> Any:
 
 @pytest.fixture(name="package")
 def package_fixture() -> PackageTier:
+    """Provide package."""
     return PackageTier.objects.create(
         name="Gold",
         slug="gold",
@@ -89,6 +93,7 @@ def package_fixture() -> PackageTier:
 
 
 def serve(user: Any, firmware: OfficialFirmware) -> ServedDownload:
+    """Return serve."""
     decision = check_download_access(user, firmware)
     assert decision.allowed, decision.reason
     row = finalize_served_download(user, firmware)
@@ -97,6 +102,7 @@ def serve(user: Any, firmware: OfficialFirmware) -> ServedDownload:
 
 
 def set_policy(window: int, maximum: int, retention: int = 0) -> None:
+    """Set policy."""
     settings = ShopSettings.get_solo()
     settings.free_redownload_window_days = window
     settings.free_redownload_max = maximum
@@ -105,9 +111,12 @@ def set_policy(window: int, maximum: int, retention: int = 0) -> None:
 
 
 class TestFreeRedownloadAllowance:
+    """Free redownload allowance tests."""
+
     def test_a_free_file_can_be_fetched_again_a_bounded_number_of_times(
         self, member, make_file
     ) -> None:
+        """A free file can be fetched again a bounded number of times."""
         set_policy(30, 2)
         firmware = make_file()
 
@@ -124,6 +133,7 @@ class TestFreeRedownloadAllowance:
             finalize_served_download(member, firmware)
 
     def test_the_window_ends_the_allowance(self, member, make_file) -> None:
+        """The window ends the allowance."""
         set_policy(30, 0)
         firmware = make_file()
         row = serve(member, firmware)
@@ -139,6 +149,7 @@ class TestFreeRedownloadAllowance:
         assert not check_download_access(member, firmware).allowed
 
     def test_zero_means_unlimited(self, member, make_file) -> None:
+        """Zero means unlimited."""
         set_policy(0, 0)
         firmware = make_file()
         row = serve(member, firmware)
@@ -149,11 +160,13 @@ class TestFreeRedownloadAllowance:
         assert check_download_access(member, firmware).allowed
 
     def test_visitors_are_not_limited(self, make_file) -> None:
+        """Visitors are not limited."""
         assert check_download_access(None, make_file()).allowed
 
     def test_a_promoted_file_keeps_the_grandfathered_allowance(
         self, member, make_file
     ) -> None:
+        """A promoted file keeps the grandfathered allowance."""
         set_policy(30, 5)
         firmware = make_file()
         serve(member, firmware)
@@ -167,9 +180,12 @@ class TestFreeRedownloadAllowance:
 
 
 class TestPackagePeriods:
+    """Package periods tests."""
+
     def test_a_package_file_is_served_under_the_package_period(
         self, member, make_file, package
     ) -> None:
+        """A package file is served under the package period."""
         held = services.activate_package(member, package)
         firmware = make_file("featured")
 
@@ -183,6 +199,7 @@ class TestPackagePeriods:
     def test_expiry_stops_the_download_and_asks_to_renew(
         self, member, make_file, package
     ) -> None:
+        """Expiry stops the download and asks to renew."""
         held = services.activate_package(member, package)
         firmware = make_file("featured")
         serve(member, firmware)
@@ -199,6 +216,7 @@ class TestPackagePeriods:
     def test_cancelling_the_package_stops_the_download(
         self, member, make_file, package
     ) -> None:
+        """Cancelling the package stops the download."""
         held = services.activate_package(member, package)
         firmware = make_file("featured")
         serve(member, firmware)
@@ -210,6 +228,7 @@ class TestPackagePeriods:
     def test_renewal_starts_a_new_period_and_counts_the_file_again(
         self, member, make_file, package
     ) -> None:
+        """Renewal starts a new period and counts the file again."""
         first = services.activate_package(member, package)
         firmware = make_file("featured")
         serve(member, firmware)
@@ -224,6 +243,7 @@ class TestPackagePeriods:
         assert consumption.user_package_id == second.pk
 
     def test_the_new_period_quota_window_is_honest(self, member, make_file) -> None:
+        """The new period quota window is honest."""
         tier = PackageTier.objects.create(
             name="Single",
             slug="single",
@@ -250,6 +270,7 @@ class TestPackagePeriods:
     def test_a_file_bought_one_by_one_never_expires(
         self, member, make_file, package
     ) -> None:
+        """A file bought one by one never expires."""
         held = services.activate_package(member, package)
         firmware = make_file("paid", "4.00")
         row = ServedDownload.objects.create(
@@ -267,6 +288,8 @@ class TestPackagePeriods:
 
 
 class TestPackageHistoryPurge:
+    """Package history purge tests."""
+
     def test_activation_purges_the_previous_period_but_not_free_files(
         self,
         member,
@@ -274,6 +297,7 @@ class TestPackageHistoryPurge:
         package,
         django_capture_on_commit_callbacks,
     ) -> None:
+        """Activation purges the previous period but not free files."""
         services.activate_package(member, package)
         featured, free = make_file("featured"), make_file()
         serve(member, featured)
@@ -288,6 +312,7 @@ class TestPackageHistoryPurge:
     def test_retention_keeps_the_history_for_the_configured_days(
         self, member, make_file, package
     ) -> None:
+        """Retention keeps the history for the configured days."""
         set_policy(30, 5, retention=10)
         first = services.activate_package(member, package)
         serve(member, make_file("featured"))
@@ -304,6 +329,7 @@ class TestPackageHistoryPurge:
         assert purge_superseded_package_history() == 1
 
     def test_the_live_period_is_never_purged(self, member, make_file, package) -> None:
+        """The live period is never purged."""
         services.activate_package(member, package)
         serve(member, make_file("featured"))
 
@@ -312,9 +338,12 @@ class TestPackageHistoryPurge:
 
 
 class TestBackfill:
+    """Backfill tests."""
+
     def test_existing_grants_get_their_rule_and_it_is_idempotent(
         self, member, make_file, package
     ) -> None:
+        """Existing grants get their rule and it is idempotent."""
         held = services.activate_package(member, package)
         featured, paid = make_file("featured"), make_file("paid", "3.00")
         for firmware in (featured, paid):

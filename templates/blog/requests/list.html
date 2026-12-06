@@ -3,44 +3,51 @@
 {% block title %}Method and guide requests | {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block meta_description %}Requested flashing methods, unlock patterns, tricks and guides, with credit bounties for writers.{% endblock %}
 {% block content %}
-{% url 'blog:post_list' as journal_url %}
-<div class="site-container py-5 guide-page">
-  {% include "components/breadcrumbs.html" with current="Requests" parent_label="Journal" parent_url=journal_url %}
-  {% include "components/page_header.html" with eyebrow="Guide requests" title="Methods and guides people need" lead="Staff approve every request. Writers answer them as free, featured or paid articles; a credit bounty is paid when staff publish the answer." %}
-  <div class="guide-actions">
-    {% if requests_enabled %}<a class="btn btn-primary" href="{% url 'blog:request_create' %}"><i data-lucide="plus" class="icon" aria-hidden="true"></i> Request a method or guide</a>{% endif %}
-    {% if user.is_authenticated %}<a class="btn btn-soft" href="{% url 'blog:request_mine' %}">My requests</a>{% endif %}
-  </div>
-  <form method="get" class="filter-bar guide-filters" role="search">
-    <label class="visually-hidden" for="rq-q">Search requests</label>
-    <input id="rq-q" class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search requests">
-    <label class="visually-hidden" for="rq-kind">Type</label>
-    <select id="rq-kind" class="form-select" name="kind">
-      <option value="">Every type</option>
-      {% for value, label in kind_filters %}<option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-    <label class="visually-hidden" for="rq-status">Status</label>
-    <select id="rq-status" class="form-select" name="status">
-      {% for value, label in status_filters %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-    <button class="btn btn-primary" type="submit">Filter</button>
-  </form>
-  {% if page_obj.object_list %}
-    <ul class="guide-list">
-      {% for item in page_obj.object_list %}
-        <li class="guide-card" data-reveal>
-          <div class="guide-card__top">
-            <h2 class="guide-card__title"><a class="stretched-link" href="{{ item.get_absolute_url }}">{{ item.title }}</a></h2>
-            <span class="badge-ui badge-ui--{% if item.status == 'fulfilled' %}free{% else %}verified{% endif %}">{{ item.get_status_display }}</span>
-          </div>
-          <p class="guide-card__meta">{{ item.get_kind_display }}{% if item.label %} · {{ item.label }}{% endif %} · {{ item.solution_count }} published solution{{ item.solution_count|pluralize }}</p>
-        </li>
-        {% ad_tile forloop.counter page_obj.object_list|length layout="guide" page="blog/requests/list.html" %}
-      {% endfor %}
-    </ul>
-    {% include "components/pagination.html" with page_obj=page_obj %}
-  {% else %}
-    {% include "components/empty_ui.html" with icon="circle-help" title="No requests match yet" message="Be the first to ask for a method or guide." %}
-  {% endif %}
-</div>
+    {% url 'blog:post_list' as journal_url %}
+    <div class="site-container py-5 guide-page">
+        {% include "components/breadcrumbs.html" with current="Requests" parent_label="Journal" parent_url=journal_url %}
+        {% include "components/page_header.html" with eyebrow="Guide requests" title="Methods and guides people need" lead="Staff approve every request. Writers answer them as free, featured or paid articles; a credit bounty is paid when staff publish the answer." %}
+        <div class="guide-actions">
+            {% if requests_enabled %}<a class="btn btn-primary" href="{% url 'blog:request_create' %}"><i data-lucide="plus" class="icon" aria-hidden="true"></i> Request a method or guide</a>{% endif %}
+            {% if user.is_authenticated %}<a class="btn btn-soft"
+                                             href="{% url 'blog:request_mine' %}">My requests</a>{% endif %}
+        </div>
+        <form method="get" class="filter-bar guide-filters" role="search">
+            <label class="visually-hidden" for="rq-q">Search requests</label>
+            <input id="rq-q"
+                   class="form-control"
+                   type="search"
+                   name="q"
+                   value="{{ query }}"
+                   placeholder="Search requests">
+            <label class="visually-hidden" for="rq-kind">Type</label>
+            <select id="rq-kind" class="form-select" name="kind">
+                <option value="">Every type</option>
+                {% for value, label in kind_filters %}<option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <label class="visually-hidden" for="rq-status">Status</label>
+            <select id="rq-status" class="form-select" name="status">
+                {% for value, label in status_filters %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-primary" type="submit">Filter</button>
+        </form>
+        {% if page_obj.object_list %}
+            <ul class="guide-list">
+                {% for item in page_obj.object_list %}
+                    <li class="guide-card" data-reveal>
+                        <div class="guide-card__top">
+                            <h2 class="guide-card__title"><a class="stretched-link"
+                                                             href="{{ item.get_absolute_url }}">{{ item.title }}</a></h2>
+                            <span class="badge-ui badge-ui--{% if item.status == 'fulfilled' %}free{% else %}verified{% endif %}">{{ item.get_status_display }}</span>
+                        </div>
+                        <p class="guide-card__meta">{{ item.get_kind_display }}{% if item.label %} · {{ item.label }}{% endif %} · {{ item.solution_count }} published solution{{ item.solution_count|pluralize }}</p>
+                    </li>
+                    {% ad_tile forloop.counter page_obj.object_list|length layout="guide" page="blog/requests/list.html" %}
+                {% endfor %}
+            </ul>
+            {% include "components/pagination.html" with page_obj=page_obj %}
+        {% else %}
+            {% include "components/empty_ui.html" with icon="circle-help" title="No requests match yet" message="Be the first to ask for a method or guide." %}
+        {% endif %}
+    </div>
 {% endblock %}

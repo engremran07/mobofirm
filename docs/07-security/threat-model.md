@@ -1,6 +1,8 @@
 # Threat Model (Initial)
 
-This is an initial trust-boundary inventory, not a security certification. Revisit it when product journeys, deployment, and final visual design are approved.
+This is an initial trust-boundary inventory, not a security certification.
+Revisit it when product journeys, deployment, and final visual design are
+approved.
 
 ## Assets
 
@@ -8,7 +10,8 @@ This is an initial trust-boundary inventory, not a security certification. Revis
 - Device identity and policy records.
 - Firmware binaries, metadata, download tokens, and signed-file URLs.
 - Ad/affiliate credentials, consent state, and event records.
-- User-generated posts, comments, tags, and the moderation history recorded by their owning apps.
+- User-generated posts, comments, tags, and the moderation history recorded by
+  their owning apps.
 - Database credentials, Django secret key, and external provider credentials.
 
 ## Trust boundaries and threats
@@ -27,6 +30,8 @@ This is an initial trust-boundary inventory, not a security certification. Revis
 
 - Production hosting/network topology and proxy trust.
 - Firmware malware/provenance scanning and legal ownership controls.
-- Data classification, user consent/legal basis, retention and deletion obligations.
+- Data classification, user consent/legal basis, retention and deletion
+  obligations.
 - External identity, ad, affiliate, email, and storage provider threat surfaces.
-- Rate limits, incident response, backup/restore, and key rotation in deployment.
+- Rate limits, incident response, backup/restore, and key rotation in
+  deployment.

@@ -29,6 +29,7 @@ deploy/certs/
 !.vscode/tasks.json
 # Local visual captures and generated diagnostics are not source assets.
 /.shots_tmp/
+/.django-stub-gen/
 *.log
 /mypy_*.txt
 /pylint_now.txt

@@ -23,7 +23,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from django.conf import settings
@@ -32,6 +32,7 @@ from django.templatetags.static import static
 from django.urls import NoReverseMatch, reverse
 
 from app.version import build_info
+from apps.core.templatetags.public_assets import PublicAssetsError, load_public_manifest
 from apps.site_settings.services import SiteSettingsSnapshot, get_site_settings
 
 CACHE_PREFIX = "mobofirm-static-"
@@ -44,9 +45,7 @@ KILL_SWITCH_SOURCE = (
 # Same-origin static paths the worker may store (generated build output and icons).
 STATIC_BUILD_PREFIX = "build/"
 STATIC_ICON_PREFIX = "core/pwa/"
-# Build entries every page needs; only files that exist are listed, so a checkout
-# without a Vite build still installs (offline page and icons only).
-PRECACHE_BUILD_FILES = ("tokens.css", "site.css", "theme-init.js", "site.js")
+# Build assets are content-hashed by Vite and must be resolved from its manifest.
 ICON_FILES = ("icon-192.png", "icon-512.png", "icon-maskable-512.png")
 # Navigations the worker never answers (no offline page, no interception at all):
 # private areas, downloads and APIs keep the browser's own behaviour.
@@ -65,6 +64,7 @@ NEVER_HANDLE_PREFIXES = (
     "/seo/",
     "/consent/",
     "/go/",
+    "/d/",
     "/health/",
     "/firmwares/serve/",
     "/firmwares/file/",
@@ -104,9 +104,39 @@ def _static_stamp(path: str) -> str:
 
 def precache_paths() -> list[str]:
     """Static paths (relative to ``STATIC_URL``) installed with the worker."""
-    candidates = [f"{STATIC_BUILD_PREFIX}{name}" for name in PRECACHE_BUILD_FILES]
-    candidates += [f"{STATIC_ICON_PREFIX}{name}" for name in ICON_FILES]
-    return [path for path in candidates if _static_exists(path)]
+    manifest = load_public_manifest()
+    build_paths: list[str] = []
+    for entry, details in manifest.items():
+        css_files = details.get("css", [])
+        if not isinstance(css_files, list) or any(
+            not isinstance(name, str) for name in css_files
+        ):
+            raise PublicAssetsError(
+                f"Public asset manifest entry {entry!r} has invalid stylesheets."
+            )
+        names = [details.get("file"), *css_files]
+        for name in names:
+            if not isinstance(name, str) or not name:
+                continue
+            candidate = PurePosixPath(name)
+            if candidate.is_absolute() or ".." in candidate.parts or "\\" in name:
+                raise PublicAssetsError(
+                    f"Public asset manifest entry {entry!r} has an unsafe output path."
+                )
+            path = f"{STATIC_BUILD_PREFIX}{name}"
+            if not _static_exists(path):
+                raise PublicAssetsError(
+                    f"Public asset manifest entry {entry!r} references missing file "
+                    f"{name!r}."
+                )
+            build_paths.append(path)
+    icon_paths = [f"{STATIC_ICON_PREFIX}{name}" for name in ICON_FILES]
+    missing_icons = [path for path in icon_paths if not _static_exists(path)]
+    if missing_icons:
+        raise PublicAssetsError(
+            "PWA icon assets are missing: " + ", ".join(missing_icons)
+        )
+    return list(dict.fromkeys([*build_paths, *icon_paths]))
 
 
 def offline_url() -> str:

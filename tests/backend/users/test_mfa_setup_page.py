@@ -1,3 +1,5 @@
+"""Tests for MFA setup page."""
+
 from __future__ import annotations
 
 import re
@@ -30,7 +32,10 @@ def _member() -> CustomUser:
 
 
 class QrRenderingTests(TestCase):
+    """QR rendering tests."""
+
     def test_svg_is_inline_accessible_and_csp_safe(self):
+        """SVG is inline accessible and CSP safe."""
         svg = str(render_qr_svg("otpauth://totp/Issuer:me@example.com?secret=ABC"))
 
         self.assertTrue(svg.startswith("<svg "))
@@ -41,18 +46,22 @@ class QrRenderingTests(TestCase):
         self.assertNotIn("<script", svg.lower())
 
     def test_payload_is_escaped_never_reflected_as_markup(self):
+        """Payload is escaped never reflected as markup."""
         svg = str(render_qr_svg('"><script>alert(1)</script>'))
 
         self.assertNotIn("<script", svg)
 
 
 class MfaSetupPageTests(TestCase):
+    """MFA setup page tests."""
+
     def setUp(self):
         cache.clear()
         self.user = _member()
         self.client.force_login(self.user)
 
     def test_setup_page_has_qr_hidden_key_toggle_and_confirm_form(self):
+        """Setup page has QR hidden key toggle and confirm form."""
         response = self.client.get(reverse("users:mfa_setup"))
 
         self.assertEqual(response.status_code, 200)
@@ -69,6 +78,7 @@ class MfaSetupPageTests(TestCase):
         self.assertNotContains(response, "onclick=")
 
     def test_setup_key_matches_the_pending_secret_and_uri_is_not_leaked(self):
+        """Setup key matches the pending secret and uri is not leaked."""
         response = self.client.get(reverse("users:mfa_setup"))
         secret = self.client.session["pending_mfa_setup_secret"]
 
@@ -82,6 +92,7 @@ class MfaSetupPageTests(TestCase):
         )
 
     def test_secret_is_stable_across_reloads_until_confirmed(self):
+        """Secret is stable across reloads until confirmed."""
         self.client.get(reverse("users:mfa_setup"))
         first = self.client.session["pending_mfa_setup_secret"]
         self.client.get(reverse("users:mfa_setup"))
@@ -89,6 +100,7 @@ class MfaSetupPageTests(TestCase):
         self.assertEqual(self.client.session["pending_mfa_setup_secret"], first)
 
     def test_end_to_end_enrol_challenge_and_disable(self):
+        """End to end enrol challenge and disable."""
         self.client.get(reverse("users:mfa_setup"))
         secret = self.client.session["pending_mfa_setup_secret"]
 
@@ -150,6 +162,7 @@ class MfaSetupPageTests(TestCase):
         self.assertFalse(MFADevice.objects.filter(user=self.user).exists())
 
     def test_setup_is_blocked_after_too_many_wrong_codes(self):
+        """Setup is blocked after too many wrong codes."""
         self.client.get(reverse("users:mfa_setup"))
         secret = self.client.session["pending_mfa_setup_secret"]
         for _ in range(12):
@@ -170,6 +183,7 @@ class MfaSetupPageTests(TestCase):
         )
 
     def test_anonymous_visitors_are_sent_to_login(self):
+        """Anonymous visitors are sent to login."""
         self.client.logout()
 
         response = self.client.get(reverse("users:mfa_setup"))

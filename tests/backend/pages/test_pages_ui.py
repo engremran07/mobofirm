@@ -1,3 +1,5 @@
+"""Tests for pages UI."""
+
 from __future__ import annotations
 
 import re
@@ -35,16 +37,20 @@ FORBIDDEN_CLAIMS = ("bounty", "tester programme", "gsmfws")
 
 
 def run_seed(*args: str) -> tuple[str, str]:
+    """Run seed."""
     out, err = StringIO(), StringIO()
     call_command("seed_pages", *args, stdout=out, stderr=err)
     return out.getvalue(), err.getvalue()
 
 
 class SeedPagesTests(TestCase):
+    """Seed pages tests."""
+
     def setUp(self):
         cache.clear()
 
     def test_seed_publishes_every_expected_page_with_a_sitemap_entry(self):
+        """Seed publishes every expected page with a sitemap entry."""
         run_seed()
 
         pages = {page.slug: page for page in Page.objects.all()}
@@ -57,6 +63,7 @@ class SeedPagesTests(TestCase):
                 self.assertGreater(len(page.content.split()), 80)
 
     def test_seed_is_idempotent_and_keeps_staff_edits(self):
+        """Seed is idempotent and keeps staff edits."""
         run_seed()
         Page.objects.filter(slug="about").update(content="Edited by staff.")
 
@@ -67,6 +74,7 @@ class SeedPagesTests(TestCase):
         self.assertEqual(Page.objects.get(slug="about").content, "Edited by staff.")
 
     def test_force_restores_only_pages_that_drifted(self):
+        """Force restores only pages that drifted."""
         run_seed()
         Page.objects.filter(slug="about").update(content="Edited by staff.")
 
@@ -76,6 +84,7 @@ class SeedPagesTests(TestCase):
         self.assertNotEqual(Page.objects.get(slug="about").content, "Edited by staff.")
 
     def test_seed_is_deterministic(self):
+        """Seed is deterministic."""
         run_seed()
         first = {page.slug: page.content for page in Page.objects.all()}
         Page.objects.all().delete()
@@ -87,6 +96,7 @@ class SeedPagesTests(TestCase):
 
     @override_settings(SITE_NAME="Acme Firmware", SITE_CONTACT_EMAIL="help@acme.test")
     def test_site_name_and_contact_address_are_substituted(self):
+        """Site name and contact address are substituted."""
         _, err = run_seed()
 
         contact = Page.objects.get(slug="contact").content
@@ -96,11 +106,13 @@ class SeedPagesTests(TestCase):
         self.assertEqual(err, "")
 
     def test_dummy_contact_address_is_reported(self):
+        """Dummy contact address is reported."""
         _, err = run_seed()
 
         self.assertIn("dummy value", err)
 
     def test_pages_do_not_claim_programmes_that_do_not_exist(self):
+        """Pages do not claim programmes that do not exist."""
         run_seed()
 
         text = " ".join(page.content for page in Page.objects.all()).lower()
@@ -108,6 +120,7 @@ class SeedPagesTests(TestCase):
             self.assertNotIn(claim, text)
 
     def test_internal_links_resolve_to_real_routes(self):
+        """Internal links resolve to real routes."""
         run_seed()
 
         links = set()
@@ -122,6 +135,7 @@ class SeedPagesTests(TestCase):
                     self.fail(f"Seeded page links to unknown route {link}")
 
     def test_seeded_legal_pages_serve_and_footer_links_resolve(self):
+        """Seeded legal pages serve and footer links resolve."""
         run_seed()
 
         for slug in ("privacy", "terms", "consent"):
@@ -132,12 +146,15 @@ class SeedPagesTests(TestCase):
             self.assertIn(f'href="/help/{slug}/"', footer)
 
     def test_every_seed_definition_has_a_unique_slug(self):
+        """Every seed definition has a unique slug."""
         slugs = [page.slug for page in seed.SEED_PAGES]
 
         self.assertEqual(len(slugs), len(set(slugs)))
 
 
 class PageTemplateTests(TestCase):
+    """Page template tests."""
+
     def setUp(self):
         cache.clear()
         self.page = Page.objects.create(
@@ -148,6 +165,7 @@ class PageTemplateTests(TestCase):
         )
 
     def test_toc_is_built_from_markdown_headings(self):
+        """Toc is built from markdown headings."""
         rendered = render_page(self.page.content, "md")
 
         self.assertEqual(
@@ -157,6 +175,7 @@ class PageTemplateTests(TestCase):
         self.assertIn('id="section-one"', rendered.html)
 
     def test_page_shows_breadcrumbs_contents_and_last_updated(self):
+        """Page shows breadcrumbs contents and last updated."""
         response = self.client.get(self.page.get_absolute_url())
 
         self.assertContains(response, 'aria-label="Breadcrumb"')
@@ -168,6 +187,7 @@ class PageTemplateTests(TestCase):
         self.assertContains(response, "min read")
 
     def test_short_pages_have_no_contents_box(self):
+        """Short pages have no contents box."""
         Page.objects.filter(pk=self.page.pk).update(content="Just one paragraph.")
 
         response = self.client.get(self.page.get_absolute_url())
@@ -175,6 +195,7 @@ class PageTemplateTests(TestCase):
         self.assertNotContains(response, "On this page")
 
     def test_html_pages_render_without_contents(self):
+        """HTML pages render without contents."""
         Page.objects.filter(pk=self.page.pk).update(
             content="<h2>Heading</h2><p>Body</p>", content_format="html"
         )
@@ -185,6 +206,7 @@ class PageTemplateTests(TestCase):
         self.assertNotContains(response, "On this page")
 
     def test_footer_lists_only_published_information_pages(self):
+        """Footer lists only published information pages."""
         html = self.client.get(reverse("home")).content.decode()
         self.assertNotIn('href="/help/about/"', html)
 
@@ -201,10 +223,13 @@ class PageTemplateTests(TestCase):
 
 
 class PublishedSlugCacheTests(TestCase):
+    """Published slug cache tests."""
+
     def setUp(self):
         cache.clear()
 
     def test_firmware_changes_keep_the_slug_cache_but_page_changes_drop_it(self):
+        """Firmware changes keep the slug cache but page changes drop it."""
         Page.objects.create(
             slug="about", title="About", status="published", content="x"
         )
@@ -228,6 +253,8 @@ class PublishedSlugCacheTests(TestCase):
 
 
 class HomepageWidgetTests(TestCase):
+    """Homepage widget tests."""
+
     def setUp(self):
         cache.clear()
         brand = Brand.objects.create(name="Widget Brand", slug="widget-brand")
@@ -256,6 +283,7 @@ class HomepageWidgetTests(TestCase):
         )
 
     def test_homepage_shows_latest_firmware_and_tools_from_pages_widgets(self):
+        """Homepage shows latest firmware and tools from pages widgets."""
         response = self.client.get(reverse("home"))
 
         self.assertContains(response, "Fresh from the library")
@@ -264,11 +292,13 @@ class HomepageWidgetTests(TestCase):
         self.assertNotContains(response, "Retired Tool")
 
     def test_unreviewed_firmware_never_reaches_the_homepage(self):
+        """Unreviewed firmware never reaches the homepage."""
         names = [item["file_name"] for item in widgets.latest_firmwares()]
 
         self.assertEqual(names, ["widget.zip"])
 
     def test_widgets_disappear_when_the_pages_app_is_switched_off(self):
+        """Widgets disappear when the pages app is switched off."""
         from apps.core.models import AppRegistry
 
         registry = AppRegistry.get_solo()
@@ -281,6 +311,7 @@ class HomepageWidgetTests(TestCase):
         self.assertNotContains(response, 'href="/help/"')
 
     def test_pages_index_lists_the_same_widgets(self):
+        """Pages index lists the same widgets."""
         response = self.client.get(reverse("pages:index"))
 
         self.assertContains(response, "Flash Helper")

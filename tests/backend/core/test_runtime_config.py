@@ -33,6 +33,7 @@ STRONG_PASSPHRASE = "q7Zk-Lm3vN8xR2tYb5Wc9HdPf4GjS6aE"
 
 
 def settings_like(**values):
+    """Return settings like."""
     base = {
         "CELERY_TASK_TIME_LIMIT": 600,
         "CELERY_TASK_SOFT_TIME_LIMIT": 540,
@@ -45,6 +46,7 @@ def settings_like(**values):
 
 
 def codes(problems):
+    """Return codes."""
     return sorted(problem.code for problem in problems)
 
 
@@ -66,10 +68,12 @@ def codes(problems):
     ],
 )
 def test_env_bool_accepts_the_documented_spellings(raw, expected):
+    """Env bool accepts the documented spellings."""
     assert env_bool("FLAG", environ={"FLAG": raw}) is expected
 
 
 def test_env_bool_uses_the_default_when_unset_and_rejects_garbage():
+    """Env bool uses the default when unset and rejects garbage."""
     assert env_bool("FLAG", True, environ={}) is True
     assert env_bool("FLAG", environ={}) is False
     with pytest.raises(ImproperlyConfigured, match="FLAG"):
@@ -77,6 +81,7 @@ def test_env_bool_uses_the_default_when_unset_and_rejects_garbage():
 
 
 def test_env_int_is_bounded_and_names_the_variable():
+    """Env int is bounded and names the variable."""
     assert env_int("N", 3, environ={}) == 3
     assert env_int("N", 3, environ={"N": " 7 "}) == 7
     assert env_int("N", 3, environ={"N": ""}) == 3
@@ -89,6 +94,7 @@ def test_env_int_is_bounded_and_names_the_variable():
 
 
 def test_env_csv_drops_blank_entries():
+    """Env CSV drops blank entries."""
     assert env_csv("L", environ={"L": " a, b ,,c "}) == ("a", "b", "c")
     assert env_csv("L", ("x",), environ={}) == ("x",)
 
@@ -97,10 +103,12 @@ def test_env_csv_drops_blank_entries():
 
 
 def test_a_complete_configuration_has_no_problems():
+    """A complete configuration has no problems."""
     assert validate_runtime_config(settings_like()) == []
 
 
 def test_a_missing_global_time_limit_is_a_warning_not_a_startup_error():
+    """A missing global time limit is a warning not a startup error."""
     problems = validate_runtime_config(settings_like(CELERY_TASK_TIME_LIMIT=None))
 
     assert codes(problems) == ["core.W001"]
@@ -118,6 +126,7 @@ def test_a_missing_global_time_limit_is_a_warning_not_a_startup_error():
     ],
 )
 def test_invalid_celery_limits_are_fatal(values):
+    """Invalid celery limits are fatal."""
     problems = validate_runtime_config(settings_like(**values))
 
     assert codes(problems) == ["core.E002"]
@@ -125,6 +134,7 @@ def test_invalid_celery_limits_are_fatal(values):
 
 
 def test_malformed_fernet_keys_are_fatal_and_never_echo_the_key():
+    """Malformed fernet keys are fatal and never echo the key."""
     secret_looking = "not-a-key-supersecret"
     problems = validate_runtime_config(
         settings_like(
@@ -141,6 +151,7 @@ def test_malformed_fernet_keys_are_fatal_and_never_echo_the_key():
 
 
 def test_weak_mfa_keys_gate_deploys_not_startup():
+    """Weak MFA keys gate deploys not startup."""
     problems = validate_runtime_config(settings_like(MFA_ENCRYPTION_KEY="short"))
 
     assert {problem.code for problem in problems} == {"core.E004"}
@@ -148,12 +159,14 @@ def test_weak_mfa_keys_gate_deploys_not_startup():
 
 
 def test_an_mfa_key_equal_to_the_secret_key_is_rejected():
+    """An MFA key equal to the secret key is rejected."""
     problems = validate_runtime_config(settings_like(SECRET_KEY=STRONG_PASSPHRASE))
 
     assert any("identical" in problem.message for problem in problems)
 
 
 def test_keys_must_not_be_shared_between_purposes():
+    """Keys must not be shared between purposes."""
     shared = Fernet.generate_key().decode()
 
     problems = validate_runtime_config(
@@ -168,12 +181,14 @@ def test_keys_must_not_be_shared_between_purposes():
 
 
 def test_unset_keys_are_not_a_startup_problem_production_settings_require_them():
+    """Unset keys are not a startup problem production settings require them."""
     assert not validate_runtime_config(
         settings_like(FERNET_KEY="", MFA_ENCRYPTION_KEY="")
     )
 
 
 def test_an_invalid_cross_origin_resource_policy_is_reported_not_ignored():
+    """An invalid cross origin resource policy is reported not ignored."""
     problems = validate_runtime_config(
         settings_like(CROSS_ORIGIN_RESOURCE_POLICY="typo")
     )
@@ -190,6 +205,7 @@ def test_an_invalid_cross_origin_resource_policy_is_reported_not_ignored():
 
 @override_settings(CELERY_TASK_TIME_LIMIT=None, FERNET_KEY="garbage")
 def test_the_startup_check_reports_errors_and_warnings():
+    """The startup check reports errors and warnings."""
     messages = check_runtime_config()
 
     by_id = {message.id: message for message in messages}
@@ -200,6 +216,7 @@ def test_the_startup_check_reports_errors_and_warnings():
 
 @override_settings(MFA_ENCRYPTION_KEY="weak")
 def test_the_deploy_check_adds_the_strength_rules_only():
+    """The deploy check adds the strength rules only."""
     startup_ids = {message.id for message in check_runtime_config()}
     deploy_ids = {message.id for message in check_runtime_config_for_deploy()}
 
@@ -208,6 +225,7 @@ def test_the_deploy_check_adds_the_strength_rules_only():
 
 
 def test_the_checks_are_registered_with_django():
+    """The checks are registered with django."""
     registered = checks.registry.registry.get_checks(include_deployment_checks=True)
 
     assert check_runtime_config in registered
@@ -222,6 +240,7 @@ def test_the_checks_are_registered_with_django():
     CELERY_TASK_SOFT_TIME_LIMIT=240,
 )
 def test_the_typed_snapshot_reads_django_settings():
+    """The typed snapshot reads django settings."""
     config = runtime_config()
 
     assert config.maintenance_mode is True
@@ -234,28 +253,33 @@ def test_the_typed_snapshot_reads_django_settings():
 
 
 def test_key_lists_are_split_and_trimmed():
+    """Key lists are split and trimmed."""
     assert split_keys(" a , b ,, c ") == ["a", "b", "c"]
     assert split_keys("") == []
     assert split_keys(None) == []
 
 
 def test_legacy_crypto_keys_import_remains_compatible():
+    """Legacy crypto keys import remains compatible."""
     assert legacy_multi_fernet is multi_fernet
 
 
 def test_fernet_key_problems_are_described_without_the_key():
+    """Fernet key problems are described without the key."""
     assert fernet_key_problem(Fernet.generate_key().decode()) is None
     assert "Fernet key" in (fernet_key_problem("nope") or "")
     assert "Fernet key" in (fernet_key_problem("é" * 44) or "")
 
 
 def test_passphrase_strength_rules():
+    """Passphrase strength rules."""
     assert not passphrase_problems(STRONG_PASSPHRASE)
     assert len(passphrase_problems("short")) == 2
     assert passphrase_problems(STRONG_PASSPHRASE, forbidden=[STRONG_PASSPHRASE])
 
 
 def test_rotation_keeps_old_ciphertext_readable_and_reencrypts_under_the_new_key():
+    """Rotation keeps old ciphertext readable and reencrypts under the new key."""
     old_key = Fernet.generate_key().decode()
     new_key = Fernet.generate_key().decode()
     token = multi_fernet(old_key, setting_name="K").encrypt(b"secret").decode()
@@ -276,6 +300,7 @@ def test_rotation_keeps_old_ciphertext_readable_and_reencrypts_under_the_new_key
 
 
 def test_new_ciphertext_uses_the_first_key():
+    """New ciphertext uses the first key."""
     first = Fernet.generate_key().decode()
     second = Fernet.generate_key().decode()
     token = multi_fernet(f"{first},{second}", setting_name="K").encrypt(b"x")
@@ -284,6 +309,7 @@ def test_new_ciphertext_uses_the_first_key():
 
 
 def test_unset_or_malformed_key_lists_raise_a_clear_error():
+    """Unset or malformed key lists raise a clear error."""
     with pytest.raises(ImproperlyConfigured, match="FERNET_KEY must be set"):
         multi_fernet("", setting_name="FERNET_KEY")
     with pytest.raises(ImproperlyConfigured, match="FERNET_KEY entry 2 is invalid"):
@@ -291,6 +317,7 @@ def test_unset_or_malformed_key_lists_raise_a_clear_error():
 
 
 def test_passphrase_derivation_matches_the_mfa_regime_and_rotates():
+    """Passphrase derivation matches the MFA regime and rotates."""
     info = b"gsmfws-mfa-secret-v1"
     old = derive_fernet("old-" + STRONG_PASSPHRASE, info=info)
     token = old.encrypt(b"totp-secret").decode()

@@ -21,13 +21,18 @@ BROWSER = {"HTTP_USER_AGENT": BROWSER_AGENT}
 
 
 class BotDetectionTests(TestCase):
+    """Bot detection tests."""
+
     def request(self, method="get", **headers):
+        """Request."""
         return getattr(RequestFactory(), method)("/", **headers)
 
     def test_browsers_are_not_bots(self):
+        """Browsers are not bots."""
         self.assertFalse(is_bot_request(self.request(**BROWSER)))
 
     def test_crawlers_empty_agents_head_and_prefetch_are_bots(self):
+        """Crawlers empty agents head and prefetch are bots."""
         self.assertTrue(is_bot_request(self.request(HTTP_USER_AGENT="Googlebot/2.1")))
         self.assertTrue(is_bot_request(self.request()))
         self.assertTrue(is_bot_request(self.request("head", **BROWSER)))
@@ -39,6 +44,7 @@ class BotDetectionTests(TestCase):
         )
 
     def test_should_count_once_per_day_then_again_the_next_day(self):
+        """Should count once per day then again the next day."""
         request = self.request(**BROWSER)
         request.session = {}
 
@@ -52,6 +58,7 @@ class BotDetectionTests(TestCase):
         self.assertTrue(should_count(request, "post", 1))
 
     def test_bots_and_sessionless_requests_never_count(self):
+        """Bots and sessionless requests never count."""
         bot = self.request(HTTP_USER_AGENT="bingbot")
         bot.session = {}
         self.assertFalse(should_count(bot, "post", 1))
@@ -60,6 +67,8 @@ class BotDetectionTests(TestCase):
 
 
 class FirmwareViewCountTests(TestCase):
+    """Firmware view count tests."""
+
     def setUp(self):
         brand = Brand.objects.create(name="Count Brand", slug="count-brand")
         model = Model.objects.create(
@@ -77,10 +86,12 @@ class FirmwareViewCountTests(TestCase):
         )
 
     def views(self):
+        """Return views."""
         self.firmware.refresh_from_db()
         return self.firmware.view_count
 
     def test_human_views_count_once_and_log_one_analytics_row(self):
+        """Human views count once and log one analytics row."""
         self.client.get(self.url, headers=BROWSER_HEADERS)
         self.client.get(self.url, headers=BROWSER_HEADERS)
 
@@ -88,6 +99,7 @@ class FirmwareViewCountTests(TestCase):
         self.assertEqual(FirmwareView.objects.count(), 1)
 
     def test_crawlers_and_prefetch_are_not_counted(self):
+        """Crawlers and prefetch are not counted."""
         self.client.get(self.url, headers={"User-Agent": "Googlebot/2.1"})
         self.client.get(
             self.url, headers={**BROWSER_HEADERS, "Sec-Purpose": "prefetch"}
@@ -98,6 +110,7 @@ class FirmwareViewCountTests(TestCase):
         self.assertEqual(FirmwareView.objects.count(), 0)
 
     def test_the_page_shows_the_exact_count_and_last_update(self):
+        """The page shows the exact count and last update."""
         self.client.get(self.url, headers=BROWSER_HEADERS)
 
         response = self.client.get(self.url, headers=BROWSER_HEADERS)
@@ -106,17 +119,22 @@ class FirmwareViewCountTests(TestCase):
 
 
 class ContentStatsTagTests(TestCase):
+    """Content stats tag tests."""
+
     def render(self, obj):
+        """Render."""
         template = Template("{% load content_tags %}{% content_stats obj %}")
         return template.render(Context({"obj": obj}))
 
     def test_short_number_forms(self):
+        """Short number forms."""
         self.assertEqual(
             [short_number(n) for n in (0, 950, 1000, 1234, 12_000, 3_400_000)],
             ["0", "950", "1k", "1.2k", "12k", "3.4M"],
         )
 
     def test_updated_ago_uses_the_largest_unit(self):
+        """Updated ago uses the largest unit."""
         self.assertEqual(updated_ago(None), "")
         self.assertEqual(updated_ago(timezone.now()), "just now")
         self.assertEqual(
@@ -124,7 +142,11 @@ class ContentStatsTagTests(TestCase):
         )
 
     def test_renders_views_downloads_and_a_machine_readable_update(self):
+        """Renders views downloads and a machine readable update."""
+
         class Item:
+            """Item used by these tests."""
+
             view_count = 1234
             download_count = 56
             updated_at = timezone.now() - timedelta(days=3)
@@ -138,7 +160,11 @@ class ContentStatsTagTests(TestCase):
         self.assertIn("Updated", html)
 
     def test_prefers_the_meaningful_update_time(self):
+        """Prefers the meaningful update time."""
+
         class Item:
+            """Item used by these tests."""
+
             views_count = 3
             updated_at = timezone.now()
             content_updated_at = timezone.now() - timedelta(days=40)

@@ -1,18 +1,22 @@
 {% extends "account/_auth_layout.html" %}
 {% block title %}Sign in | {{ site_name|default:"Mobofirm" }}{% endblock %}
-{% block auth_crumbs %}{% include "components/breadcrumbs.html" with current="Sign in" %}{% endblock %}
+{% block auth_crumbs %}
+    {% include "components/breadcrumbs.html" with current="Sign in" %}
+{% endblock %}
 {% block auth_icon %}key-round{% endblock %}
 {% block auth_eyebrow %}Welcome back{% endblock %}
 {% block auth_title %}Sign in{% endblock %}
 {% block auth_lead %}<p class="auth-card__lead">Use your email address or username to continue.</p>{% endblock %}
 {% block auth_body %}
-<form method="post" action="" class="auth-form" data-auth-form novalidate>
-  {% csrf_token %}
-  {% include "components/form_errors.html" %}
-  {% for field in form %}{% include "account/_field.html" %}{% endfor %}
-  <button class="btn btn-primary btn-lg w-100" type="submit">Sign in</button>
-</form>
-<p class="auth-card__alt mb-0"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
-{% include "account/_social_buttons.html" %}
+    <form method="post" action="" class="auth-form" data-auth-form novalidate>
+        {% csrf_token %}
+        {% include "components/form_errors.html" %}
+        {% for field in form %}
+            {% include "account/_field.html" %}
+        {% endfor %}
+        <button class="btn btn-primary btn-lg w-100" type="submit">Sign in</button>
+    </form>
+    <p class="auth-card__alt mb-0"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
+    {% include "account/_social_buttons.html" %}
 {% endblock %}
 {% block auth_footer %}<p class="auth-card__foot">New here? <a href="{% url 'users:account_signup' %}">Create an account</a></p>{% endblock %}

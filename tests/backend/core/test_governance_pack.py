@@ -1,3 +1,5 @@
+"""Tests for governance pack."""
+
 import unittest
 
 from scripts.application_map import ROOT
@@ -5,9 +7,12 @@ from scripts.governance_pack import build_governance_pack
 
 
 class GovernancePackTests(unittest.TestCase):
+    """Governance pack tests."""
+
     def test_governance_pack_includes_policy_instructions_skills_agents_and_enforcement(
         self,
     ):
+        """Governance pack includes policy instructions skills agents and enforcement."""
         report = build_governance_pack(ROOT)
 
         self.assertEqual(report["status"], "pass")
@@ -19,6 +24,7 @@ class GovernancePackTests(unittest.TestCase):
         self.assertFalse(report["missing"])
 
     def test_governance_pack_reports_missing_layers_cleanly(self):
+        """Governance pack reports missing layers cleanly."""
         report = build_governance_pack(ROOT)
 
         self.assertIn("status", report)

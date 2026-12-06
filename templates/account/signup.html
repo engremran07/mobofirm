@@ -1,17 +1,21 @@
 {% extends "account/_auth_layout.html" %}
 {% block title %}Create account | {{ site_name|default:"Mobofirm" }}{% endblock %}
-{% block auth_crumbs %}{% include "components/breadcrumbs.html" with current="Create account" %}{% endblock %}
+{% block auth_crumbs %}
+    {% include "components/breadcrumbs.html" with current="Create account" %}
+{% endblock %}
 {% block auth_icon %}sparkles{% endblock %}
 {% block auth_eyebrow %}Join {{ site_name|default:"Mobofirm" }}{% endblock %}
 {% block auth_title %}Create your account{% endblock %}
 {% block auth_lead %}<p class="auth-card__lead">It takes a minute. We will email you a code to verify your address.</p>{% endblock %}
 {% block auth_body %}
-<form method="post" action="" class="auth-form" data-auth-form novalidate>
-  {% csrf_token %}
-  {% include "components/form_errors.html" %}
-  {% for field in form %}{% include "account/_field.html" %}{% endfor %}
-  <button class="btn btn-primary btn-lg w-100" type="submit">Create account</button>
-</form>
-{% include "account/_social_buttons.html" %}
+    <form method="post" action="" class="auth-form" data-auth-form novalidate>
+        {% csrf_token %}
+        {% include "components/form_errors.html" %}
+        {% for field in form %}
+            {% include "account/_field.html" %}
+        {% endfor %}
+        <button class="btn btn-primary btn-lg w-100" type="submit">Create account</button>
+    </form>
+    {% include "account/_social_buttons.html" %}
 {% endblock %}
 {% block auth_footer %}<p class="auth-card__foot">Already registered? <a href="{% url 'users:account_login' %}">Sign in</a></p>{% endblock %}

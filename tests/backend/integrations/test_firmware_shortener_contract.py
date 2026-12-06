@@ -24,6 +24,7 @@ FIRMWARES = Path(__file__).resolve().parents[3] / "apps" / "firmwares"
 
 @pytest.fixture(name="firmware")
 def firmware_fixture():
+    """Provide firmware."""
     brand = Brand.objects.create(name="Contract", slug="contract")
     device = Model.objects.create(brand=brand, name="Phone", slug="phone")
     return OfficialFirmware.objects.create(
@@ -38,6 +39,7 @@ def firmware_fixture():
 
 
 def test_the_contract_is_exported_through_app_service(firmware, monkeypatch):
+    """The contract is exported through app service."""
     from apps.firmwares import shortener
 
     monkeypatch.setattr(
@@ -47,15 +49,18 @@ def test_the_contract_is_exported_through_app_service(firmware, monkeypatch):
 
     assert callable(export)
     plain = export(firmware)
+    assert isinstance(plain, str)
     assert plain.startswith("https://site.test/firmwares/file/official/")
     row = ShortenerSettings.get_solo()
     row.mode = ShortenerMode.FIRST_PARTY
     row.save()
     short = export(firmware)
+    assert isinstance(short, str)
     assert short.startswith("https://site.test/d/") and short.endswith("/")
 
 
 def test_the_contract_never_returns_the_file_host_address(firmware, monkeypatch):
+    """The contract never returns the file host address."""
     from apps.firmwares import shortener
 
     monkeypatch.setattr(
@@ -67,10 +72,12 @@ def test_the_contract_never_returns_the_file_host_address(firmware, monkeypatch)
         row = ShortenerSettings.get_solo()
         row.mode = ShortenerMode.FIRST_PARTY if mode != ShortenerMode.OFF else mode
         row.save()
-        assert "example.invalid" not in export(firmware)
+        exported = export(firmware)
+        assert isinstance(exported, str) and "example.invalid" not in exported
 
 
 def test_the_shortener_modules_do_not_import_sibling_apps_beyond_the_fetcher():
+    """The shortener modules do not import sibling apps beyond the fetcher."""
     allowed = {"apps.seo.fetcher", "apps.site_settings.services"}
     offenders: list[str] = []
     for path in FIRMWARES.glob("shortener*.py"):
@@ -93,6 +100,7 @@ def test_the_shortener_modules_do_not_import_sibling_apps_beyond_the_fetcher():
 
 
 def test_providers_use_the_ssrf_safe_fetcher_only():
+    """Providers use the ssrf safe fetcher only."""
     source = (FIRMWARES / "shortener_providers.py").read_text(encoding="utf-8")
 
     assert "apps.seo.fetcher" in source
@@ -101,6 +109,7 @@ def test_providers_use_the_ssrf_safe_fetcher_only():
 
 
 def test_real_package_perks_decide_who_is_shortened(firmware, django_user_model):
+    """Real package perks decide who is shortened."""
     from decimal import Decimal
 
     from apps.firmwares import shortener

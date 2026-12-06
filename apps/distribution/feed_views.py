@@ -83,7 +83,7 @@ def feed(request: HttpRequest, key: str, fmt: str) -> HttpResponse:
     if spec.scope == "news" and not feeds.news_available():
         raise Http404
     built = feeds.build(spec, fmt, cfg)
-    if dynamic and built.count == 0:
+    if dynamic and not built.count:
         raise Http404
     modified_http = http_date(built.modified.timestamp())
     counted = not is_internal_crawl(request)

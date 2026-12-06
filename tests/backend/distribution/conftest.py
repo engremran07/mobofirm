@@ -10,7 +10,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
 from django.test import Client
@@ -21,6 +20,7 @@ from apps.distribution.content import Content
 from apps.distribution.models import Channel, DistributionSettings
 from apps.seo.fetcher import FetchResult, SafeFetcher
 from apps.site_settings.models import SiteSettings
+from apps.users.models import CustomUser
 
 SITE = "https://mobofirm.example"
 PASSWORD = "Pass-12345!"
@@ -122,6 +122,7 @@ class FakeFetcher(SafeFetcher):
         return outcome
 
     def bodies(self) -> list[dict[str, Any]]:
+        """Return bodies."""
         decoded = []
         for call in self.calls:
             try:
@@ -132,11 +133,13 @@ class FakeFetcher(SafeFetcher):
 
 
 def ok(body: bytes | dict[str, Any] = b"{}", status: int = 200, **headers: str):
+    """Return ok."""
     raw = body if isinstance(body, bytes) else json.dumps(body).encode()
     return FetchResult(url="u", final_url="u", status=status, headers=headers, body=raw)
 
 
 def reply(status: int, **headers: str):
+    """Return reply."""
     return FetchResult(url="u", final_url="u", status=status, headers=headers, body=b"")
 
 
@@ -154,6 +157,8 @@ def net() -> SimpleNamespace:
 
 @pytest.fixture(autouse=True)
 def site_url(db):
+    """Provide site URL."""
+    del db  # requested for its side effect
     row = SiteSettings.get_solo()
     row.site_url = SITE
     row.save()
@@ -170,6 +175,8 @@ def memory_storage(settings):
 
 @pytest.fixture
 def make_channel() -> Callable[..., Channel]:
+    """Provide a channel factory."""
+
     def build(
         kind: str = "webhook",
         values: Mapping[str, str] | None = None,
@@ -188,6 +195,8 @@ def make_channel() -> Callable[..., Channel]:
 
 @pytest.fixture
 def make_content() -> Callable[..., Content]:
+    """Provide a content factory."""
+
     def build(
         ref: str = "official:abc",
         title: str = "Acme Phone One Global",
@@ -209,7 +218,9 @@ def make_content() -> Callable[..., Content]:
 
 @pytest.fixture
 def admin_client(db) -> Client:
-    admin = get_user_model().objects.create_superuser(
+    """Provide admin client."""
+    del db  # requested for its side effect
+    admin = CustomUser.objects.create_superuser(
         username="d-admin", email="d-admin@example.com", password=PASSWORD
     )
     client = Client()
@@ -219,8 +230,11 @@ def admin_client(db) -> Client:
 
 @pytest.fixture
 def staff_client(db) -> Callable[..., Client]:
+    """Provide staff client."""
+    del db  # requested for its side effect
+
     def build(*codenames: str) -> Client:
-        user = get_user_model().objects.create_user(
+        user = CustomUser.objects.create_user(
             username=f"staff-{'-'.join(codenames) or 'none'}",
             email=f"{'-'.join(codenames) or 'none'}@example.com",
             password=PASSWORD,
@@ -243,6 +257,7 @@ HUB_URL = "https://hub.example.com/"
 
 @pytest.fixture(autouse=True)
 def fresh_feed_cache():
+    """Provide fresh feed cache."""
     cache.clear()
     yield
     cache.clear()
@@ -250,6 +265,7 @@ def fresh_feed_cache():
 
 @pytest.fixture
 def make_post(django_user_model):
+    """Provide a post factory."""
     from apps.blog.models import Post, PostStatus
 
     post_author = django_user_model.objects.create_user(
@@ -274,6 +290,7 @@ def make_post(django_user_model):
 
 @pytest.fixture
 def make_firmware():
+    """Provide a firmware factory."""
     from apps.firmwares.models import Brand, Model, OfficialFirmware
 
     def build(name="fw.zip", *, verified=True, brand="Northstar", model="Atlas One"):

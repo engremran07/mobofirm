@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from apps.blog.models import Post, PostStatus
 from apps.comments.models import Comment
+from apps.users.models import CustomUser
 
 
 class ModerationQueueShellTests(TestCase):
+    """Moderation queue shell tests."""
+
     def setUp(self):
-        user_model = get_user_model()
+        user_model = CustomUser
         self.author = user_model.objects.create_user(
             username="ms-author", email="ms-author@example.test"
         )
@@ -36,6 +38,7 @@ class ModerationQueueShellTests(TestCase):
         self.url = reverse("comments:moderation_queue")
 
     def test_queue_renders_in_the_admin_shell_with_dialog_triggers(self):
+        """Queue renders in the admin shell with dialog triggers."""
         self.client.force_login(self.moderator)
 
         response = self.client.get(self.url)
@@ -57,7 +60,8 @@ class ModerationQueueShellTests(TestCase):
             self.assertNotIn(marker, html)
 
     def test_viewers_without_change_permission_get_no_decision_controls(self):
-        viewer = get_user_model().objects.create_user(
+        """Viewers without change permission get no decision controls."""
+        viewer = CustomUser.objects.create_user(
             username="ms-viewer", email="ms-viewer@example.test", is_staff=True
         )
         viewer.user_permissions.add(Permission.objects.get(codename="view_comment"))
@@ -70,6 +74,7 @@ class ModerationQueueShellTests(TestCase):
         self.assertNotContains(response, f"moderation/{self.comment.pk}/reject/dialog")
 
     def test_dialog_fallback_page_is_an_admin_page_with_the_same_form(self):
+        """Dialog fallback page is an admin page with the same form."""
         self.client.force_login(self.moderator)
         url = reverse(
             "comments:moderation_dialog",
@@ -84,6 +89,7 @@ class ModerationQueueShellTests(TestCase):
         self.assertContains(response, "csrfmiddlewaretoken")
 
     def test_queue_requires_a_staff_session(self):
+        """Queue requires a staff session."""
         anonymous = Client().get(self.url)
         self.assertEqual(anonymous.status_code, 302)
         self.assertIn("login", anonymous["Location"])

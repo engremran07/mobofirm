@@ -25,6 +25,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.core.admin_pages import render_admin_page
+from apps.core.permissions import user_has_perm
 
 from . import (
     analysis,
@@ -111,7 +112,7 @@ def _page(
 
 
 def _require(request: HttpRequest, *permissions: str) -> None:
-    if not all(request.user.has_perm(permission) for permission in permissions):
+    if not all(user_has_perm(request.user, permission) for permission in permissions):
         raise PermissionDenied
 
 
@@ -179,8 +180,8 @@ def dashboard(request: HttpRequest) -> HttpResponse:
             "failed_jobs": SEOJob.objects.filter(status=SEOJob.Status.FAILED).count(),
             "pending_jobs": SEOJob.objects.filter(status=SEOJob.Status.PENDING).count(),
             "integrations": integration_statuses(),
-            "can_crawl": request.user.has_perm("seo.run_crawl"),
-            "can_process": request.user.has_perm("seo.change_seojob"),
+            "can_crawl": user_has_perm(request.user, "seo.run_crawl"),
+            "can_process": user_has_perm(request.user, "seo.change_seojob"),
         },
     )
 
@@ -283,7 +284,7 @@ def inventory(request: HttpRequest) -> HttpResponse:
                 status=Issue.Status.OPEN, code="inventory_conflict"
             ).count(),
             "scanned_total": PageSnapshot.objects.count(),
-            "can_scan": request.user.has_perm("seo.run_crawl"),
+            "can_scan": user_has_perm(request.user, "seo.run_crawl"),
         },
     )
 
@@ -340,7 +341,7 @@ def sitemaps(request: HttpRequest) -> HttpResponse:
             "origin": origin,
             "max_urls": sitemap_build.MAX_URLS,
             "page_size": sitemap_build.page_size(row),
-            "can_change": request.user.has_perm("seo.change_seosettings"),
+            "can_change": user_has_perm(request.user, "seo.change_seosettings"),
         },
     )
 
@@ -382,9 +383,9 @@ def _board_context(request: HttpRequest) -> dict[str, Any]:
         "statuses": board.STATUSES,
         "query_string": flt.params(),
         "safe_total": len(fixes.safe_candidates(board.queryset(flt))),
-        "can_fix": request.user.has_perm("seo.change_metadata"),
-        "can_manage": request.user.has_perm("seo.change_issue"),
-        "can_scan": request.user.has_perm("seo.run_crawl"),
+        "can_fix": user_has_perm(request.user, "seo.change_metadata"),
+        "can_manage": user_has_perm(request.user, "seo.change_issue"),
+        "can_scan": user_has_perm(request.user, "seo.run_crawl"),
         "latest_scan": CrawlRun.objects.filter(
             kind=CrawlRun.Kind.SCAN, status=CrawlRun.Status.COMPLETED
         ).first(),
@@ -412,11 +413,11 @@ def _issue_context(request: HttpRequest, issue: Issue) -> dict[str, Any]:
     described = board.describe_issue(issue)
     return {
         **described,
-        "lacks_fix_permission": not request.user.has_perm("seo.change_metadata"),
-        "can_fix": request.user.has_perm("seo.change_metadata")
+        "lacks_fix_permission": not user_has_perm(request.user, "seo.change_metadata"),
+        "can_fix": user_has_perm(request.user, "seo.change_metadata")
         and fixes.can_edit(issue)
         and issue.seo_field in fixes.FIXABLE_FIELDS,
-        "can_manage": request.user.has_perm("seo.change_issue"),
+        "can_manage": user_has_perm(request.user, "seo.change_issue"),
         "next_url": request.GET.get("next") or reverse("seo:issues"),
         "fix_ledger": issue.fix_ledger,
     }
@@ -491,8 +492,8 @@ def fix_screen(request: HttpRequest) -> HttpResponse:
         context={
             "screen": screen,
             "next_url": back,
-            "can_fix": request.user.has_perm("seo.change_metadata"),
-            "can_manage": request.user.has_perm("seo.change_issue"),
+            "can_fix": user_has_perm(request.user, "seo.change_metadata"),
+            "can_manage": user_has_perm(request.user, "seo.change_issue"),
             "upcoming": fixscreen.next_issue(screen.path),
             "ledger_entries": ChangeLedger.objects.filter(
                 target_label__startswith=f"{screen.path}:"
@@ -747,7 +748,7 @@ def links(request: HttpRequest) -> HttpResponse:
             ),
             "relation_labels": interlinking.RELATION_LABELS,
             "counts": interlinking.status_counts(),
-            "can_change": request.user.has_perm("seo.change_linksuggestion"),
+            "can_change": user_has_perm(request.user, "seo.change_linksuggestion"),
             "next_url": request.get_full_path(),
         },
     )
@@ -825,7 +826,7 @@ def guides(request: HttpRequest) -> HttpResponse:
             "filters": urlencode(
                 {"kind": kind, **({"missing": "1"} if only_missing else {})}
             ),
-            "can_generate": request.user.has_perm("seo.change_issue"),
+            "can_generate": user_has_perm(request.user, "seo.change_issue"),
             "next_url": request.get_full_path(),
         },
     )
@@ -881,8 +882,8 @@ def ledger_view(request: HttpRequest) -> HttpResponse:
             "entries": entries[:200],
             "status": status,
             "statuses": ChangeLedger.Status.choices,
-            "can_approve": request.user.has_perm("seo.approve_changeledger"),
-            "can_rollback": request.user.has_perm("seo.rollback_changeledger"),
+            "can_approve": user_has_perm(request.user, "seo.approve_changeledger"),
+            "can_rollback": user_has_perm(request.user, "seo.rollback_changeledger"),
         },
     )
 
@@ -900,7 +901,7 @@ def ledger_action(request: HttpRequest, pk: int, action: str) -> HttpResponse:
     if action not in _LEDGER_ACTIONS:
         raise Http404
     permission, operation = _LEDGER_ACTIONS[action]
-    if not request.user.has_perm(permission):
+    if not user_has_perm(request.user, permission):
         raise PermissionDenied
     entry = get_object_or_404(ChangeLedger, pk=pk)
     try:
@@ -936,7 +937,7 @@ def jobs_view(request: HttpRequest) -> HttpResponse:
             "jobs": SEOJob.objects.all()[:200],
             "pending": pending,
             "failed": SEOJob.objects.filter(status=SEOJob.Status.FAILED).count(),
-            "can_process": request.user.has_perm("seo.change_seojob"),
+            "can_process": user_has_perm(request.user, "seo.change_seojob"),
         },
     )
 
@@ -944,7 +945,7 @@ def jobs_view(request: HttpRequest) -> HttpResponse:
 @require_POST
 @staff_only
 def process_jobs(request: HttpRequest) -> HttpResponse:
-    if not request.user.has_perm("seo.change_seojob"):
+    if not user_has_perm(request.user, "seo.change_seojob"):
         raise PermissionDenied
     counts = jobs.process_queue_now()
     remaining = counts.pop("remaining", 0)
@@ -962,7 +963,7 @@ def process_jobs(request: HttpRequest) -> HttpResponse:
 @require_POST
 @staff_only
 def start_crawl(request: HttpRequest) -> HttpResponse:
-    if not request.user.has_perm("seo.run_crawl"):
+    if not user_has_perm(request.user, "seo.run_crawl"):
         raise PermissionDenied
     try:
         run = run_crawl(user=request.user)
@@ -983,7 +984,7 @@ def settings_view(request: HttpRequest) -> HttpResponse:
     before = ledger.serialize(row)
     form = SEOSettingsForm(request.POST or None, instance=row)
     if request.method == "POST":
-        if not request.user.has_perm("seo.change_seosettings"):
+        if not user_has_perm(request.user, "seo.change_seosettings"):
             raise PermissionDenied
         if form.is_valid():
             saved = form.save()
@@ -1004,6 +1005,6 @@ def settings_view(request: HttpRequest) -> HttpResponse:
         tab="settings",
         context={
             "form": form,
-            "can_change": request.user.has_perm("seo.change_seosettings"),
+            "can_change": user_has_perm(request.user, "seo.change_seosettings"),
         },
     )

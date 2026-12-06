@@ -102,7 +102,7 @@ def _credit(earning: SellerEarning) -> None:
     if not wallet_bridge.wallet_enabled():
         return
     try:
-        if earning.gross_credits == 0:
+        if not earning.gross_credits:
             earning.gross_credits = wallet_bridge.to_credits(earning.gross_amount)
             earning.commission_credits, earning.net_credits = _split(
                 earning.gross_credits

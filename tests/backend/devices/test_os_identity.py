@@ -45,6 +45,7 @@ pytestmark = pytest.mark.django_db
 
 
 def new_cookie() -> str:
+    """Return new cookie."""
     return uuid.uuid4().hex + uuid.uuid4().hex[:12]  # 44 url-safe characters
 
 
@@ -63,6 +64,7 @@ def browser(user: Any, cookie: str | None = None, **client_kwargs: Any) -> Clien
 
 
 def register(client: Client, authenticator: PlatformAuthenticator, **kwargs: Any):
+    """Register."""
     return post(
         client,
         "os_register",
@@ -71,12 +73,14 @@ def register(client: Client, authenticator: PlatformAuthenticator, **kwargs: Any
 
 
 def verify(client: Client, authenticator: PlatformAuthenticator, **kwargs: Any):
+    """Verify."""
     return post(
         client, "os_verify", authenticator.get(get_options(client, "verify"), **kwargs)
     )
 
 
 def cookie_of(client: Client) -> str:
+    """Return cookie of."""
     return client.cookies[DEVICE_COOKIE_NAME].value
 
 
@@ -94,6 +98,7 @@ def sign_in_request(user: Any, cookie: str):
 
 
 def test_options_describe_a_platform_credential_without_attestation(user):
+    """Options describe a platform credential without attestation."""
     options = get_options(browser(user), "register")["publicKey"]
 
     assert options["authenticatorSelection"]["authenticatorAttachment"] == "platform"
@@ -105,6 +110,7 @@ def test_options_describe_a_platform_credential_without_attestation(user):
 
 
 def test_registering_the_os_creates_one_approved_computer(user, authenticator):
+    """Registering the OS creates one approved computer."""
     client = browser(user)
 
     response = register(client, authenticator)
@@ -128,6 +134,7 @@ def test_registering_the_os_creates_one_approved_computer(user, authenticator):
 
 
 def test_rs256_credentials_register_and_verify(user):
+    """Rs256 credentials register and verify."""
     authenticator = PlatformAuthenticator(algorithm=ALG_RS256)
     client = browser(user)
 
@@ -136,6 +143,7 @@ def test_rs256_credentials_register_and_verify(user):
 
 
 def test_registering_the_same_credential_twice_is_idempotent(user, authenticator):
+    """Registering the same credential twice is idempotent."""
     client = browser(user)
     register(client, authenticator)
 
@@ -148,6 +156,7 @@ def test_registering_the_same_credential_twice_is_idempotent(user, authenticator
 
 
 def test_same_credential_id_with_another_key_is_a_conflict(user, authenticator):
+    """Same credential ID with another key is a conflict."""
     register(browser(user), authenticator)
     impostor = PlatformAuthenticator()
     impostor.credential_id = authenticator.credential_id
@@ -160,6 +169,7 @@ def test_same_credential_id_with_another_key_is_a_conflict(user, authenticator):
 
 
 def test_registered_credential_is_excluded_from_new_registrations(user, authenticator):
+    """Registered credential is excluded from new registrations."""
     client = browser(user)
     register(client, authenticator)
 
@@ -171,6 +181,7 @@ def test_registered_credential_is_excluded_from_new_registrations(user, authenti
 
 
 def test_registration_upgrades_the_browsers_own_fallback_row_in_place(user):
+    """Registration upgrades the browsers own fallback row in place."""
     cookie = new_cookie()
     fallback = Device.objects.create(
         user=user, browser_key_hash=hash_browser_key(cookie), is_trusted=True
@@ -189,6 +200,7 @@ def test_registration_upgrades_the_browsers_own_fallback_row_in_place(user):
 def test_registration_when_the_allowance_is_full_stays_pending(
     user, authenticator, approve_browsers, settings
 ):
+    """Registration when the allowance is full stays pending."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     approve_browsers(user, 1)
 
@@ -206,6 +218,7 @@ def test_registration_when_the_allowance_is_full_stays_pending(
 def test_pending_os_is_approved_through_its_browser_after_a_slot_frees(
     user, authenticator, approve_browsers, settings
 ):
+    """Pending OS is approved through its browser after a slot frees."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     (existing,) = approve_browsers(user, 1)
     client = browser(user)
@@ -225,6 +238,7 @@ def test_pending_os_is_approved_through_its_browser_after_a_slot_frees(
 def test_registration_respects_the_monthly_registration_quota(
     user, authenticator, approve_browsers
 ):
+    """Registration respects the monthly registration quota."""
     config = DeviceConfig.get_solo()
     config.monthly_device_quota = 1
     config.save(update_fields=["monthly_device_quota"])
@@ -238,6 +252,7 @@ def test_registration_respects_the_monthly_registration_quota(
 
 
 def test_registration_is_atomic_when_the_browser_is_blocked(user, authenticator):
+    """Registration is atomic when the browser is blocked."""
     cookie = new_cookie()
     Device.objects.create(
         user=user, browser_key_hash=hash_browser_key(cookie), is_blocked=True
@@ -257,6 +272,7 @@ def test_registration_is_atomic_when_the_browser_is_blocked(user, authenticator)
 def test_another_browser_on_the_same_os_is_recognised_without_a_new_registration(
     user, authenticator
 ):
+    """Another browser on the same OS is recognised without a new registration."""
     first = browser(user)
     register(first, authenticator)
     second_cookie = new_cookie()
@@ -282,6 +298,7 @@ def test_another_browser_on_the_same_os_is_recognised_without_a_new_registration
 
 
 def test_a_second_browser_does_not_use_a_second_slot(user, authenticator, settings):
+    """A second browser does not use a second slot."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     register(browser(user), authenticator)
 
@@ -292,6 +309,7 @@ def test_a_second_browser_does_not_use_a_second_slot(user, authenticator, settin
 
 
 def test_verifying_folds_the_browsers_pending_placeholder(user, authenticator):
+    """Verifying folds the browsers pending placeholder."""
     register(browser(user), authenticator)
     cookie = new_cookie()
     enforce_device_policy_for_login(sign_in_request(user, cookie), user)
@@ -305,6 +323,7 @@ def test_verifying_folds_the_browsers_pending_placeholder(user, authenticator):
 def test_verifying_hands_a_trusted_fallback_slot_to_the_os(
     user, authenticator, settings
 ):
+    """Verifying hands a trusted fallback slot to the OS."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     register(browser(user), authenticator)
     cookie = new_cookie()
@@ -327,6 +346,7 @@ def test_verifying_hands_a_trusted_fallback_slot_to_the_os(
 def test_recognition_expires_so_a_restored_browser_profile_must_reverify(
     user, authenticator
 ):
+    """Recognition expires so a restored browser profile must reverify."""
     client = browser(user)
     register(client, authenticator)
     request = sign_in_request(user, cookie_of(client))
@@ -340,6 +360,7 @@ def test_recognition_expires_so_a_restored_browser_profile_must_reverify(
 
 
 def test_os_reinstall_voids_the_registration(user, authenticator, settings):
+    """OS reinstall voids the registration."""
     settings.SHOP_FREE_DEVICE_LIMIT = 1
     register(browser(user), authenticator)
     reinstalled = PlatformAuthenticator()  # a new OS install has no old private key
@@ -359,17 +380,20 @@ def test_os_reinstall_voids_the_registration(user, authenticator, settings):
 
 
 def registered(user, authenticator) -> Device:
+    """Return registered."""
     register(browser(user), authenticator)
     return Device.objects.get(user=user)
 
 
 def assert_rejected(response, status: int, reason: str) -> None:
+    """Assert rejected."""
     assert response.status_code == status, response.content
     assert response.json()["ok"] is False
     assert response.json()["error"] == reason
 
 
 def test_bad_signature_is_rejected_and_audited(user, authenticator):
+    """Bad signature is rejected and audited."""
     device = registered(user, authenticator)
     client = browser(user)
     payload = tamper(authenticator.get(get_options(client, "verify")), "signature")
@@ -387,6 +411,7 @@ def test_bad_signature_is_rejected_and_audited(user, authenticator):
 
 
 def test_signature_over_other_client_data_is_rejected(user, authenticator):
+    """Signature over other client data is rejected."""
     registered(user, authenticator)
     client = browser(user)
     payload = authenticator.get(get_options(client, "verify"))
@@ -399,6 +424,7 @@ def test_signature_over_other_client_data_is_rejected(user, authenticator):
 
 
 def test_replayed_challenge_is_rejected(user, authenticator):
+    """Replayed challenge is rejected."""
     registered(user, authenticator)
     client = browser(user)
     options = get_options(client, "verify")
@@ -409,6 +435,7 @@ def test_replayed_challenge_is_rejected(user, authenticator):
 
 
 def test_failed_attempt_burns_the_challenge(user, authenticator):
+    """Failed attempt burns the challenge."""
     registered(user, authenticator)
     client = browser(user)
     options = get_options(client, "verify")
@@ -424,6 +451,7 @@ def test_failed_attempt_burns_the_challenge(user, authenticator):
 
 
 def test_expired_challenge_is_rejected(user, authenticator, monkeypatch):
+    """Expired challenge is rejected."""
     registered(user, authenticator)
     client = browser(user)
     options = get_options(client, "verify")
@@ -436,6 +464,7 @@ def test_expired_challenge_is_rejected(user, authenticator, monkeypatch):
 
 
 def test_challenge_for_another_purpose_is_rejected(user, authenticator):
+    """Challenge for another purpose is rejected."""
     registered(user, authenticator)
     client = browser(user)
     options = get_options(client, "register")
@@ -448,6 +477,7 @@ def test_challenge_for_another_purpose_is_rejected(user, authenticator):
 
 
 def test_challenge_is_bound_to_the_account(user, other):
+    """Challenge is bound to the account."""
     request = sign_in_request(user, new_cookie())
     os_identity.issue_challenge(request, user, "verify")
 
@@ -458,6 +488,7 @@ def test_challenge_is_bound_to_the_account(user, other):
 
 
 def test_wrong_challenge_in_client_data_is_rejected(user, authenticator):
+    """Wrong challenge in client data is rejected."""
     registered(user, authenticator)
     client = browser(user)
     get_options(client, "verify")
@@ -469,6 +500,7 @@ def test_wrong_challenge_in_client_data_is_rejected(user, authenticator):
 
 
 def test_wrong_origin_is_rejected(user, authenticator):
+    """Wrong origin is rejected."""
     registered(user, authenticator)
     client = browser(user)
 
@@ -485,6 +517,7 @@ def test_wrong_origin_is_rejected(user, authenticator):
 
 
 def test_configured_origin_is_accepted(user, authenticator, settings):
+    """Configured origin is accepted."""
     registered(user, authenticator)
     settings.DEVICE_WEBAUTHN_ALLOWED_ORIGINS = ["https://app.example"]
     client = browser(user)
@@ -499,6 +532,7 @@ def test_configured_origin_is_accepted(user, authenticator, settings):
 
 
 def test_wrong_rp_id_hash_is_rejected(user, authenticator):
+    """Wrong rp ID hash is rejected."""
     registered(user, authenticator)
     client = browser(user)
 
@@ -512,6 +546,7 @@ def test_wrong_rp_id_hash_is_rejected(user, authenticator):
 
 
 def test_credential_of_another_host_is_not_offered(user, authenticator):
+    """Credential of another host is not offered."""
     device = registered(user, authenticator)
     device.os_credential_rp_id = "other.example"
     device.save(update_fields=["os_credential_rp_id"])
@@ -522,6 +557,7 @@ def test_credential_of_another_host_is_not_offered(user, authenticator):
 
 
 def test_another_accounts_credential_is_unknown(user, other, authenticator):
+    """Another accounts credential is unknown."""
     registered(user, authenticator)
     registered(other, PlatformAuthenticator())
     client = browser(other)
@@ -539,6 +575,7 @@ def test_another_accounts_credential_is_unknown(user, other, authenticator):
 
 
 def test_user_presence_is_required(user, authenticator):
+    """User presence is required."""
     registered(user, authenticator)
     client = browser(user)
 
@@ -552,6 +589,7 @@ def test_user_presence_is_required(user, authenticator):
 
 
 def test_registration_response_must_not_be_an_assertion(user, authenticator):
+    """Registration response must not be an assertion."""
     client = browser(user)
 
     response = register(client, authenticator, kind="webauthn.get")
@@ -561,6 +599,7 @@ def test_registration_response_must_not_be_an_assertion(user, authenticator):
 
 
 def test_registration_with_another_rp_id_hash_is_rejected(user, authenticator):
+    """Registration with another rp ID hash is rejected."""
     response = register(browser(user), authenticator, rp_id="evil.example")
 
     assert_rejected(response, 403, "rp_id_mismatch")
@@ -568,6 +607,7 @@ def test_registration_with_another_rp_id_hash_is_rejected(user, authenticator):
 
 
 def test_registration_with_a_mismatched_credential_id_is_rejected(user, authenticator):
+    """Registration with a mismatched credential ID is rejected."""
     client = browser(user)
     payload = authenticator.create(get_options(client, "register"))
     payload["credentialId"] = PlatformAuthenticator().credential_id_b64
@@ -576,6 +616,7 @@ def test_registration_with_a_mismatched_credential_id_is_rejected(user, authenti
 
 
 def test_sign_count_must_increase(user, authenticator):
+    """Sign count must increase."""
     registered(user, authenticator)
     client = browser(user)
     assert verify(client, authenticator).status_code == 200
@@ -590,6 +631,7 @@ def test_sign_count_must_increase(user, authenticator):
 
 
 def test_revoked_os_cannot_be_verified(user, authenticator):
+    """Revoked OS cannot be verified."""
     device = registered(user, authenticator)
     client = browser(user)
     options = get_options(client, "verify")
@@ -606,6 +648,7 @@ def test_revoked_os_cannot_be_verified(user, authenticator):
 
 
 def test_blocked_os_cannot_be_verified(user, authenticator):
+    """Blocked OS cannot be verified."""
     device = registered(user, authenticator)
     client = browser(user)
     options = get_options(client, "verify")
@@ -624,6 +667,7 @@ def test_blocked_os_cannot_be_verified(user, authenticator):
 def test_revoking_a_device_unlinks_its_browsers_and_allows_registering_again(
     user, staff, authenticator
 ):
+    """Revoking a device unlinks its browsers and allows registering again."""
     client = browser(user)
     register(client, authenticator)
     device = Device.objects.get(user=user)
@@ -646,12 +690,14 @@ def test_revoking_a_device_unlinks_its_browsers_and_allows_registering_again(
 
 
 def test_endpoints_require_a_signed_in_user():
+    """Endpoints require a signed in user."""
     response = post(Client(), "os_options", {"purpose": "register"})
 
     assert response.status_code == 401
 
 
 def test_endpoints_require_a_verified_email(make_user):
+    """Endpoints require a verified email."""
     unverified = make_user("unverified_os", verified=False)
 
     response = post(browser(unverified), "os_options", {"purpose": "register"})
@@ -661,6 +707,7 @@ def test_endpoints_require_a_verified_email(make_user):
 
 
 def test_a_verified_allauth_address_satisfies_the_email_gate(make_user):
+    """A verified allauth address satisfies the email gate."""
     member = make_user("allauth_only", verified=False)
     EmailAddress.objects.create(
         user=member, email=member.email, primary=True, verified=True
@@ -672,6 +719,7 @@ def test_a_verified_allauth_address_satisfies_the_email_gate(make_user):
 
 
 def test_endpoints_enforce_csrf(user):
+    """Endpoints enforce CSRF."""
     client = browser(user, enforce_csrf_checks=True)
 
     response = post(client, "os_options", {"purpose": "register"})
@@ -680,6 +728,7 @@ def test_endpoints_enforce_csrf(user):
 
 
 def test_endpoints_accept_post_only(user):
+    """Endpoints accept post only."""
     response = browser(user).get(reverse("devices:os_options"))
 
     assert response.status_code == 405
@@ -687,18 +736,21 @@ def test_endpoints_accept_post_only(user):
 
 @pytest.mark.parametrize("body", ["not json", "[]", '"text"'])
 def test_malformed_bodies_are_rejected(user, body):
+    """Malformed bodies are rejected."""
     response = post(browser(user), "os_options", body)
 
     assert response.status_code == 400
 
 
 def test_unknown_purpose_is_rejected(user):
+    """Unknown purpose is rejected."""
     response = post(browser(user), "os_options", {"purpose": "delete"})
 
     assert response.status_code == 400
 
 
 def test_registration_can_be_disabled(user, settings):
+    """Registration can be disabled."""
     settings.DEVICE_OS_IDENTITY_ENABLED = False
 
     response = post(browser(user), "os_options", {"purpose": "register"})
@@ -707,6 +759,7 @@ def test_registration_can_be_disabled(user, settings):
 
 
 def test_endpoints_are_rate_limited(user, monkeypatch):
+    """Endpoints are rate limited."""
     monkeypatch.setattr("apps.devices.views.OS_ACTIONS_PER_WINDOW", 2)
     client = browser(user)
 
@@ -724,6 +777,7 @@ def test_endpoints_are_rate_limited(user, monkeypatch):
 def test_devices_page_offers_device_registration_until_the_os_is_recognised(
     user, authenticator
 ):
+    """Devices page offers device registration until the OS is recognised."""
     client = browser(user)
 
     before = client.get(reverse("devices:my_devices"))
@@ -740,6 +794,7 @@ def test_devices_page_offers_device_registration_until_the_os_is_recognised(
 def test_devices_page_asks_to_verify_when_an_os_is_already_registered(
     user, authenticator
 ):
+    """Devices page asks to verify when an OS is already registered."""
     register(browser(user), authenticator)
 
     page = browser(user).get(reverse("devices:my_devices"))
@@ -751,6 +806,7 @@ def test_devices_page_asks_to_verify_when_an_os_is_already_registered(
 def test_admin_labels_computer_and_browser_registrations(
     user, authenticator, approve_browsers
 ):
+    """Admin labels computer and browser registrations."""
     register(browser(user), authenticator)
     approve_browsers(user, 1)
     model_admin = DeviceAdmin(Device, admin.site)

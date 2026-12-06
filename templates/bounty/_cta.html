@@ -1,8 +1,9 @@
 {# Rendered by {% bounty_cta kind target %}: optional "add a bounty" step. #}
 {% if show %}
-<aside class="bounty-cta" aria-label="Bounty">
-  <span class="bounty-cta__icon" aria-hidden="true"><i class="icon" data-lucide="gift"></i></span>
-  <p class="bounty-cta__text">{% if count %}{{ credits }} credits are offered across {{ count }} bount{{ count|pluralize:"y,ies" }}.{% else %}Want this sooner? Offer credits to whoever uploads it.{% endif %}</p>
-  {% if signed_in %}<a class="btn btn-sm btn-primary" href="{{ new_url }}">Add a bounty</a>{% else %}<a class="btn btn-sm btn-primary" href="{% url 'users:account_login' %}?next={{ new_url|urlencode }}">Sign in to add a bounty</a>{% endif %}
-</aside>
+    <aside class="bounty-cta" aria-label="Bounty">
+        <span class="bounty-cta__icon" aria-hidden="true"><i class="icon" data-lucide="gift"></i></span>
+        <p class="bounty-cta__text">{% if count %}{{ credits }} credits are offered across {{ count }} bount{{ count|pluralize:"y,ies" }}.{% else %}Want this sooner? Offer credits to whoever uploads it.{% endif %}</p>
+        {% if signed_in %}<a class="btn btn-sm btn-primary" href="{{ new_url }}">Add a bounty</a>{% else %}<a class="btn btn-sm btn-primary"
+                                                                                                              href="{% url 'users:account_login' %}?next={{ new_url|urlencode }}">Sign in to add a bounty</a>{% endif %}
+    </aside>
 {% endif %}

@@ -7,7 +7,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
@@ -21,6 +20,7 @@ from apps.marketplace.models import Listing, SellerProfile
 from apps.marketplace.pickers import search_options
 from apps.tags.models import Tag
 from apps.users.library import LibraryEntry, LibraryFilters, search_library
+from apps.users.models import CustomUser
 from apps.wallet import services as wallet_services
 from apps.wallet.models import LedgerReason
 
@@ -36,7 +36,7 @@ def _fresh_cache() -> None:
 
 
 def _user(name: str):
-    return get_user_model().objects.create_user(
+    return CustomUser.objects.create_user(
         username=name, email=f"{name}@example.test", email_verified_at=timezone.now()
     )
 

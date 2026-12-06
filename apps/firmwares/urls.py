@@ -17,11 +17,13 @@ from .public_views import (
     brand_list,
     chipset_detail,
     chipset_list,
+    chipset_vendor_detail,
     firmware_ad_gate_complete,
     firmware_browse,
     firmware_detail,
     firmware_download,
     firmware_download_start,
+    firmware_download_timer,
     library_hub,
     model_detail,
     report_external_firmware_link,
@@ -39,6 +41,7 @@ from .user_views import (
     request_model,
     request_variant,
     requests_hub,
+    submit_firmware_test_feedback,
     upload_page,
     upload_variant_field,
 )
@@ -57,6 +60,8 @@ from .views_catalog_updates import (
     propose_catalog_update,
 )
 from .views_flashing import (
+    driver_detail,
+    driver_directory,
     flashing_category,
     flashing_guides,
     flashing_tool_detail,
@@ -99,7 +104,15 @@ urlpatterns = [
     path("brands/", brand_list, name="brand_list"),
     # Chipset catalogue
     path("chipsets/", chipset_list, name="chipset_list"),
+    path(
+        "chipsets/vendors/<slug:slug>/",
+        chipset_vendor_detail,
+        name="chipset_vendor_detail",
+    ),
     path("chipsets/<slug:slug>/", chipset_detail, name="chipset_detail"),
+    # Curated driver source metadata, separate from flashing tools.
+    path("drivers/", driver_directory, name="driver_directory"),
+    path("drivers/<slug:slug>/", driver_detail, name="driver_detail"),
     # Flashing tools and guides hub
     path("tools/", flashing_tools, name="flashing_tools"),
     path("tools/category/<slug:slug>/", flashing_category, name="flashing_category"),
@@ -149,6 +162,11 @@ urlpatterns = [
         name="firmware_link_report",
     ),
     path(
+        "file/<str:firmware_type>/<uuid:firmware_id>/test/",
+        submit_firmware_test_feedback,
+        name="firmware_test_feedback",
+    ),
+    path(
         "file/<str:firmware_type>/<uuid:firmware_id>/download/",
         firmware_download,
         name="firmware_download",
@@ -157,6 +175,11 @@ urlpatterns = [
         "file/<str:firmware_type>/<uuid:firmware_id>/download/start/",
         firmware_download_start,
         name="firmware_download_start",
+    ),
+    path(
+        "file/<str:firmware_type>/<uuid:firmware_id>/download/timer/",
+        firmware_download_timer,
+        name="firmware_download_timer",
     ),
     path(
         "file/<str:firmware_type>/<uuid:firmware_id>/download/ad-gate/",

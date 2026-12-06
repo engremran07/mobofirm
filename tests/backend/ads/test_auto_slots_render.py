@@ -37,6 +37,7 @@ DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0 Safari/537.36"
 
 
 def paragraphs(count: int) -> str:
+    """Return paragraphs."""
     return "".join(f"<p>Paragraph {i}. {WORDS}</p>\n" for i in range(1, count + 1))
 
 
@@ -47,6 +48,7 @@ def _consent(monkeypatch):
 
 @pytest.fixture(name="ads_on")
 def ads_on_fixture():
+    """Provide ads on."""
     row = AdsSettings.get_solo()
     row.ads_enabled = True
     row.excluded_user_roles = ""
@@ -56,10 +58,12 @@ def ads_on_fixture():
 
 @pytest.fixture(name="campaign")
 def campaign_fixture(_ads_on):
+    """Provide campaign."""
     return Campaign.objects.create(name="House", type="house")
 
 
 def make_creative(campaign, name: str, **extra) -> AdCreative:
+    """Make creative."""
     values = {
         "campaign": campaign,
         "name": name,
@@ -74,6 +78,7 @@ def make_creative(campaign, name: str, **extra) -> AdCreative:
 
 
 def make_placement(zone: str, page: str, creatives: list[AdCreative], **extra):
+    """Make placement."""
     placement = AdPlacement.objects.create(
         name=f"{page} {zone}",
         code=f"{page}-{zone}".replace("/", "-").replace(".", "-"),
@@ -89,6 +94,7 @@ def make_placement(zone: str, page: str, creatives: list[AdCreative], **extra):
 
 @pytest.fixture(name="article_ads")
 def article_ads_fixture(campaign):
+    """Provide article ads."""
     creatives = [make_creative(campaign, "one"), make_creative(campaign, "two")]
     return make_placement("in_article", POST_PAGE, creatives), creatives
 
@@ -112,12 +118,14 @@ def ads_on_for_side_effect(ads_on):
 
 
 def render(rf, source: str, *, page: str, user=None, headers=None, **context) -> str:
+    """Render."""
     request = rf.get("/x/", **(headers or {"HTTP_USER_AGENT": DESKTOP}))
     request.user = user or AnonymousUser()
     return Template(source, name=page).render(Context({"request": request, **context}))
 
 
 def article(rf, html: str, **kwargs) -> str:
+    """Return article."""
     return render(
         rf,
         "{% load ad_tags %}{% ad_article_body html %}",
@@ -128,6 +136,7 @@ def article(rf, html: str, **kwargs) -> str:
 
 
 def slots(html: str) -> int:
+    """Return slots."""
     return html.count('data-ad-zone="in_article"')
 
 
@@ -135,6 +144,7 @@ def slots(html: str) -> int:
 
 
 def test_slots_are_spliced_between_paragraphs_with_distinct_creatives(rf, _article_ads):
+    """Slots are spliced between paragraphs with distinct creatives."""
     source = paragraphs(10)
 
     html = article(rf, source)
@@ -150,6 +160,7 @@ def test_slots_are_spliced_between_paragraphs_with_distinct_creatives(rf, _artic
 
 
 def test_a_single_creative_is_never_repeated_on_one_page(rf, campaign):
+    """A single creative is never repeated on one page."""
     make_placement("in_article", POST_PAGE, [make_creative(campaign, "solo")])
 
     html = article(rf, paragraphs(14))
@@ -159,6 +170,7 @@ def test_a_single_creative_is_never_repeated_on_one_page(rf, campaign):
 
 
 def test_the_slot_is_labelled_reserved_lazy_and_sponsored(rf, article_ads):
+    """The slot is labelled reserved lazy and sponsored."""
     html = article(rf, paragraphs(10))
 
     assert 'aria-label="Advertisement"' in html
@@ -176,6 +188,7 @@ def test_the_slot_is_labelled_reserved_lazy_and_sponsored(rf, article_ads):
 
 
 def test_the_dedupe_is_per_request_not_global(rf, _article_ads):
+    """The dedupe is per request not global."""
     first = article(rf, paragraphs(10))
     second = article(rf, paragraphs(10))
 
@@ -185,6 +198,7 @@ def test_the_dedupe_is_per_request_not_global(rf, _article_ads):
 def test_the_same_request_never_gets_more_than_the_page_budget(
     rf, _article_ads, ads_on
 ):
+    """The same request never gets more than the page budget."""
     ads_on.max_ads_per_page = 1
     ads_on.save()
 
@@ -192,6 +206,7 @@ def test_the_same_request_never_gets_more_than_the_page_budget(
 
 
 def test_placement_numbers_tune_the_spacing(rf, campaign):
+    """Placement numbers tune the spacing."""
     creatives = [make_creative(campaign, f"c{i}") for i in range(4)]
     make_placement(
         "in_article",
@@ -213,17 +228,20 @@ def test_placement_numbers_tune_the_spacing(rf, campaign):
 
 
 def test_a_short_article_gets_no_ads(rf, _article_ads):
+    """A short article gets no ads."""
     assert slots(article(rf, paragraphs(4))) == 0
     assert AdEvent.objects.count() == 0
 
 
 def test_broken_html_gets_no_ads_and_is_returned_as_is(rf, _article_ads):
+    """Broken HTML gets no ads and is returned as is."""
     broken = paragraphs(8) + "<p>unclosed"
 
     assert article(rf, broken) == broken
 
 
 def test_the_cached_render_is_never_modified(rf, _article_ads):
+    """The cached render is never modified."""
     body = paragraphs(10) + "<h2>Heading</h2>" + paragraphs(2)
     rendered = render_article(body)
     before = str(rendered.html)
@@ -237,6 +255,7 @@ def test_the_cached_render_is_never_modified(rf, _article_ads):
 def test_nothing_renders_when_ads_are_not_allowed(
     rf, article_ads, ads_on, monkeypatch, why
 ):
+    """Nothing renders when ads are not allowed."""
     placement, _creatives = article_ads
     if why == "consent":
         monkeypatch.setattr(zone_service, "has_consent", lambda r, c: False)
@@ -257,6 +276,7 @@ def test_nothing_renders_when_ads_are_not_allowed(
 def test_premium_and_noads_users_see_no_slots(
     rf, _article_ads, django_user_model, monkeypatch
 ):
+    """Premium and noads users see no slots."""
     member = django_user_model.objects.create_user(
         username="premium", email="premium@example.test"
     )
@@ -270,6 +290,7 @@ def test_premium_and_noads_users_see_no_slots(
 
 
 def test_excluded_roles_see_no_slots(rf, _article_ads, ads_on, django_user_model):
+    """Excluded roles see no slots."""
     staff = django_user_model.objects.create_user(
         username="staffer", email="staffer@example.test", is_staff=True
     )
@@ -286,6 +307,7 @@ def test_excluded_roles_see_no_slots(rf, _article_ads, ads_on, django_user_model
 def test_the_checkout_and_account_deny_list_beats_a_site_wide_placement(
     rf, campaign, page
 ):
+    """The checkout and account deny list beats a site wide placement."""
     make_placement("in_article", "", [make_creative(campaign, "wide")])
     source = paragraphs(10)
 
@@ -296,6 +318,7 @@ def test_the_checkout_and_account_deny_list_beats_a_site_wide_placement(
     "page", ["errors/404.html", "account/login.html", "consent/x.html"]
 )
 def test_error_and_sign_in_pages_never_carry_ads(rf, campaign, page):
+    """Error and sign in pages never carry ads."""
     make_placement("in_article", page, [make_creative(campaign, "err")])
     source = paragraphs(10)
 
@@ -303,6 +326,7 @@ def test_error_and_sign_in_pages_never_carry_ads(rf, campaign, page):
 
 
 def test_a_mobile_only_placement_is_skipped_on_desktop(rf, campaign):
+    """A mobile only placement is skipped on desktop."""
     make_placement(
         "in_article", POST_PAGE, [make_creative(campaign, "m")], device_target="mobile"
     )
@@ -314,6 +338,7 @@ def test_a_mobile_only_placement_is_skipped_on_desktop(rf, campaign):
 def test_the_staff_test_profile_marks_slots_and_records_nothing(
     rf, _article_ads, django_user_model, _ads_on
 ):
+    """The staff test profile marks slots and records nothing."""
     staff = django_user_model.objects.create_user(
         username="previewer", email="previewer@example.test", is_staff=True
     )
@@ -345,10 +370,11 @@ class _Tiles(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if tag in {"article", "li"}:
-            self.items.append((tag, dict(attrs).get("class", "")))
+            self.items.append((tag, dict(attrs).get("class") or ""))
 
 
 def tiles_of(html: str) -> list[tuple[str, str]]:
+    """Return tiles of."""
     parser = _Tiles()
     parser.feed(html)
     return parser.items
@@ -357,6 +383,7 @@ def tiles_of(html: str) -> list[tuple[str, str]]:
 def tile(
     rf, position: int, total: int, *, layout="tile", cls="", page=BRAND_PAGE, **kw
 ):
+    """Return tile."""
     return render(
         rf,
         "{% load ad_tags %}"
@@ -368,6 +395,7 @@ def tile(
 
 @pytest.fixture(name="tile_ads")
 def tile_ads_fixture(campaign):
+    """Provide tile ads."""
     creatives = [make_creative(campaign, "t1"), make_creative(campaign, "t2")]
     return make_placement("between_items", BRAND_PAGE, creatives), creatives
 
@@ -388,6 +416,7 @@ def tile_ads_fixture(campaign):
 def test_tile_ads_follow_the_count_aware_positions(
     rf, _tile_ads, position, total, shown
 ):
+    """Tile ads follow the count aware positions."""
     html = tile(rf, position, total, cls="card-ui--tile card-ui--brand-tile")
 
     assert bool(html.strip()) is shown
@@ -396,6 +425,7 @@ def test_tile_ads_follow_the_count_aware_positions(
 def test_a_tile_ad_has_exactly_the_siblings_classes_plus_the_sponsored_accent(
     rf, _tile_ads
 ):
+    """A tile ad has exactly the siblings classes plus the sponsored accent."""
     html = tile(rf, 8, 12, cls="card-ui--tile card-ui--brand-tile")
 
     elements = tiles_of(html)
@@ -411,11 +441,12 @@ def test_a_tile_ad_has_exactly_the_siblings_classes_plus_the_sponsored_accent(
     assert 'target="_blank"' in html
     assert LANDING not in html  # click goes through the tracking redirect
     assert 'loading="lazy"' in html
-    assert 'width="52" height="52"' in html
+    assert re.search(r'<img\b(?=[^>]*\bwidth="52")(?=[^>]*\bheight="52")', html)
     assert "<script" not in html and "style=" not in html
 
 
 def test_card_and_tag_layouts_reuse_their_siblings_structure(rf, _tile_ads):
+    """Card and tag layouts reuse their siblings structure."""
     card = tile(rf, 8, 12, layout="card", cls="card-ui--device")
     firmware = tile(rf, 8, 12, layout="card", cls="card-ui--firmware fw-card")
     tag = tile(rf, 8, 12, layout="tag")
@@ -433,6 +464,7 @@ def test_card_and_tag_layouts_reuse_their_siblings_structure(rf, _tile_ads):
 
 
 def test_a_tile_ad_never_shows_internal_creative_names(rf, campaign):
+    """A tile ad never shows internal creative names."""
     make_placement(
         "between_items",
         BRAND_PAGE,
@@ -454,6 +486,7 @@ def test_a_tile_ad_never_shows_internal_creative_names(rf, campaign):
 
 
 def test_native_creatives_are_shown_inside_the_tile(rf, campaign):
+    """Native creatives are shown inside the tile."""
     make_placement(
         "between_items",
         BRAND_PAGE,
@@ -476,6 +509,7 @@ def test_native_creatives_are_shown_inside_the_tile(rf, campaign):
 
 
 def test_a_listing_asks_the_database_once_not_once_per_tile(rf, _tile_ads):
+    """A listing asks the database once not once per tile."""
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
@@ -497,6 +531,7 @@ def test_a_listing_asks_the_database_once_not_once_per_tile(rf, _tile_ads):
 def test_tile_slots_are_limited_by_the_placement_maximum_and_page_budget(
     rf, _tile_ads, _ads_on
 ):
+    """Tile slots are limited by the placement maximum and page budget."""
     request = rf.get("/x/", HTTP_USER_AGENT=DESKTOP)
     request.user = AnonymousUser()
     source = "{% load ad_tags %}" + "".join(
@@ -510,6 +545,7 @@ def test_tile_slots_are_limited_by_the_placement_maximum_and_page_budget(
 
 
 def test_a_page_budget_of_one_allows_one_tile_ad(rf, _tile_ads, ads_on):
+    """A page budget of one allows one tile ad."""
     ads_on.max_ads_per_page = 1
     ads_on.save()
     request = rf.get("/x/", HTTP_USER_AGENT=DESKTOP)
@@ -527,6 +563,7 @@ def test_a_page_budget_of_one_allows_one_tile_ad(rf, _tile_ads, ads_on):
 def test_tile_ads_are_suppressed_like_every_other_zone(
     rf, _tile_ads, _ads_on, monkeypatch
 ):
+    """Tile ads are suppressed like every other zone."""
     monkeypatch.setattr(zone_service, "has_consent", lambda r, c: False)
     assert tile(rf, 8, 12, cls="card-ui--tile").strip() == ""
     monkeypatch.setattr(zone_service, "has_consent", lambda r, c: True)
@@ -542,6 +579,7 @@ def test_tile_ads_are_suppressed_like_every_other_zone(
 
 @pytest.mark.parametrize("page", ["errors/404.html", "shop/checkout.html"])
 def test_tile_ads_are_never_placed_on_error_or_checkout_pages(rf, campaign, page):
+    """Tile ads are never placed on error or checkout pages."""
     make_placement(
         "between_items",
         "" if page.startswith("shop") else page,
@@ -552,6 +590,7 @@ def test_tile_ads_are_never_placed_on_error_or_checkout_pages(rf, campaign, page
 
 
 def test_tile_placement_numbers_tune_first_every_max_and_minimum(rf, campaign):
+    """Tile placement numbers tune first every max and minimum."""
     make_placement(
         "between_items",
         BRAND_PAGE,
@@ -579,6 +618,7 @@ def sponsored(html: str) -> list[int]:
 
 
 def make_brands(count: int, prefix: str = "Alpha"):
+    """Make brands."""
     from apps.firmwares.models import Brand
 
     return [
@@ -588,6 +628,7 @@ def make_brands(count: int, prefix: str = "Alpha"):
 
 
 def test_brand_list_gets_a_same_class_ad_tile_after_the_eighth_tile(client, _tile_ads):
+    """Brand list gets a same class ad tile after the eighth tile."""
     make_brands(12)
 
     response = client.get("/firmwares/brands/", HTTP_USER_AGENT=DESKTOP)
@@ -609,6 +650,7 @@ def test_brand_list_gets_a_same_class_ad_tile_after_the_eighth_tile(client, _til
 def test_journal_feed_gets_an_in_feed_sponsored_card(
     client, campaign, django_user_model
 ):
+    """Journal feed gets an in feed sponsored card."""
     placement = make_placement(
         "between_items",
         "blog/post_list.html",
@@ -645,6 +687,7 @@ def test_journal_feed_gets_an_in_feed_sponsored_card(
 def test_guide_request_feed_uses_a_list_item_sponsored_tile(
     client, campaign, django_user_model
 ):
+    """Guide request feed uses a list item sponsored tile."""
     make_placement(
         "between_items",
         "blog/requests/list.html",
@@ -669,6 +712,7 @@ def test_guide_request_feed_uses_a_list_item_sponsored_tile(
 
 
 def test_brand_list_orphan_rule_and_minimum(client, _tile_ads):
+    """Brand list orphan rule and minimum."""
     make_brands(8)
     assert (
         sponsored(
@@ -687,6 +731,7 @@ def test_brand_list_orphan_rule_and_minimum(client, _tile_ads):
 
 
 def test_two_letter_sections_do_not_repeat_the_same_creative(client, campaign):
+    """Two letter sections do not repeat the same creative."""
     make_placement("between_items", BRAND_PAGE, [make_creative(campaign, "only")])
     make_brands(10, "Alpha")
     make_brands(10, "Beta")
@@ -699,6 +744,7 @@ def test_two_letter_sections_do_not_repeat_the_same_creative(client, campaign):
 def test_no_ads_on_the_brand_list_without_a_placement_or_consent(
     client, campaign, monkeypatch
 ):
+    """No ads on the brand list without a placement or consent."""
     make_brands(12)
     assert (
         sponsored(
@@ -718,6 +764,7 @@ def test_no_ads_on_the_brand_list_without_a_placement_or_consent(
 
 
 def test_the_htmx_fragment_resolves_like_the_full_page(client, _tile_ads):
+    """The HTMX fragment resolves like the full page."""
     make_brands(12)
 
     html = client.get(
@@ -728,6 +775,7 @@ def test_the_htmx_fragment_resolves_like_the_full_page(client, _tile_ads):
 
 
 def test_paginated_model_lists_count_per_page(client, campaign):
+    """Paginated model lists count per page."""
     from apps.firmwares.models import Brand, Model
 
     brand = Brand.objects.create(name="Pager", slug="pager")
@@ -750,6 +798,7 @@ def test_paginated_model_lists_count_per_page(client, campaign):
 
 
 def test_empty_listings_render_no_ad(client, _tile_ads):
+    """Empty listings render no ad."""
     html = client.get("/firmwares/brands/", HTTP_USER_AGENT=DESKTOP).content.decode()
 
     assert "data-ad-tile" not in html
@@ -781,10 +830,12 @@ def test_empty_listings_render_no_ad(client, _tile_ads):
     ],
 )
 def test_the_placement_manager_detects_the_automatic_zones(page, zone):
+    """The placement manager detects the automatic zones."""
     assert zone in placement_manager.declared_zones(page)
 
 
 def test_an_automatic_zone_can_be_placed_from_the_manager(django_user_model):
+    """An automatic zone can be placed from the manager."""
     user = django_user_model.objects.create_user(
         username="mgr", email="mgr@example.test"
     )
@@ -804,6 +855,7 @@ def test_an_automatic_zone_can_be_placed_from_the_manager(django_user_model):
 def test_the_console_edits_the_spacing_and_the_tile_text(
     client, django_user_model, article_ads
 ):
+    """The console edits the spacing and the tile text."""
     admin = django_user_model.objects.create_superuser(
         username="ads-root", email="ads-root@example.test"
     )
@@ -844,6 +896,7 @@ BOX_PROPERTIES = (
 
 
 def test_sponsored_selectors_never_change_the_tile_box():
+    """Sponsored selectors never change the tile box."""
     css = ADS_CSS.read_text(encoding="utf-8")
     rules = re.findall(r"([^{}]+)\{([^{}]*)\}", css)
     checked = 0

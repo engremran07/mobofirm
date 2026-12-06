@@ -1,9 +1,13 @@
+"""Django application startup wiring for advertising features."""
+
 from importlib import import_module
 
 from django.apps import AppConfig, apps
 
 
 class AdsConfig(AppConfig):
+    """Configure advertising app startup and optional integrations."""
+
     name = "apps.ads"
     verbose_name = "Ads & Monetization"
 

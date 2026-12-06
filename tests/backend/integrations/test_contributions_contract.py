@@ -18,8 +18,9 @@ from apps.wallet import api as wallet_api
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def member(django_user_model: Any) -> Any:
+@pytest.fixture(name="member")
+def fixture_member(django_user_model: Any) -> Any:
+    """Provide member."""
     user = django_user_model.objects.create_user(
         username="contract_member",
         email="contract_member@example.com",
@@ -31,14 +32,16 @@ def member(django_user_model: Any) -> Any:
     return user
 
 
-@pytest.fixture
-def other(django_user_model: Any) -> Any:
+@pytest.fixture(name="other")
+def fixture_other(django_user_model: Any) -> Any:
+    """Provide other."""
     return django_user_model.objects.create_user(
         username="contract_other", email="contract_other@example.com"
     )
 
 
 def post_for(author: Any, title: str, **extra: Any) -> Post:
+    """Post for."""
     values: dict[str, Any] = {
         "title": title,
         "body": "<p>Body long enough for the contract test.</p>",
@@ -49,9 +52,12 @@ def post_for(author: Any, title: str, **extra: Any) -> Post:
 
 
 class TestBlogContract:
+    """Blog contract tests."""
+
     def test_contributions_are_the_members_own_non_automated_posts(
         self, member: Any, other: Any
     ) -> None:
+        """Contributions are the members own non automated posts."""
         mine = post_for(member, "Mine in review", status=PostStatus.IN_REVIEW)
         post_for(member, "Automated", content_source=PostSource.AUTOMATED)
         post_for(other, "Someone else")
@@ -63,6 +69,7 @@ class TestBlogContract:
         assert blog_api.contributions_of(None) == []
 
     def test_member_facing_states(self, member: Any) -> None:
+        """Member facing states."""
         post_for(member, "Withdrawn draft")
         post_for(member, "Sent back", review_note="Add detail.")
         post_for(member, "Live", status=PostStatus.PUBLISHED)
@@ -78,6 +85,7 @@ class TestBlogContract:
     def test_edit_links_only_exist_for_open_community_contributions(
         self, member: Any
     ) -> None:
+        """Edit links only exist for open community contributions."""
         post_for(member, "Editorial draft")
         post_for(
             member,
@@ -93,6 +101,7 @@ class TestBlogContract:
         assert rows["Pending contribution"].withdraw_url.endswith("/withdraw/")
 
     def test_contributions_open_follow_the_blog_settings(self, member: Any) -> None:
+        """Contributions open follow the blog settings."""
         config = BlogSettings.get_solo()
         config.enable_blog = True
         config.allow_user_blog_posts = False
@@ -105,9 +114,12 @@ class TestBlogContract:
 
 
 class TestWalletContract:
+    """Wallet contract tests."""
+
     def test_rewards_earned_sums_only_the_requested_event_prefixes(
         self, member: Any
     ) -> None:
+        """Rewards earned sums only the requested event prefixes."""
         entry = wallet_api.grant_reward(
             member, POST_PUBLISHED, key="contract:blog:1", reference="blog.post:1"
         )
@@ -118,6 +130,7 @@ class TestWalletContract:
         assert wallet_api.rewards_earned(member, ()) == 0
 
     def test_the_hub_shows_the_credits_earned(self, member: Any) -> None:
+        """The hub shows the credits earned."""
         entry = wallet_api.grant_reward(
             member, POST_PUBLISHED, key="contract:blog:2", reference="blog.post:2"
         )
@@ -130,6 +143,7 @@ class TestWalletContract:
         assert f"<strong data-reward-credits>{entry.amount}</strong>" in page
 
     def test_the_hub_works_without_the_wallet(self, member: Any) -> None:
+        """The hub works without the wallet."""
         registry = AppRegistry.get_solo()
         registry.wallet_enabled = False
         registry.save()
@@ -142,6 +156,7 @@ class TestWalletContract:
         assert "Credit rewards are not enabled" in response.content.decode()
 
     def test_the_hub_works_without_the_blog(self, member: Any) -> None:
+        """The hub works without the blog."""
         registry = AppRegistry.get_solo()
         registry.blog_enabled = False
         registry.save()

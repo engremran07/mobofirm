@@ -46,7 +46,7 @@ FETCHABLE_SUFFIXES = (".js", ".mjs", ".css", ".woff", ".woff2", ".ttf", ".otf", 
 
 
 def is_remote_asset(url: str) -> bool:
-    """Return True for URLs that point at a CDN host or a fetchable script/style/font."""
+    """Return True for a CDN host or a fetchable script/style/font URL."""
     if url.rstrip("/") in NAMESPACE_URLS or url.startswith("//www.w3.org/"):
         return False
     parts = urlsplit(url if not url.startswith("//") else f"https:{url}")
@@ -59,6 +59,7 @@ def is_remote_asset(url: str) -> bool:
 
 
 def scan_file(path: Path) -> list[str]:
+    """List remote asset references found in one built text file."""
     text = path.read_text(encoding="utf-8", errors="replace")
     findings = [
         f"{path}: remote reference in CSS: {match.group(0)}"
@@ -71,16 +72,24 @@ def scan_file(path: Path) -> list[str]:
     return findings
 
 
-def check_manifest(build_dir: Path = BUILD_DIR) -> list[str]:
-    """Validate the staff-console Vite manifest and every referenced output."""
+def check_manifest(
+    build_dir: Path = BUILD_DIR,
+    *,
+    build_command: str = "npm run build:admin",
+) -> list[str]:
+    """Validate a Vite manifest and every referenced output."""
     manifest_path = build_dir / ".vite" / "manifest.json"
     if not manifest_path.is_file():
-        return [f"{manifest_path}: missing; run `npm run build:admin` first"]
+        return [f"{manifest_path}: missing; run `{build_command}` first"]
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         return [f"{manifest_path}: invalid JSON ({error})"]
     problems: list[str] = []
+    if not isinstance(manifest, dict):
+        return [f"{manifest_path}: manifest must be a JSON object"]
+    if any(not isinstance(entry, dict) for entry in manifest.values()):
+        return [f"{manifest_path}: each manifest entry must be a JSON object"]
     entries = [entry for entry in manifest.values() if entry.get("isEntry")]
     if not entries:
         problems.append(f"{manifest_path}: no entry chunks")
@@ -103,7 +112,11 @@ def check_build(
     """Check built assets for one shell, optionally excluding a nested bundle."""
     if not build_dir.is_dir():
         return [f"{build_dir}: missing; run `{build_command}` first"]
-    problems = check_manifest(build_dir) if manifest_required else []
+    problems = (
+        check_manifest(build_dir, build_command=build_command)
+        if manifest_required
+        else []
+    )
     for path in sorted(build_dir.rglob("*")):
         if excluded_dir is not None and path.is_relative_to(excluded_dir):
             continue
@@ -113,9 +126,10 @@ def check_build(
 
 
 def main() -> int:
+    """Fail when either built shell contains remote or inconsistent assets."""
     problems = check_build(
         PUBLIC_BUILD_DIR,
-        manifest_required=False,
+        manifest_required=True,
         build_command="npm run build:public",
         excluded_dir=ADMIN_BUILD_DIR,
     )

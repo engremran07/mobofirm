@@ -1,3 +1,5 @@
+"""Tests for profile completion."""
+
 from __future__ import annotations
 
 from allauth.account.models import EmailAddress
@@ -33,7 +35,10 @@ def _verified_user(**extra: object) -> CustomUser:
 
 
 class ProfileCompletionRulesTests(TestCase):
+    """Profile completion rules tests."""
+
     def test_incomplete_profile_lists_each_missing_field(self):
+        """Incomplete profile lists each missing field."""
         user = _verified_user()
 
         self.assertFalse(is_profile_complete(user))
@@ -42,6 +47,7 @@ class ProfileCompletionRulesTests(TestCase):
         )
 
     def test_complete_profile_needs_confirmation_flag(self):
+        """Complete profile needs confirmation flag."""
         user = _verified_user(full_name="New Comer", country="PK")
         Profile.objects.create(
             user=user, social_links={"interests": ["firmware_download"]}
@@ -54,11 +60,13 @@ class ProfileCompletionRulesTests(TestCase):
         self.assertTrue(is_profile_complete(user))
 
     def test_email_as_username_counts_as_missing(self):
+        """Email as username counts as missing."""
         user = _verified_user(username="newcomer@example.com")
 
         self.assertIn("username", missing_profile_fields(user))
 
     def test_safe_next_url_accepts_only_same_site_paths(self):
+        """Safe next URL accepts only same site paths."""
         request = RequestFactory().get("/", HTTP_HOST="testserver")
 
         self.assertEqual(
@@ -75,6 +83,7 @@ class ProfileCompletionRulesTests(TestCase):
             self.assertEqual(safe_next_url(request, hostile), "", hostile)
 
     def test_profile_completion_url_carries_next(self):
+        """Profile completion URL carries next."""
         self.assertEqual(profile_completion_url(), reverse("users:tell_us_about_you"))
         self.assertEqual(
             profile_completion_url("/x/?a=1"),
@@ -83,7 +92,10 @@ class ProfileCompletionRulesTests(TestCase):
 
 
 class LocationHintTests(TestCase):
+    """Location hint tests."""
+
     def test_timezone_wins_over_language(self):
+        """Timezone wins over language."""
         hint = hint_from_browser("Asia/Karachi", "en-US")
 
         assert hint is not None
@@ -91,6 +103,7 @@ class LocationHintTests(TestCase):
         self.assertEqual(hint.calling_code, "+92")
 
     def test_language_region_is_a_weak_hint(self):
+        """Language region is a weak hint."""
         hint = hint_from_browser("Mars/Olympus", "en-GB")
 
         assert hint is not None
@@ -98,11 +111,13 @@ class LocationHintTests(TestCase):
         self.assertTrue(hint.is_weak)
 
     def test_unknown_signals_give_no_hint(self):
+        """Unknown signals give no hint."""
         self.assertIsNone(hint_from_browser("Nowhere/Zone", "xx"))
         self.assertIsNone(hint_from_browser(None, None))
 
     @override_settings(COUNTRY_HEADER="CF-IPCountry", TRUSTED_PROXY_COUNT=1)
     def test_trusted_edge_header_beats_accept_language(self):
+        """Trusted edge header beats accept language."""
         request = RequestFactory().get(
             "/", HTTP_CF_IPCOUNTRY="pk", HTTP_ACCEPT_LANGUAGE="de-DE,de;q=0.9"
         )
@@ -114,6 +129,7 @@ class LocationHintTests(TestCase):
 
     @override_settings(COUNTRY_HEADER="CF-IPCountry", TRUSTED_PROXY_COUNT=0)
     def test_untrusted_edge_header_is_ignored_for_accept_language(self):
+        """Untrusted edge header is ignored for accept language."""
         request = RequestFactory().get(
             "/", HTTP_CF_IPCOUNTRY="PK", HTTP_ACCEPT_LANGUAGE="de-DE,de;q=0.9"
         )
@@ -125,7 +141,10 @@ class LocationHintTests(TestCase):
 
 
 class LocaleHintEndpointTests(TestCase):
+    """Locale hint endpoint tests."""
+
     def test_returns_country_and_calling_code_for_a_zone(self):
+        """Returns country and calling code for a zone."""
         response = self.client.get(
             reverse("users:locale_hint"), {"tz": "Asia/Karachi", "lang": "en-US"}
         )
@@ -138,23 +157,28 @@ class LocaleHintEndpointTests(TestCase):
         self.assertIn("Pakistan", data["country_label"])
 
     def test_unknown_values_answer_not_detected(self):
+        """Unknown values answer not detected."""
         response = self.client.get(reverse("users:locale_hint"), {"tz": "", "lang": ""})
 
         self.assertEqual(response.json(), {"detected": False})
 
     def test_post_is_not_allowed(self):
+        """Post is not allowed."""
         self.assertEqual(
             self.client.post(reverse("users:locale_hint")).status_code, 405
         )
 
 
 class ProfileCompletionPageTests(TestCase):
+    """Profile completion page tests."""
+
     def setUp(self):
         self.user = _verified_user()
         self.client.force_login(self.user)
         self.url = reverse("users:tell_us_about_you")
 
     def test_page_renders_comboboxes_and_breadcrumbs(self):
+        """Page renders comboboxes and breadcrumbs."""
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
@@ -164,6 +188,7 @@ class ProfileCompletionPageTests(TestCase):
         self.assertContains(response, reverse("users:locale_hint"))
 
     def test_page_prefills_from_accept_language_without_saving(self):
+        """Page prefills from accept language without saving."""
         response = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE="de-DE,de;q=0.9")
 
         self.assertContains(response, "Detected: ")
@@ -172,6 +197,7 @@ class ProfileCompletionPageTests(TestCase):
         self.assertEqual(self.user.country, "")
 
     def test_saved_country_is_not_overridden_by_hints(self):
+        """Saved country is not overridden by hints."""
         self.user.country = "PK"
         self.user.save(update_fields=["country"])
 
@@ -181,6 +207,7 @@ class ProfileCompletionPageTests(TestCase):
         self.assertNotContains(response, "Detected: ")
 
     def test_post_saves_profile_and_follows_safe_next(self):
+        """Post saves profile and follows safe next."""
         response = self.client.post(
             self.url,
             {
@@ -202,6 +229,7 @@ class ProfileCompletionPageTests(TestCase):
         self.assertTrue(is_profile_complete(self.user))
 
     def test_completing_the_profile_pays_the_wallet_reward_once(self):
+        """Completing the profile pays the wallet reward once."""
         payload = {
             "username": "newcomer",
             "full_name": "New Comer",
@@ -218,12 +246,14 @@ class ProfileCompletionPageTests(TestCase):
         self.assertGreater(wallet_api.balance(self.user), 0)
 
     def test_incomplete_submission_pays_nothing(self):
+        """Incomplete submission pays nothing."""
         response = self.client.post(self.url, {"username": "newcomer"})
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(LedgerEntry.objects.filter(wallet__user=self.user).exists())
 
     def test_post_ignores_foreign_next(self):
+        """Post ignores foreign next."""
         response = self.client.post(
             self.url,
             {
@@ -240,6 +270,7 @@ class ProfileCompletionPageTests(TestCase):
         )
 
     def test_unknown_country_is_rejected_server_side(self):
+        """Unknown country is rejected server side."""
         response = self.client.post(
             self.url,
             {
@@ -256,17 +287,21 @@ class ProfileCompletionPageTests(TestCase):
         self.assertFalse(self.user.profile_completed)
 
     def test_next_is_kept_in_the_form_when_valid(self):
+        """Next is kept in the form when valid."""
         response = self.client.get(self.url, {"next": "/marketplace/"})
 
         self.assertContains(response, 'name="next" value="/marketplace/"')
 
     def test_anonymous_users_are_sent_to_login(self):
+        """Anonymous users are sent to login."""
         self.client.logout()
 
         self.assertEqual(self.client.get(self.url).status_code, 302)
 
 
 class UserAreaBreadcrumbTests(TestCase):
+    """User area breadcrumb tests."""
+
     def setUp(self):
         self.user = _verified_user(full_name="New Comer", country="PK")
         Profile.objects.create(
@@ -277,6 +312,7 @@ class UserAreaBreadcrumbTests(TestCase):
         self.client.force_login(self.user)
 
     def test_every_account_page_has_breadcrumbs(self):
+        """Every account page has breadcrumbs."""
         names = (
             "users:dashboard",
             "users:profile",

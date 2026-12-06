@@ -5,13 +5,13 @@ import re
 import pytest
 from allauth.account.models import EmailAddress
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import dismiss_dialogs
 
 
@@ -38,7 +38,7 @@ def test_email_code_verification_is_responsive_and_completes_signup(live_server)
     assert code_match
     assert link_match
 
-    user = get_user_model().objects.get(email="browser-code@example.com")
+    user = CustomUser.objects.get(email="browser-code@example.com")
     email_address = EmailAddress.objects.get(user=user, email=user.email)
     assert not email_address.verified
 

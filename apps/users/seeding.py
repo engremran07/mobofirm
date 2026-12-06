@@ -43,7 +43,7 @@ def _join_groups(user: CustomUser, person: PersonSeed) -> None:
                 f"Group {name!r} does not exist; run bootstrap_site before seeding "
                 "accounts."
             )
-        group.user_set.add(user)
+        user.groups.add(group)
 
 
 def ensure_people(

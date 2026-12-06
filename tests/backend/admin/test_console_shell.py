@@ -1,8 +1,10 @@
-"""Staff-console shell and component contract (templates/admin base, console layout, components).
+"""Staff-console shell and component contract (templates/admin base, console layout,
+components).
 
-Covers what every console page inherits: landmarks and hooks of the shell, the HTMX content-only
-fragment, the lazy dashboard widgets and their permissions, the header search, the staff error pages
-and the reusable components of ``templates/console/components``.
+Covers what every console page inherits: landmarks and hooks of the shell, the HTMX
+content-only fragment, the lazy dashboard widgets and their permissions, the header
+search, the staff error pages and the reusable components of
+``templates/console/components``.
 """
 
 from __future__ import annotations
@@ -11,11 +13,10 @@ import re
 
 import pytest
 from django import forms
-from django.contrib.auth import get_user_model
 from django.contrib.messages import constants
 from django.contrib.messages.storage.base import Message
 from django.core.paginator import Paginator
-from django.template import Context, Template
+from django.template import Context, Template, TemplateSyntaxError
 from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
@@ -23,7 +24,9 @@ from django.utils import timezone
 
 from app.views import csrf_failure
 from apps.core.views import error_500_view
+from apps.users.models import CustomUser
 from tests.backend.admin.theme_guard import mentions_removed_theme
+from tests.backend.html_helpers import tags_normalized
 
 INLINE_SCRIPT = re.compile(
     r"<script(?![^>]*\bsrc=)(?![^>]*application/json)([^>]*)>", re.IGNORECASE
@@ -35,6 +38,7 @@ HTMX = {"HX-Request": "true"}
 
 @pytest.fixture(name="superuser")
 def superuser_fixture(django_user_model):
+    """Provide superuser."""
     return django_user_model.objects.create_superuser(
         username="shell-owner", email="shell-owner@example.test"
     )
@@ -42,6 +46,7 @@ def superuser_fixture(django_user_model):
 
 @pytest.fixture(name="plain_staff")
 def plain_staff_fixture(django_user_model):
+    """Provide plain staff."""
     return django_user_model.objects.create_user(
         username="shell-staff",
         email="shell-staff@example.test",
@@ -57,12 +62,21 @@ def _client(user) -> Client:
 
 
 def _render(source: str, **context: object) -> str:
-    return Template("{% load console_ui %}" + source).render(Context(context))
+    return tags_normalized(
+        Template("{% load console_ui %}" + source).render(Context(context))
+    )
 
 
-# -- shell ------------------------------------------------------------------------------
+def _render_staff(source: str, **context: object) -> str:
+    return tags_normalized(
+        Template("{% load console_ui staff_ui %}" + source).render(Context(context))
+    )
+
+
+# -- shell -----------------------------------------------------------------------------
 @pytest.mark.django_db
 def test_shell_has_landmarks_hooks_and_no_inline_code(superuser):
+    """Shell has landmarks hooks and no inline code."""
     response = _client(superuser).get(reverse("admin:index"))
     html = response.content.decode()
 
@@ -91,6 +105,7 @@ def test_shell_has_landmarks_hooks_and_no_inline_code(superuser):
 
 @pytest.mark.django_db
 def test_account_menu_links_to_personal_pages_and_confirms_logout(superuser):
+    """Account menu links to personal pages and confirms logout."""
     html = _client(superuser).get(reverse("admin:index")).content.decode()
 
     for route_name in (
@@ -107,7 +122,10 @@ def test_account_menu_links_to_personal_pages_and_confirms_logout(superuser):
 
 @pytest.mark.django_db
 def test_sidebar_marks_exactly_one_current_page_and_groups_work_without_js(superuser):
-    html = _client(superuser).get(reverse("admin:index")).content.decode()
+    """Sidebar marks exactly one current page and groups work without JS."""
+    html = tags_normalized(
+        _client(superuser).get(reverse("admin:index")).content.decode()
+    )
     sidebar = html[html.index("<aside") : html.index("</aside>")]
 
     assert sidebar.count('aria-current="page"') == 1
@@ -115,11 +133,14 @@ def test_sidebar_marks_exactly_one_current_page_and_groups_work_without_js(super
         "<details" not in sidebar
     )  # groups are disclosure buttons, driven by js/components/sidebar.js
     assert re.search(
-        r'<button type="button" class="nav-link c-nav-toggle[^"]*" id="nav-toggle-([\w-]+)" aria-expanded="(?:true|false)" aria-controls="nav-panel-\1"',
+        r'<button type="button" class="nav-link c-nav-toggle[^"]*" '
+        r'id="nav-toggle-([\w-]+)" aria-expanded="(?:true|false)" '
+        r'aria-controls="nav-panel-\1"',
         sidebar,
     )
     assert re.search(
-        r'class="c-nav-panel" id="nav-panel-[\w-]+" role="group" aria-labelledby="nav-toggle-',
+        r'class="c-nav-panel" id="nav-panel-[\w-]+" role="group" '
+        r'aria-labelledby="nav-toggle-',
         sidebar,
     )
     assert 'data-console-nav-group="' in sidebar
@@ -128,6 +149,7 @@ def test_sidebar_marks_exactly_one_current_page_and_groups_work_without_js(super
 
 @pytest.mark.django_db
 def test_htmx_requests_get_the_content_only_fragment(superuser):
+    """HTMX requests get the content only fragment."""
     client = _client(superuser)
     url = reverse("admin:index")
 
@@ -145,6 +167,7 @@ def test_htmx_requests_get_the_content_only_fragment(superuser):
 
 @pytest.mark.django_db
 def test_django_messages_become_toasts_in_the_shell(superuser, rf):
+    """Django messages become toasts in the shell."""
     request = rf.get("/admin/")
     request.user = superuser
 
@@ -164,9 +187,10 @@ def test_django_messages_become_toasts_in_the_shell(superuser, rf):
     assert 'data-console-toast-level="danger"' in html and "That failed." in html
 
 
-# -- dashboard --------------------------------------------------------------------------
+# -- dashboard -------------------------------------------------------------------------
 @pytest.mark.django_db
 def test_dashboard_renders_instantly_with_lazy_widget_placeholders(superuser):
+    """Dashboard renders instantly with lazy widget placeholders."""
     html = _client(superuser).get(reverse("admin:index")).content.decode()
 
     assert "c-greeting__title" in html
@@ -180,6 +204,7 @@ def test_dashboard_renders_instantly_with_lazy_widget_placeholders(superuser):
 @pytest.mark.django_db
 @pytest.mark.parametrize("slug", ["overview", "attention", "activity", "health"])
 def test_each_widget_is_a_fragment_over_htmx_and_a_page_otherwise(superuser, slug):
+    """Each widget is a fragment over HTMX and a page otherwise."""
     client = _client(superuser)
     url = reverse("admin:console_dashboard_widget", args=[slug])
 
@@ -195,6 +220,7 @@ def test_each_widget_is_a_fragment_over_htmx_and_a_page_otherwise(superuser, slu
 
 @pytest.mark.django_db
 def test_widgets_follow_permissions_and_unknown_slugs_are_404(superuser, plain_staff):
+    """Widgets follow permissions and unknown slugs are 404."""
     activity = reverse("admin:console_dashboard_widget", args=["activity"])
 
     assert _client(superuser).get(activity, headers=HTMX).status_code == 200
@@ -207,6 +233,7 @@ def test_widgets_follow_permissions_and_unknown_slugs_are_404(superuser, plain_s
 
 @pytest.mark.django_db
 def test_widgets_and_search_require_staff():
+    """Widgets and search require staff."""
     anonymous = Client()
     for url in (
         reverse("admin:console_dashboard_widget", args=["overview"]),
@@ -217,9 +244,10 @@ def test_widgets_and_search_require_staff():
         assert response.redirect_chain[-1][0].startswith(reverse("users:account_login"))
 
 
-# -- header search ------------------------------------------------------------------------
+# -- header search ---------------------------------------------------------------------
 @pytest.mark.django_db
 def test_search_filters_destinations_for_the_palette_and_has_a_page(superuser):
+    """Search filters destinations for the palette and has a page."""
     client = _client(superuser)
     url = reverse("admin:console_search")
 
@@ -236,6 +264,7 @@ def test_search_filters_destinations_for_the_palette_and_has_a_page(superuser):
 
 @pytest.mark.django_db
 def test_search_escapes_what_was_typed(superuser):
+    """Search escapes what was typed."""
     response = _client(superuser).get(
         reverse("admin:console_search"),
         {"q": '<script>alert("x")</script>'},
@@ -245,9 +274,10 @@ def test_search_escapes_what_was_typed(superuser):
     assert b"<script>" not in response.content
 
 
-# -- error pages --------------------------------------------------------------------------
+# -- error pages -----------------------------------------------------------------------
 @pytest.mark.django_db
 def test_console_errors_use_staff_pages_and_public_errors_stay_public(superuser):
+    """Console errors use staff pages and public errors stay public."""
     client = _client(superuser)
 
     staff = client.get("/admin/definitely-missing/")
@@ -261,7 +291,8 @@ def test_console_errors_use_staff_pages_and_public_errors_stay_public(superuser)
 
 @pytest.mark.django_db
 def test_signed_in_non_staff_users_see_the_staff_403_page():
-    member = get_user_model().objects.create_user(
+    """Signed in non staff users see the staff 403 page."""
+    member = CustomUser.objects.create_user(
         username="plain-member", email="plain-member@example.test"
     )
 
@@ -274,8 +305,9 @@ def test_signed_in_non_staff_users_see_the_staff_403_page():
 
 @pytest.mark.django_db
 def test_500_and_csrf_failure_pages_render_without_the_shell(rf):
+    """500 and CSRF failure pages render without the shell."""
     request = rf.get("/admin/anything/")
-    request.user = get_user_model()()
+    request.user = CustomUser()
 
     server_error = error_500_view(request)
     expired = csrf_failure(request, reason="token missing")
@@ -286,16 +318,34 @@ def test_500_and_csrf_failure_pages_render_without_the_shell(rf):
     assert b"<aside" not in server_error.content
 
 
-# -- components ---------------------------------------------------------------------------
+# -- components ------------------------------------------------------------------------
 def test_components_escape_their_inputs():
+    """Components escape their inputs."""
     html = _render('{% ui "badge" label=label variant="success" %}', label="<b>x</b>")
 
     assert "&lt;b&gt;x&lt;/b&gt;" in html and "<b>" not in html
 
 
-def test_dialog_with_an_action_is_a_csrf_protected_form():
+def test_stat_tile_renders_a_valid_link_without_exposing_markup():
+    """Stat tile renders a valid link without exposing markup."""
     html = _render(
-        '{% component "dialog" title="Delete post" danger=True action="/x/" submit_label="Delete" %}'
+        '{% ui "stat_tile" label="Waiting for you" value=3 hint="Across 2 queues" '
+        'variant="warning" url="#widget-attention" %}'
+    )
+
+    assert (
+        '<a href="#widget-attention" class="c-stat c-stat--link c-stat--warning">'
+        in html
+    )
+    assert '<span class="c-stat__label">Waiting for you</span>' in html
+    assert "< a href" not in html and "</ a" not in html
+
+
+def test_dialog_with_an_action_is_a_csrf_protected_form():
+    """Dialog with an action is a CSRF protected form."""
+    html = _render(
+        '{% component "dialog" title="Delete post" danger=True action="/x/" '
+        'submit_label="Delete" %}'
         "Really?{% endcomponent %}",
         csrf_token="tok123",
     )
@@ -308,14 +358,17 @@ def test_dialog_with_an_action_is_a_csrf_protected_form():
 
 
 def test_dialog_without_an_action_has_no_form():
+    """Dialog without an action has no form."""
     html = _render(
-        '{% component "dialog" title="Heads up" cancel_url="/back/" %}Hi{% endcomponent %}'
+        '{% component "dialog" title="Heads up" cancel_url="/back/" %}'
+        "Hi{% endcomponent %}"
     )
 
     assert "<form" not in html and 'href="/back/"' in html
 
 
 def test_dropdown_posts_through_forms_and_marks_danger():
+    """Dropdown posts through forms and marks danger."""
     items = [
         {"label": "Edit", "url": "/e/"},
         {"divider": True},
@@ -336,6 +389,7 @@ def test_dropdown_posts_through_forms_and_marks_danger():
 
 
 def test_navigation_tabs_mark_the_current_one():
+    """Navigation tabs mark the current one."""
     items = [
         {"title": "All", "link": "/a/", "active": False},
         {"title": "Pending", "link": "/b/", "active": True, "badge": 3},
@@ -348,10 +402,12 @@ def test_navigation_tabs_mark_the_current_one():
 
 
 def test_in_page_tabs_show_a_dot_on_panes_with_errors():
+    """In page tabs show a dot on panes with errors."""
     panes = [{"id": "p1", "title": "Basics"}, {"id": "p2", "title": "SEO", "errors": 2}]
 
     html = _render(
-        '{% component "tabs" panes=panes %}{% ui "tab_panel" id="p1" content="A" %}{% endcomponent %}',
+        '{% component "tabs" panes=panes %}'
+        '{% ui "tab_panel" id="p1" content="A" %}{% endcomponent %}',
         panes=panes,
     )
 
@@ -362,6 +418,7 @@ def test_in_page_tabs_show_a_dot_on_panes_with_errors():
 
 
 def test_pagination_keeps_filters_and_supports_htmx(rf):
+    """Pagination keeps filters and supports HTMX."""
     page = Paginator(range(100), 10).page(3)
     request = rf.get("/list/", {"q": "x y", "page": 3})
 
@@ -381,21 +438,24 @@ def test_pagination_keeps_filters_and_supports_htmx(rf):
     assert "?q=x+y&amp;page=2" in plain and "?q=x+y&amp;page=4" in plain
     assert 'rel="prev"' in plain and 'rel="next"' in plain and "hx-get" not in plain
     assert 'hx-get="?q=x+y&amp;page=2"' in htmx and 'hx-target="#results"' in htmx
-    assert single.strip() == ""
+    assert not single.strip()
 
 
 def test_data_table_scrolls_in_a_labelled_region_and_has_an_empty_state():
+    """Data table scrolls in a labelled region and has an empty state."""
     columns = [
         {"label": "Name", "sorted": "ascending", "sort_url": "?o=1"},
         {"label": "Total", "numeric": True},
     ]
 
     table = _render(
-        '{% component "data_table" columns=columns label="Orders" count=1 %}<tr><td>A</td><td>1</td></tr>{% endcomponent %}',
+        '{% component "data_table" columns=columns label="Orders" count=1 %}'
+        "<tr><td>A</td><td>1</td></tr>{% endcomponent %}",
         columns=columns,
     )
     empty = _render(
-        '{% component "data_table" columns=columns label="Orders" count=0 empty_title="No orders" %}{% endcomponent %}',
+        '{% component "data_table" columns=columns label="Orders" count=0 '
+        'empty_title="No orders" %}{% endcomponent %}',
         columns=columns,
     )
 
@@ -410,6 +470,7 @@ class _SampleForm(forms.Form):
 
 
 def test_form_field_wires_label_help_and_errors():
+    """Form field wires label help and errors."""
     form = _SampleForm(data={"title": "", "live": "on"})
     form.is_valid()
 
@@ -427,6 +488,7 @@ def test_form_field_wires_label_help_and_errors():
 
 
 def test_filter_chip_is_a_removable_link_or_a_toggle():
+    """Filter chip is a removable link or a toggle."""
     removable = _render(
         '{% ui "filter_chip" label="Status" value="Pending" remove_url="?" %}'
     )
@@ -437,6 +499,7 @@ def test_filter_chip_is_a_removable_link_or_a_toggle():
 
 
 def test_theme_toggle_offers_light_dark_and_system():
+    """Theme toggle offers light dark and system."""
     html = _render('{% ui "theme_toggle" %}')
 
     for choice in ("light", "dark", "auto"):
@@ -445,6 +508,7 @@ def test_theme_toggle_offers_light_dark_and_system():
 
 
 def test_attributes_cannot_inject_handlers_or_markup():
+    """Attributes cannot inject handlers or markup."""
     escaped = _render(
         '{% ui "button" label="Go" attrs=attrs %}',
         attrs={"hx-get": '"><script>x</script>'},
@@ -453,3 +517,44 @@ def test_attributes_cannot_inject_handlers_or_markup():
     assert "<script>" not in escaped
     with pytest.raises(Exception, match="not allowed"):
         _render('{% ui "button" label="Go" attrs=attrs %}', attrs={"onclick": "x()"})
+
+
+def test_button_component_keeps_intent_and_hierarchy_independent():
+    """Button component keeps intent and hierarchy independent."""
+    button = _render(
+        '{% ui "button" label="Delete" intent="destructive" hierarchy="soft" %}'
+    )
+    intent_only = _render('{% ui "button" label="Approve" intent="positive" %}')
+    hierarchy_only = _render('{% ui "button" label="Back" hierarchy="ghost" %}')
+    icon_button = _render(
+        '{% ui "button" label="Save" icon="save" icon_only=True '
+        'intent="primary" hierarchy="ghost" %}'
+    )
+
+    assert 'data-intent="destructive"' in button
+    assert 'data-hierarchy="soft"' in button
+    assert 'data-hierarchy="solid"' in intent_only
+    assert 'data-intent="neutral"' in hierarchy_only
+    assert 'data-hierarchy="ghost"' in hierarchy_only
+    assert 'data-intent="primary"' in icon_button
+    assert 'data-hierarchy="ghost"' in icon_button
+    assert 'aria-label="Save"' in icon_button
+    assert '<span class="visually-hidden">Save</span>' in icon_button
+
+
+def test_button_component_rejects_unknown_intent_or_hierarchy():
+    """Button component rejects unknown intent or hierarchy."""
+    with pytest.raises(TemplateSyntaxError, match="Invalid button intent"):
+        _render('{% ui "button" label="Go" intent="dangerous" %}')
+    with pytest.raises(TemplateSyntaxError, match="Invalid button hierarchy"):
+        _render('{% ui "button" label="Go" hierarchy="filled" %}')
+
+
+def test_staff_button_supports_the_same_taxonomy():
+    """Staff button supports the same taxonomy."""
+    html = _render_staff(
+        '{% staff_button "Approve" intent="positive" hierarchy="outline" %}'
+    )
+
+    assert 'data-intent="positive"' in html
+    assert 'data-hierarchy="outline"' in html

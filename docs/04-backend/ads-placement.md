@@ -47,12 +47,11 @@ and takes no space unless every condition holds, in this order:
    linked promotion), within daily and lifetime caps, and of a type allowed by
    the placement. Weighted rotation picks one; otherwise the fallback creative
    is tried.
-7. The creative markup passes the allowlist validator
-   (`services/markup.py`).
+7. The creative markup passes the allowlist validator (`services/markup.py`).
 
 The output is an `<aside aria-label="Advertisement">` with a visible label and a
-reserved-size class (`ad-zone--s728x90`, etc.; `frontend/src/styles/ads.css`)
-so loading an ad never shifts the layout. Banner links go through
+reserved-size class (`ad-zone--s728x90`, etc.; `frontend/src/styles/ads.css`) so
+loading an ad never shifts the layout. Banner links go through
 `/ads/go/<placement>/<creative>/`, which records the click (consent permitting)
 and redirects only to the stored advertiser URL. An impression is recorded at
 render time, only with consent.
@@ -67,38 +66,38 @@ console shell. It lists each scanned template with its type, traffic estimate,
 score, scanner rationale, declared zones, placements and best scan candidate.
 
 - **Scan templates** (POST + redirect) runs the scanner. Paths use forward
-  slashes so they match Django template names. It counts explicit `{% ad_zone %}`,
-  `{% ad_article_body %}` and `{% ad_tile %}` slots and reports declared left/right
-  rails separately from content-based recommendations.
+  slashes so they match Django template names. It counts explicit
+  `{% ad_zone %}`, `{% ad_article_body %}` and `{% ad_tile %}` slots and reports
+  declared left/right rails separately from content-based recommendations.
 - **Place ad here** opens an app-owned dialog for zone, sizes, devices and an
   optional fallback creative. It can link an existing code-addressed placement
   and switch it on. New placements start **switched off** and serve nothing
   until a creative is assigned and the placement is enabled.
 - **Site-wide zones** place an ad on a shared-layout zone for every page.
--   Firmware model and download pages declare desktop-only left and right rails;
+- Firmware model and download pages declare desktop-only left and right rails;
   staff can place inventory on those zones without changing the page flow.
 - A placement can be switched on or off, or removed with a confirmation dialog.
   Removal is a soft delete.
-- `/ads/manage/suggestions/` is the discovery queue. Suggestions can be
-  approved or rejected individually or in bulk. Approval rechecks that the
-  template still declares the zone and is not excluded. Suggestions mapping to
-  the same template zone share one placement.
+- `/ads/manage/suggestions/` is the discovery queue. Suggestions can be approved
+  or rejected individually or in bulk. Approval rechecks that the template still
+  declares the zone and is not excluded. Suggestions mapping to the same
+  template zone share one placement.
 
 ## Test profile
 
 Staff holding `ads.change_adplacement` can preview every declared zone as a
-marked box ("TEST AD - 728x90 - zone header - placement #12", "PAUSED ZONE"
-for a switched-off placement, or "EMPTY ZONE" when nothing is placed). It
-ignores the master switch and consent, never records impressions or clicks, and
-is invisible to everyone else.
+marked box ("TEST AD - 728x90 - zone header - placement #12", "PAUSED ZONE" for
+a switched-off placement, or "EMPTY ZONE" when nothing is placed). It ignores
+the master switch and consent, never records impressions or clicks, and is
+invisible to everyone else.
 
 - Session toggle: POST `/ads/manage/test-profile/` from the dashboard or
   placement manager. It is valid for one hour.
 - Per-template **Preview with test ads** opens the real public route with
   `?ad_preview=<signed token>`. The token is signed, bound to the staff user and
   valid for 10 minutes. A plain `?ad_preview=1` or a token issued to someone
-  else does nothing. Templates needing an object have no static route; switch
-  on the session toggle and open a page that uses them.
+  else does nothing. Templates needing an object have no static route; switch on
+  the session toggle and open a page that uses them.
 
 `manage.py seed_ad_test_profile` (idempotent) creates a paused house campaign,
 HTML house creatives and switched-off placements for the main zones, including
@@ -138,15 +137,14 @@ automatic.
   configured tile interval on brand, model, chipset, tag, firmware, guide and
   blog grids.
 
-The placement manager detects both tags through
-`placement_manager.AUTO_TAGS`, so **Place ad here** offers the zone on
-`blog/post_detail.html`, journal and article hubs, firmware brand and chipset
-lists, brand and model details, guide listings, browse, library and tag pages.
-The tile tag takes the canonical page template
-(`page="firmwares/brand_list.html"`), so full pages and HTMX fragments resolve
-to the same placement. Switching that placement off (or removing it) turns
-automatic ads off for that listing kind. A site-wide `between_items` placement
-fills every listing that declares the zone.
+The placement manager detects both tags through `placement_manager.AUTO_TAGS`,
+so **Place ad here** offers the zone on `blog/post_detail.html`, journal and
+article hubs, firmware brand and chipset lists, brand and model details, guide
+listings, browse, library and tag pages. The tile tag takes the canonical page
+template (`page="firmwares/brand_list.html"`), so full pages and HTMX fragments
+resolve to the same placement. Switching that placement off (or removing it)
+turns automatic ads off for that listing kind. A site-wide `between_items`
+placement fills every listing that declares the zone.
 
 **Spacing** (`AdPlacement.auto_first_after`, `auto_every`, `auto_max` and
 `auto_min_items`) is edited on the placement's *Automatic spacing* tab. A value
@@ -172,15 +170,15 @@ spliced at an exact source offset after a text paragraph whose next block is
 another text paragraph. Ads are never inserted inside lists, tables, figures,
 quotes or code blocks; next to a heading; between a paragraph and its
 introductory list; or in the first paragraph. Text outside a block, empty or
-image-only paragraphs and scripts are not paragraphs. Unbalanced markup gets
-no ads and is returned untouched. Locked (paywalled) teasers carry none.
-Markup uses the usual labelled `<aside>`, a reserved size class, safe link
-relations and lazy images.
+image-only paragraphs and scripts are not paragraphs. Unbalanced markup gets no
+ads and is returned untouched. Locked (paywalled) teasers carry none. Markup
+uses the usual labelled `<aside>`, a reserved size class, safe link relations
+and lazy images.
 
-**Tiles.** `templates/ads/includes/tile_ad.html` renders the sponsored item
-with its sibling's classes (`tile="card-ui--tile card-ui--brand-tile"`,
-`layout` = `tile`, `card` or `tag`). Size, padding, radius and elevation come
-from the same CSS; the grid (`align-items: stretch`) gives it the row height.
+**Tiles.** `templates/ads/includes/tile_ad.html` renders the sponsored item with
+its sibling's classes (`tile="card-ui--tile card-ui--brand-tile"`, `layout` =
+`tile`, `card` or `tag`). Size, padding, radius and elevation come from the same
+CSS; the grid (`align-items: stretch`) gives it the row height.
 `.card-ui--sponsored` only changes the border colour and adds the "Sponsored"
 label (`tests/backend/ads/test_auto_slots_render.py` fails if a sponsored
 selector sets a box property). Banner creatives show their image, headline and

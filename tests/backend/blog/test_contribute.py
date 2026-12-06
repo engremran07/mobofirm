@@ -24,8 +24,10 @@ pytestmark = pytest.mark.django_db
 BODY = "<p>A careful write-up of how to recover a bricked phone, step by step.</p>"
 
 
-@pytest.fixture
-def make_user(django_user_model: Any) -> Callable[..., Any]:
+@pytest.fixture(name="make_user")
+def fixture_make_user(django_user_model: Any) -> Callable[..., Any]:
+    """Provide a user factory."""
+
     def build(username: str, *, verified: bool = True, staff: bool = False) -> Any:
         user = django_user_model.objects.create_user(
             username=username,
@@ -41,32 +43,37 @@ def make_user(django_user_model: Any) -> Callable[..., Any]:
     return build
 
 
-@pytest.fixture
-def member(make_user: Callable[..., Any]) -> Any:
+@pytest.fixture(name="member")
+def fixture_member(make_user: Callable[..., Any]) -> Any:
+    """Provide member."""
     return make_user("contributor")
 
 
-@pytest.fixture
-def member_client(member: Any) -> Client:
+@pytest.fixture(name="member_client")
+def fixture_member_client(member: Any) -> Client:
+    """Provide member client."""
     client = Client()
     client.force_login(member)
     return client
 
 
-@pytest.fixture
-def reviewer(make_user: Callable[..., Any]) -> Any:
+@pytest.fixture(name="reviewer")
+def fixture_reviewer(make_user: Callable[..., Any]) -> Any:
+    """Provide reviewer."""
     user = make_user("reviewer", staff=True)
     user.user_permissions.add(Permission.objects.get(codename="change_post"))
     return user
 
 
-@pytest.fixture
-def category() -> Category:
+@pytest.fixture(name="category")
+def fixture_category() -> Category:
+    """Provide category."""
     return Category.objects.create(name="Guides", slug="guides")
 
 
-@pytest.fixture(autouse=True)
-def open_contributions() -> BlogSettings:
+@pytest.fixture(autouse=True, name="open_contributions")
+def fixture_open_contributions() -> BlogSettings:
+    """Provide open contributions."""
     config = BlogSettings.get_solo()
     config.enable_blog = True
     config.allow_user_blog_posts = True
@@ -76,6 +83,7 @@ def open_contributions() -> BlogSettings:
 
 
 def form(category: Category, **extra: Any) -> dict[str, Any]:
+    """Return form."""
     values: dict[str, Any] = {
         "title": "Recover a bricked phone",
         "summary": "A short recovery guide.",
@@ -87,11 +95,15 @@ def form(category: Category, **extra: Any) -> dict[str, Any]:
 
 
 def submit(client: Client, category: Category, **extra: Any) -> Any:
+    """Submit."""
     return client.post(reverse("blog:contribute"), form(category, **extra))
 
 
 class TestAccess:
+    """Access tests."""
+
     def test_anonymous_visitors_are_sent_to_sign_in(self, client: Client) -> None:
+        """Anonymous visitors are sent to sign in."""
         for response in (
             client.get(reverse("blog:contribute")),
             client.post(reverse("blog:contribute"), {"title": "x"}),
@@ -103,6 +115,7 @@ class TestAccess:
     def test_unverified_members_are_sent_to_verify_their_email(
         self, make_user: Callable[..., Any], category: Category
     ) -> None:
+        """Unverified members are sent to verify their email."""
         client = Client()
         client.force_login(make_user("unverified", verified=False))
 
@@ -120,6 +133,7 @@ class TestAccess:
         open_contributions: BlogSettings,
         category: Category,
     ) -> None:
+        """The page is closed when member posting is off."""
         open_contributions.allow_user_blog_posts = False
         open_contributions.save()
 
@@ -133,6 +147,7 @@ class TestAccess:
     def test_the_page_is_hidden_when_the_blog_is_disabled(
         self, member_client: Client, open_contributions: BlogSettings
     ) -> None:
+        """The page is hidden when the blog is disabled."""
         open_contributions.enable_blog = False
         open_contributions.save()
 
@@ -141,6 +156,7 @@ class TestAccess:
     def test_a_missing_csrf_token_is_refused(
         self, member: Any, category: Category
     ) -> None:
+        """A missing CSRF token is refused."""
         strict = Client(enforce_csrf_checks=True)
         strict.force_login(member)
 
@@ -151,9 +167,12 @@ class TestAccess:
 
 
 class TestSubmit:
+    """Submit tests."""
+
     def test_the_page_renders_the_form_with_a_csrf_token(
         self, member_client: Client
     ) -> None:
+        """The page renders the form with a CSRF token."""
         page = member_client.get(reverse("blog:contribute"))
 
         body = page.content.decode()
@@ -170,6 +189,7 @@ class TestSubmit:
     def test_a_published_similar_title_does_not_block_member_review(
         self, member: Any, member_client: Client, category: Category
     ) -> None:
+        """A published similar title does not block member review."""
         title = "Recover a bricked phone"
         Post.objects.create(
             title=title,
@@ -197,6 +217,7 @@ class TestSubmit:
         reviewer: Any,
         django_capture_on_commit_callbacks: Any,
     ) -> None:
+        """A valid post enters review and redirects."""
         tag = Tag.objects.create(name="Recovery", slug="recovery", is_curated=True)
 
         with django_capture_on_commit_callbacks(execute=True):
@@ -217,6 +238,7 @@ class TestSubmit:
     def test_only_curated_tags_can_be_attached(
         self, member_client: Client, category: Category
     ) -> None:
+        """Only curated tags can be attached."""
         hidden = Tag.objects.create(name="Draft tag", slug="draft-tag")
 
         response = submit(member_client, category, tags=[hidden.pk])
@@ -228,6 +250,7 @@ class TestSubmit:
     def test_the_member_cannot_publish_or_price_their_post(
         self, member_client: Client, category: Category
     ) -> None:
+        """The member cannot publish or price their post."""
         submit(
             member_client,
             category,
@@ -252,9 +275,11 @@ class TestSubmit:
         assert post.status == PostStatus.IN_REVIEW
         assert not Post.objects.live().exists()
 
+    @pytest.mark.usefixtures("category")
     def test_validation_errors_keep_the_input_and_create_nothing(
-        self, member_client: Client, category: Category
+        self, member_client: Client
     ) -> None:
+        """Validation errors keep the input and create nothing."""
         response = member_client.post(
             reverse("blog:contribute"),
             {"title": "No", "body": "<p>short</p>", "summary": "kept summary"},
@@ -271,6 +296,7 @@ class TestSubmit:
     def test_hostile_markup_is_sanitised(
         self, member_client: Client, category: Category
     ) -> None:
+        """Hostile markup is sanitised."""
         hostile = (
             "<p>Visible text that is long enough for the reviewers to read.</p>"
             "<script>alert('x')</script><img src=x onerror=alert(1)>"
@@ -294,6 +320,7 @@ class TestSubmit:
         reviewer: Any,
         django_capture_on_commit_callbacks: Any,
     ) -> None:
+        """A double post creates one contribution and one notification."""
         with django_capture_on_commit_callbacks(execute=True):
             first = submit(member_client, category)
             second = submit(member_client, category)
@@ -303,13 +330,11 @@ class TestSubmit:
         assert Post.objects.count() == 1
         assert Notification.objects.filter(recipient=reviewer).count() == 1
 
+    @pytest.mark.usefixtures("member")
     def test_a_resubmission_after_a_decision_is_a_new_contribution(
-        self,
-        member: Any,
-        member_client: Client,
-        category: Category,
-        reviewer: Any,
+        self, member_client: Client, category: Category, reviewer: Any
     ) -> None:
+        """A resubmission after a decision is a new contribution."""
         submit(member_client, category)
         contributions.reject(reviewer, Post.objects.get(), "Needs more detail.")
 
@@ -323,6 +348,7 @@ class TestSubmit:
         category: Category,
         open_contributions: BlogSettings,
     ) -> None:
+        """The daily limit blocks extra posts."""
         open_contributions.contributions_per_day = 2
         open_contributions.save()
 
@@ -341,6 +367,7 @@ class TestSubmit:
         category: Category,
         open_contributions: BlogSettings,
     ) -> None:
+        """The limit is per member."""
         open_contributions.contributions_per_day = 1
         open_contributions.save()
         other = Client()
@@ -354,14 +381,18 @@ class TestSubmit:
 
 
 class TestEditAndWithdraw:
+    """Edit and withdraw tests."""
+
     @pytest.fixture
     def pending(self, member_client: Client, category: Category) -> Post:
+        """Provide pending."""
         submit(member_client, category)
         return Post.objects.get()
 
     def test_the_author_edits_while_the_post_waits(
         self, member_client: Client, pending: Post, category: Category
     ) -> None:
+        """The author edits while the post waits."""
         url = reverse("blog:contribute_edit", kwargs={"slug": pending.slug})
         assert member_client.get(url).status_code == 200
 
@@ -382,6 +413,7 @@ class TestEditAndWithdraw:
         category: Category,
         reviewer: Any,
     ) -> None:
+        """The author withdraws and can resubmit."""
         withdrawn = member_client.post(
             reverse("blog:contribute_withdraw", kwargs={"slug": pending.slug})
         )
@@ -404,6 +436,7 @@ class TestEditAndWithdraw:
     def test_other_members_cannot_see_edit_or_withdraw_it(
         self, make_user: Callable[..., Any], pending: Post, category: Category
     ) -> None:
+        """Other members cannot see edit or withdraw it."""
         stranger = Client()
         stranger.force_login(make_user("stranger"))
         edit = reverse("blog:contribute_edit", kwargs={"slug": pending.slug})
@@ -422,6 +455,7 @@ class TestEditAndWithdraw:
         reviewer: Any,
         category: Category,
     ) -> None:
+        """A published contribution can no longer be edited."""
         workflow.publish(pending, user=reviewer)
         edit = reverse("blog:contribute_edit", kwargs={"slug": pending.slug})
 
@@ -433,8 +467,11 @@ class TestEditAndWithdraw:
 
 
 class TestReview:
+    """Review tests."""
+
     @pytest.fixture
     def pending(self, member_client: Client, category: Category) -> Post:
+        """Provide pending."""
         submit(member_client, category)
         return Post.objects.get()
 
@@ -446,6 +483,7 @@ class TestReview:
         reviewer: Any,
         django_capture_on_commit_callbacks: Any,
     ) -> None:
+        """A reviewer rejects with a reason the author reads."""
         with django_capture_on_commit_callbacks(execute=True):
             contributions.reject(reviewer, pending, "Please add the exact model codes.")
 
@@ -471,6 +509,7 @@ class TestReview:
     def test_rejecting_needs_a_reason_and_a_moderator(
         self, pending: Post, reviewer: Any, member: Any
     ) -> None:
+        """Rejecting needs a reason and a moderator."""
         with pytest.raises(ValidationError):
             workflow.reject(pending, user=reviewer, reason="   ")
         with pytest.raises(PermissionDenied):
@@ -481,6 +520,7 @@ class TestReview:
     def test_approval_publishes_it_and_it_enters_the_sitemap(
         self, member: Any, pending: Post, reviewer: Any
     ) -> None:
+        """Approval publishes it and it enters the sitemap."""
         assert pending not in PublishedBlogPostsSitemap().items()
 
         workflow.publish(pending, user=reviewer)
@@ -498,12 +538,14 @@ class TestReview:
     def test_pending_contributions_are_not_public(
         self, client: Client, pending: Post
     ) -> None:
+        """Pending contributions are not public."""
         assert client.get(pending.get_absolute_url()).status_code == 404
         assert pending not in PublishedBlogPostsSitemap().items()
 
     def test_the_review_queue_lists_contributions_with_the_console_actions(
         self, client: Client, pending: Post, reviewer: Any
     ) -> None:
+        """The review queue lists contributions with the console actions."""
         from django.contrib import admin
 
         post_admin = admin.site.get_model_admin(Post)

@@ -15,13 +15,13 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib import admin
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 from playwright.sync_api import BrowserContext, Page, expect
 
 from apps.ads.models import AdPlacement, Campaign
 from apps.firmwares.models import ChangelogEntry
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie
 from tests.frontend.console_browser_support import (
     HOOKS,
@@ -39,7 +39,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 def _server(live_server) -> ConsoleServer:
     serialize_requests(live_server)
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="console-interactions",
         email="console-interactions@example.test",
         email_verified_at=timezone.now(),
@@ -78,6 +78,88 @@ def _tag(name: str, **extra) -> Tag:
     return Tag.objects.create(name=name, **extra)
 
 
+def test_admin_catalogue_and_settings_inputs_have_accessible_names(live_server):
+    server = _server(live_server)
+    controls = {
+        "/admin/ads/affiliateproduct/add/": (
+            "id_target_brands",
+            "id_target_models",
+        ),
+        "/admin/auth/group/add/": ("id_permissions",),
+        "/admin/firmwares/brand/add/": ("id_logo_upload",),
+        "/admin/firmwares/flashingguidetemplate/add/": ("id_recommended_tools",),
+        "/admin/firmwares/flashingtool/add/": (
+            "id_hero_image",
+            "id_supported_brands",
+            "id_chipsets",
+        ),
+        "/admin/firmwares/model/add/": ("id_image_upload",),
+        "/admin/pages/page/add/": ("id_og_image",),
+        "/admin/site_settings/sitesettings/": (
+            "id_logo",
+            "id_dark_logo",
+            "id_favicon",
+        ),
+        "/admin/site_settings/verificationfile/add/": ("id_file",),
+        "/admin/socialaccount/socialapp/add/": ("id_sites",),
+        "/admin/users/profile/add/": ("id_avatar", "id_cover"),
+    }
+
+    with _session(server) as (page, probe, problems, _context):
+        unlabeled = []
+        for path, input_ids in controls.items():
+            open_console(page, probe, server, path, problems)
+            for input_id in input_ids:
+                control = page.locator(f"#{input_id}")
+                assert control.count() == 1, f"{path} is missing #{input_id}"
+                name = control.evaluate(
+                    """el => ({
+                      name: [
+                        el.getAttribute("aria-label"),
+                        (el.getAttribute("aria-labelledby") || "")
+                          .split(/\\s+/).map(id => document.getElementById(id)?.textContent || "")
+                          .join(" "),
+                        [...(el.labels || [])].map(label => label.textContent).join(" "),
+                        el.getAttribute("title"),
+                      ].filter(Boolean).join(" ").trim(),
+                      fieldset: el.closest("fieldset")?.querySelector("legend")?.textContent,
+                      parent: el.parentElement?.outerHTML,
+                    })"""
+                )
+                if not name["name"]:
+                    unlabeled.append(f"{path} #{input_id}: {name}")
+        for path in (
+            "/admin/firmwares/pendingfirmware/",
+            "/admin/users/notification/",
+        ):
+            open_console(page, probe, server, path, problems)
+            unnamed = page.evaluate(
+                """() => {
+                  const visible = el => el.getClientRects().length > 0;
+                  const name = el => {
+                    const labelledBy = (el.getAttribute("aria-labelledby") || "")
+                      .split(/\\s+/).map(id => document.getElementById(id)?.textContent || "")
+                      .join(" ");
+                    const explicit = [
+                      el.getAttribute("aria-label"), labelledBy,
+                      [...(el.labels || [])].map(label => label.textContent).join(" "),
+                      el.getAttribute("title"),
+                    ].filter(Boolean).join(" ").trim();
+                    if (explicit || el.matches("input, select, textarea")) return explicit;
+                    return (el.textContent || "").trim();
+                  };
+                  return [...document.querySelectorAll(
+                    "input:not([type=hidden]), select, textarea, button, a[href]"
+                  )].filter(visible).filter(el => !name(el))
+                    .map(el => `${el.tagName.toLowerCase()}#${el.id || "(no id)"}`);
+                }"""
+            )
+            if unnamed:
+                unlabeled.append(f"{path}: unnamed controls {unnamed}")
+        assert not unlabeled, "\n".join(unlabeled)
+    _assert_clean(problems)
+
+
 # -- sidebar ---------------------------------------------------------------------------
 def test_sidebar_collapses_to_a_rail_and_the_choice_survives_a_reload(live_server):
     server = _server(live_server)
@@ -109,7 +191,7 @@ def test_sidebar_is_an_off_canvas_drawer_on_a_phone(live_server):
         expect(html).to_have_attribute("data-console-sidebar", "closed")
         toggle.click()
         expect(html).to_have_attribute("data-console-sidebar", "open")
-        assert page.locator(HOOKS["sidebar"]).is_visible()
+        expect(page.locator(HOOKS["sidebar"])).to_be_visible()
         page.keyboard.press("Escape")
         expect(html).to_have_attribute("data-console-sidebar", "closed")
         expect(toggle).to_be_focused()
@@ -126,7 +208,7 @@ def test_ads_dashboard_hides_mutations_from_staff_without_model_permissions(
     live_server,
 ):
     """Hide ad mutations and explain the missing permission to read-only staff."""
-    viewer = get_user_model().objects.create_user(
+    viewer = CustomUser.objects.create_user(
         username="ads-dashboard-viewer",
         email="ads-dashboard-viewer@example.test",
         email_verified_at=timezone.now(),
@@ -217,6 +299,10 @@ def test_command_palette_opens_with_ctrl_k_searches_and_jumps(live_server):
         expect(palette).to_be_visible()
         search = palette.get_by_role("searchbox")
         expect(search).to_be_focused()
+        assert (
+            search.evaluate("(element) => getComputedStyle(element).outlineStyle")
+            != "none"
+        )
 
         search.fill("tags")
         results = palette.locator("#console-palette-results")
@@ -315,18 +401,18 @@ def test_row_selection_shows_the_bulk_bar_with_a_live_count(live_server):
         _tag(name)
     with _session(server) as (page, probe, problems, _context):
         open_console(page, probe, server, "/admin/tags/tag/", problems)
-        bar = page.locator(HOOKS["bulkbar"])
-        expect(bar).to_be_hidden()
+        bulk_bar = page.locator(HOOKS["bulkbar"])
+        expect(bulk_bar).to_be_hidden()
 
         page.locator(HOOKS["row_select"]).nth(0).check()
         page.locator(HOOKS["row_select"]).nth(1).check()
-        expect(bar).to_be_visible()
+        expect(bulk_bar).to_be_visible()
         expect(page.locator("[data-console-selected-count]").first).to_have_text("2")
 
         page.locator(HOOKS["select_all"]).check()
         expect(page.locator("[data-console-selected-count]").first).to_have_text("3")
         page.locator(HOOKS["select_all"]).uncheck()
-        expect(bar).to_be_hidden()
+        expect(bulk_bar).to_be_hidden()
     _assert_clean(problems)
 
 
@@ -652,6 +738,6 @@ def test_leaving_a_dirty_form_asks_in_an_app_dialog_not_a_browser_one(live_serve
         page.locator("[data-console-sidebar] a[href='/admin/']").first.click()
         page.locator(HOOKS["confirm_ok"]).click()
         page.wait_for_url(re.compile(r"/admin/$"))
-        assert probe.dialogs == [], "a native browser dialog was used"
+        assert not probe.dialogs, "a native browser dialog was used"
     _assert_clean(problems)
     assert Tag.objects.get(pk=tag.pk).name == "Guarded tag"

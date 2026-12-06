@@ -1,8 +1,9 @@
+"""Tests for profile download history."""
+
 from __future__ import annotations
 
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -14,11 +15,15 @@ from apps.firmwares.models import (
     EngineeringFirmware,
     Model,
 )
+from apps.users.models import CustomUser
 
 
 class ProfileDownloadHistoryTests(TestCase):
+    """Profile download history tests."""
+
     def test_profile_lists_downloads_of_every_firmware_category(self):
-        user = get_user_model().objects.create_user(
+        """Profile lists downloads of every firmware category."""
+        user = CustomUser.objects.create_user(
             username="history-user", email="history-user@example.test"
         )
         brand = Brand.objects.create(name="History Brand", slug="history-brand")

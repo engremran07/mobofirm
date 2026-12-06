@@ -9,12 +9,12 @@ from the keyboard only and check what the server stores after submitting the for
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 from playwright.sync_api import expect
 
 from apps.consent.models import ConsentCategory
 from apps.seo.models import SEOSettings
+from apps.users.models import CustomUser
 from tests.frontend.browser_support import chromium, login_cookie
 from tests.frontend.console_browser_support import (
     ConsoleServer,
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 def _server(live_server) -> ConsoleServer:
     serialize_requests(live_server)
-    user = get_user_model().objects.create_superuser(
+    user = CustomUser.objects.create_superuser(
         username="switch-admin",
         email="switch-admin@example.test",
         email_verified_at=timezone.now(),
@@ -68,7 +68,7 @@ def test_settings_page_boolean_is_a_keyboard_switch_that_saves_the_same_value(
             page.locator("button[name=_save]").first.click()
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems
     assert SEOSettings.get_solo().sitemap_images_enabled is False
 
 
@@ -97,7 +97,7 @@ def test_list_editable_boolean_column_is_a_switch_and_posts_unchanged(live_serve
             page.locator("button[name=_save]").first.click()
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems
     category.refresh_from_db()
     assert category.is_active is False
 
@@ -151,4 +151,4 @@ def test_radio_select_widget_is_a_segmented_group_over_native_radios(live_server
         )
         problems.extend(probe.end())
         context.close()
-    assert problems == []
+    assert not problems

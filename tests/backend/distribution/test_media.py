@@ -21,6 +21,7 @@ pytestmark = pytest.mark.django_db
 
 
 def spec(ref="official:1", **extra):
+    """Return spec."""
     base = {
         "kind": "firmware",
         "ref": ref,
@@ -33,11 +34,13 @@ def spec(ref="official:1", **extra):
 
 
 def asset_of(result: media.AssetResult) -> MediaAsset:
+    """Return asset of."""
     assert result.asset is not None, result.reason
     return result.asset
 
 
 def read_image(asset):
+    """Read image."""
     with default_storage.open(asset.storage_name, "rb") as handle:
         return Image.open(io.BytesIO(handle.read()))
 
@@ -68,6 +71,7 @@ class MemoryStorage:
 
 
 def fake_ffmpeg(monkeypatch, *, returncode=0, stderr=b""):
+    """Fake ffmpeg."""
     monkeypatch.setattr(media, "ffmpeg_path", lambda: "ffmpeg")
     calls = []
 
@@ -140,6 +144,7 @@ def test_successful_asset_replacement_deletes_old_file_after_commit(
 def test_recreated_asset_starts_a_fresh_retention_window(
     monkeypatch, django_capture_on_commit_callbacks
 ):
+    """Recreated asset starts a fresh retention window."""
     item = spec()
     now = timezone.now()
     old_created_at = now - timedelta(days=45)
@@ -167,6 +172,7 @@ def test_recreated_asset_starts_a_fresh_retention_window(
 
 
 def test_cards_are_drawn_in_both_sizes_and_stored_once():
+    """Cards are drawn in both sizes and stored once."""
     card = media.ensure_card(spec())
     vertical = media.ensure_card(spec(), vertical=True)
     card_asset, vertical_asset = asset_of(card), asset_of(vertical)
@@ -179,6 +185,7 @@ def test_cards_are_drawn_in_both_sizes_and_stored_once():
 
 
 def test_the_card_url_is_public_and_absolute():
+    """The card URL is public and absolute."""
     media.ensure_card(spec())
     refs = media.refs_for("firmware", "official:1")
     assert refs.image_url.startswith(
@@ -188,6 +195,7 @@ def test_the_card_url_is_public_and_absolute():
 
 
 def test_without_pillow_the_status_says_why_and_nothing_is_stored(monkeypatch):
+    """Without pillow the status says why and nothing is stored."""
     monkeypatch.setattr(media, "pillow_available", lambda: False)
     result = media.ensure_card(spec())
     assert result.asset is None and "Pillow" in result.reason
@@ -196,6 +204,7 @@ def test_without_pillow_the_status_says_why_and_nothing_is_stored(monkeypatch):
 
 
 def test_without_ffmpeg_no_video_is_faked(monkeypatch):
+    """Without ffmpeg no video is faked."""
     monkeypatch.setattr(media.shutil, "which", lambda name: None)
     result = media.ensure_video(spec())
     assert result.asset is None and "ffmpeg" in result.reason
@@ -205,6 +214,7 @@ def test_without_ffmpeg_no_video_is_faked(monkeypatch):
 
 
 def test_with_ffmpeg_a_vertical_slideshow_is_built_from_three_frames(monkeypatch):
+    """With ffmpeg a vertical slideshow is built from three frames."""
     calls = fake_ffmpeg(monkeypatch)
     result = media.ensure_video(spec())
     video = asset_of(result)
@@ -222,6 +232,7 @@ def test_with_ffmpeg_a_vertical_slideshow_is_built_from_three_frames(monkeypatch
 
 
 def test_a_failing_ffmpeg_reports_the_error_and_stores_nothing(monkeypatch):
+    """A failing ffmpeg reports the error and stores nothing."""
     fake_ffmpeg(monkeypatch, returncode=1, stderr=b"boom: bad codec")
     result = media.ensure_video(spec())
     assert result.asset is None and "ffmpeg failed: boom: bad codec" in result.reason
@@ -229,6 +240,7 @@ def test_a_failing_ffmpeg_reports_the_error_and_stores_nothing(monkeypatch):
 
 
 def test_specs_show_only_public_facts():
+    """Specs show only public facts."""
     firmware = Content(
         kind="firmware",
         object_ref="official:1",
@@ -259,6 +271,7 @@ def test_specs_show_only_public_facts():
 def test_an_image_platform_gets_its_card_generated_before_sending(
     make_channel, make_content, net
 ):
+    """An image platform gets its card generated before sending."""
     make_channel("pinterest", use_composer=True)
     services.enqueue(make_content())
     fetcher = net.Fetcher(net.ok({"id": "pin1"}, status=201))
@@ -273,6 +286,7 @@ def test_an_image_platform_gets_its_card_generated_before_sending(
 def test_optional_images_are_attached_only_for_composer_channels(
     make_channel, make_content, net
 ):
+    """Optional images are attached only for composer channels."""
     make_channel("telegram", use_composer=True)
     services.enqueue(make_content())
     fetcher = net.Fetcher(net.ok({"ok": True, "result": {"message_id": 1}}))
@@ -283,6 +297,7 @@ def test_optional_images_are_attached_only_for_composer_channels(
 def test_a_job_that_needs_media_waits_without_spending_an_attempt(
     make_channel, make_content, net, monkeypatch
 ):
+    """A job that needs media waits without spending an attempt."""
     make_channel("pinterest", use_composer=True)
     monkeypatch.setattr(media, "pillow_available", lambda: False)
     services.enqueue(make_content())
@@ -323,6 +338,7 @@ def test_a_job_that_needs_media_waits_without_spending_an_attempt(
 def test_video_platforms_wait_for_an_approved_video_then_upload_it(
     make_channel, make_content, net
 ):
+    """Video platforms wait for an approved video then upload it."""
     from django.core.files.base import ContentFile
 
     from apps.distribution import videos
@@ -365,6 +381,7 @@ def test_video_platforms_wait_for_an_approved_video_then_upload_it(
 def test_a_job_that_waits_too_long_for_media_is_dropped_visibly(
     make_channel, make_content, net, monkeypatch
 ):
+    """A job that waits too long for media is dropped visibly."""
     make_channel("tiktok", use_composer=True)
     monkeypatch.setattr(media.shutil, "which", lambda name: None)
     services.enqueue(make_content())
@@ -378,6 +395,7 @@ def test_a_job_that_waits_too_long_for_media_is_dropped_visibly(
 def test_a_test_post_to_a_video_platform_fails_clearly_without_ffmpeg(
     make_channel, net, monkeypatch
 ):
+    """A test post to a video platform fails clearly without ffmpeg."""
     channel = make_channel("youtube")
     monkeypatch.setattr(media.shutil, "which", lambda name: None)
     fetcher = net.Fetcher()
@@ -387,6 +405,7 @@ def test_a_test_post_to_a_video_platform_fails_clearly_without_ffmpeg(
 
 
 def test_purge_removes_expired_files_and_keeps_fresh_ones():
+    """Purge removes expired files and keeps fresh ones."""
     old = asset_of(media.ensure_card(spec("official:old")))
     fresh = asset_of(media.ensure_card(spec("official:fresh")))
     MediaAsset.objects.filter(pk=old.pk).update(

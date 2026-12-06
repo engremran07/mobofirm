@@ -12,8 +12,13 @@ from typing import TYPE_CHECKING, Any
 
 import markdown
 from django.db import transaction
+from django.db.models import Q
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 from django.utils.text import slugify
 
+from .chipsets import vendor_for
+from .driver_catalog import compatible_tools, drivers_for_brand, drivers_for_model
 from .models import (
     Brand,
     FlashingGuideTemplate,
@@ -22,7 +27,7 @@ from .models import (
     Model,
 )
 from .package_formats import APPLE_BRAND_SLUGS
-from .tool_matcher import filter_tools_for_brand, get_compatible_tools_from_db
+from .tool_matcher import is_tool_compatible
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -33,24 +38,31 @@ logger = logging.getLogger(__name__)
 def _get_recommended_tools(
     template: FlashingGuideTemplate,
     brand: Brand,
-    chipset: str = "",
+    model_obj: Model | None = None,
 ) -> list[FlashingTool]:
-    """Get tools relevant to a brand/chipset, with chipset+brand validation.
+    """Tools for a generated guide whose brand and chipset limits admit the device.
 
-    1. Takes template's M2M tools and filters out incompatible ones
-    2. Falls back to DB query filtered by chipset family + brand
+    A model guide checks the chipsets of the model and its active variants; a brand
+    guide checks those catalogued for the brand, narrowed to the template's chipset
+    filter. The template's own tools win when any of them fit; otherwise the fitting
+    catalog tools are offered, featured first.
     """
-    brand_name = brand.name if brand else ""
-
-    # Try template-assigned tools first, but validate them
-    raw_tools = list(template.recommended_tools.filter(is_active=True))
-    if raw_tools:
-        tools = filter_tools_for_brand(raw_tools, brand_name, chipset)
-        if tools:
-            return tools
-
-    # Fallback: query DB with smart chipset+brand filtering
-    return get_compatible_tools_from_db(brand_name, chipset)
+    fitting = compatible_tools(brand, model_obj)
+    vendor = vendor_for(template.chipset_filter) if model_obj is None else ""
+    if vendor:
+        fitting = fitting.filter(
+            Q(chipsets__isnull=True) | Q(chipsets__vendor__name=vendor)
+        )
+    assigned = [
+        tool
+        for tool in fitting.filter(pk__in=template.recommended_tools.values("pk"))
+        if is_tool_compatible(tool.name, brand.name)
+    ]
+    if assigned:
+        return assigned
+    return [tool for tool in fitting[:20] if is_tool_compatible(tool.name, brand.name)][
+        :8
+    ]
 
 
 def _format_tool_list(tools: list[FlashingTool]) -> str:
@@ -67,6 +79,36 @@ def _format_tool_list(tools: list[FlashingTool]) -> str:
         if tool.description:
             lines.append(f"  {tool.description[:150]}")
     return "\n".join(lines)
+
+
+def _format_driver_sources(brand: Brand, model_obj: Model | None) -> str:
+    """Render current driver metadata links for a generated brand/model guide."""
+    drivers = (
+        drivers_for_model(model_obj)[:8]
+        if model_obj is not None
+        else drivers_for_brand(brand)[:8]
+    )
+    if not drivers:
+        return str(
+            format_html(
+                "<p>No reviewed driver source is listed yet. "
+                '<a href="{}">Check the driver directory</a>.</p>',
+                reverse("firmwares:driver_directory"),
+            )
+        )
+    rows = format_html_join(
+        "",
+        '<li><a href="{}">{}</a> — {}</li>',
+        (
+            (
+                driver.get_absolute_url(),
+                driver.name,
+                driver.provider_name,
+            )
+            for driver in drivers
+        ),
+    )
+    return str(format_html("<ul>{}</ul>", rows))
 
 
 APPLE_GUIDE_TYPES = frozenset(
@@ -263,6 +305,7 @@ def _render_template(
     chipset: str = "",
     guide_type_display: str = "",
     tools_text: str = "",
+    drivers_text: str = "",
     steps_text: str = "",
 ) -> str:
     """Render a template string with placeholders."""
@@ -272,6 +315,7 @@ def _render_template(
         .replace("{chipset}", chipset or "")
         .replace("{guide_type}", guide_type_display)
         .replace("{tools}", tools_text)
+        .replace("{drivers}", drivers_text)
         .replace("{steps}", steps_text)
     )
 
@@ -315,8 +359,9 @@ def generate_guide_for_brand_model(
     guide_type_display = template.get_guide_type_display()
 
     # Build content
-    tools = _get_recommended_tools(template, brand, chipset)
+    tools = _get_recommended_tools(template, brand, model_obj)
     tools_text = _format_tool_list(tools)
+    drivers_text = _format_driver_sources(brand, model_obj)
     steps_text = build_standard_steps(template.guide_type, brand_name, model_name)
 
     title = _render_template(
@@ -333,8 +378,11 @@ def generate_guide_for_brand_model(
         chipset,
         guide_type_display,
         tools_text,
+        drivers_text,
         steps_text,
     )
+    if "{drivers}" not in template.body_template:
+        body = f"{body}\n\n## Driver sources\n\n{drivers_text}"
     summary = _render_template(
         template.summary_template
         or f"Complete {guide_type_display} guide for {{brand}} {{model}}",
@@ -453,21 +501,18 @@ def get_tool_stats() -> dict[str, Any]:
     """Return aggregate statistics for the flashing tools catalog."""
     from .models import FlashingToolCategory
 
+    tools = FlashingTool.objects.filter(is_active=True).exclude(
+        category__slug="oem-usb-drivers"
+    )
     return {
-        "total_tools": FlashingTool.objects.filter(is_active=True).count(),
-        "total_categories": FlashingToolCategory.objects.filter(is_active=True).count(),
-        "oem_tools": FlashingTool.objects.filter(
-            is_active=True, tool_type="oem"
-        ).count(),
-        "free_tools": FlashingTool.objects.filter(
-            is_active=True, tool_type="free"
-        ).count(),
-        "open_source_tools": FlashingTool.objects.filter(
-            is_active=True, tool_type="open_source"
-        ).count(),
-        "featured_tools": FlashingTool.objects.filter(
-            is_active=True, is_featured=True
-        ).count(),
+        "total_tools": tools.count(),
+        "total_categories": FlashingToolCategory.objects.filter(is_active=True)
+        .exclude(slug="oem-usb-drivers")
+        .count(),
+        "oem_tools": tools.filter(tool_type="oem").count(),
+        "free_tools": tools.filter(tool_type="free").count(),
+        "open_source_tools": tools.filter(tool_type="open_source").count(),
+        "featured_tools": tools.filter(is_featured=True).count(),
         "total_templates": FlashingGuideTemplate.objects.filter(is_active=True).count(),
         "auto_templates": FlashingGuideTemplate.objects.filter(
             is_active=True, auto_generate=True

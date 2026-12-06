@@ -1,3 +1,5 @@
+"""Audit sitemap and indexation policy without issuing HTTP requests."""
+
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand

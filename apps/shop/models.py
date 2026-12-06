@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from importlib import import_module
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -25,6 +25,9 @@ from django.utils import timezone
 from solo.models import SingletonModel
 
 from . import wallet_gateway
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 DEFAULT_CURRENCY = "USD"
 CURRENCY_SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£"}
@@ -54,7 +57,7 @@ def format_money(amount: Decimal, currency: str = DEFAULT_CURRENCY) -> str:
 
 def format_size_mb(megabytes: int) -> str:
     """``20 GB`` when the size is a whole number of gigabytes, else ``512 MB``."""
-    if megabytes >= MB_PER_GB and megabytes % MB_PER_GB == 0:
+    if megabytes >= MB_PER_GB and not megabytes % MB_PER_GB:
         return f"{megabytes // MB_PER_GB} GB"
     return f"{megabytes} MB"
 
@@ -63,7 +66,7 @@ def duration_phrase(days: int) -> str:
     """``lifetime``, ``30 days`` or ``1 year`` for a package duration in days."""
     if days == LIFETIME:
         return "lifetime"
-    if days % 365 == 0:
+    if not days % 365:
         years = days // 365
         return "year" if years == 1 else f"{years} years"
     return "day" if days == 1 else f"{days} days"
@@ -221,8 +224,21 @@ class PackageTier(models.Model):
     fair_monthly_size = models.PositiveIntegerField(
         default=0, help_text="Hard cap of size per month, in the size unit; 0 = none"
     )
+    external_downloads_per_window = models.PositiveIntegerField(
+        default=0,
+        verbose_name="External links per rolling window",
+        help_text=(
+            "Maximum external firmware links served per account in the site-wide "
+            "rolling window; repeat downloads count again. 0 = no limit."
+        ),
+    )
     max_concurrent_downloads = models.PositiveSmallIntegerField(
-        default=0, help_text="Downloads running at once; 0 = no limit"
+        verbose_name="Parallel downloads",
+        default=1,
+        help_text=(
+            "Maximum simultaneous Mobofirm-hosted firmware transfers per account; "
+            "0 = no limit"
+        ),
     )
     cooldown_seconds = models.PositiveIntegerField(
         default=0, help_text="Wait between two new files; 0 = none"
@@ -405,7 +421,7 @@ class PackageTier(models.Model):
                     "The default package has no period of its own: use a day or "
                     "month window."
                 )
-            if self.price != 0:
+            if self.price:
                 errors["price"] = "The default package is free: its price must be 0."
             if not self.is_lifetime:
                 errors["duration_days"] = (
@@ -427,7 +443,7 @@ class PackageTier(models.Model):
             errors["slot_reset_credits"] = (
                 "A device slot reset price needs the device cap switched on."
             )
-        if self.credit_price_override == 0:
+        if self.credit_price_override is not None and not self.credit_price_override:
             errors["credit_price_override"] = (
                 "Use a number of credits above 0, or leave it empty to use the rate."
             )
@@ -659,7 +675,7 @@ class PackageTier(models.Model):
 
     @property
     def price_text(self) -> str:
-        if self.price == 0:
+        if not self.price:
             return "Free"
         amount = format_money(self.price, self.currency)
         suffixes = {7: "/wk", 30: "/mo", 365: "/yr"}
@@ -696,6 +712,9 @@ class PackageTier(models.Model):
 class UserPackage(models.Model):
     """The one subscription record: a user holding a package for a period."""
 
+    if TYPE_CHECKING:
+        quota_overrides: RelatedManager[PackageQuotaOverride]
+
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
         EXPIRED = "expired", "Expired"
@@ -712,9 +731,11 @@ class UserPackage(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="user_packages"
     )
+    user_id: int
     package = models.ForeignKey(
         PackageTier, on_delete=models.PROTECT, related_name="user_packages"
     )
+    package_id: int
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.ACTIVE, db_index=True
     )
@@ -742,6 +763,7 @@ class UserPackage(models.Model):
         related_name="user_packages",
         help_text="Order that provisioned this package (refunds cancel it)",
     )
+    order_id: int | None
 
     class Meta:
         verbose_name = "User package"
@@ -785,6 +807,7 @@ class PackageQuotaOverride(models.Model):
     user_package = models.ForeignKey(
         UserPackage, on_delete=models.CASCADE, related_name="quota_overrides"
     )
+    user_package_id: int
     limit_files = models.PositiveIntegerField(
         null=True, blank=True, help_text="New files per window; 0 = unlimited"
     )
@@ -802,6 +825,7 @@ class PackageQuotaOverride(models.Model):
         on_delete=models.SET_NULL,
         related_name="granted_quota_overrides",
     )
+    granted_by_id: int | None
     expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -836,6 +860,7 @@ class UserQuotaOverride(models.Model):
         on_delete=models.CASCADE,
         related_name="user_quota_overrides",
     )
+    user_id: int
     limit_files = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -894,6 +919,7 @@ class UserQuotaOverride(models.Model):
         on_delete=models.SET_NULL,
         related_name="granted_user_quota_overrides",
     )
+    granted_by_id: int | None
     expires_at = models.DateTimeField(
         null=True, blank=True, help_text="Stops applying then; empty = until revoked."
     )
@@ -1017,6 +1043,7 @@ class QuotaOverrideAudit(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    user_id: int | None
     action = models.CharField(max_length=10, choices=Action.choices)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1041,6 +1068,9 @@ class QuotaOverrideAudit(models.Model):
 class Order(models.Model):
     """Order request fulfilled offline: staff confirm payment, then provision."""
 
+    if TYPE_CHECKING:
+        items: RelatedManager[OrderItem]
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending payment"
         PAID = "paid", "Paid"
@@ -1054,9 +1084,14 @@ class Order(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders"
     )
+    user_id: int
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True
     )
+    if TYPE_CHECKING:
+
+        def get_status_display(self) -> str: ...
+
     total = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default=DEFAULT_CURRENCY)
     payment_method = models.CharField(
@@ -1112,6 +1147,7 @@ class OrderItem(models.Model):
     """
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    order_id: int
     package = models.ForeignKey(
         PackageTier,
         null=True,
@@ -1126,6 +1162,7 @@ class OrderItem(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    content_type_id: int | None
     object_id = models.UUIDField(null=True, blank=True)
     description = models.CharField(
         max_length=255, blank=True, default="", help_text="Snapshot of the item name"
@@ -1207,6 +1244,7 @@ class QuotaConsumption(models.Model):
         on_delete=models.CASCADE,
         related_name="quota_consumptions",
     )
+    user_id: int
     content_type = models.ForeignKey(
         ContentType, on_delete=models.CASCADE, related_name="+"
     )
@@ -1225,6 +1263,7 @@ class QuotaConsumption(models.Model):
             "earlier period is charged again when it is served under a new one."
         ),
     )
+    user_package_id: int | None
 
     class Meta:
         verbose_name = "Quota consumption"
@@ -1289,7 +1328,7 @@ class ShopSettings(SingletonModel):
         ),
     )
 
-    class Meta:
+    class Meta(SingletonModel.Meta):
         verbose_name = "Pricing settings"
         verbose_name_plural = "Pricing settings"
 
@@ -1310,6 +1349,7 @@ class FeaturedBlogPurchase(models.Model):
         on_delete=models.CASCADE,
         related_name="featured_blog_purchases",
     )
+    user_id: int
     post_id = models.PositiveIntegerField(db_index=True)
     credits = models.PositiveIntegerField()
     key = models.CharField(max_length=200, unique=True)

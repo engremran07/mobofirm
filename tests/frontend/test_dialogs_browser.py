@@ -15,6 +15,7 @@ from playwright.sync_api import Browser, Page
 
 from app import urls as root_urls
 from apps.core.dialogs import DialogError, DialogForm, DialogView
+from apps.core.permissions import user_is_staff
 from tests.frontend.browser_support import (
     chromium,
     dismiss_dialogs,
@@ -91,7 +92,7 @@ class DeleteDialog(DialogView):
     success_message = "Deleted."
 
     def has_permission(self, request: HttpRequest) -> bool:
-        return bool(request.user.is_staff)
+        return bool(user_is_staff(request.user))
 
     def perform(self, form: DialogForm) -> None:
         if form.reason == "boom":
@@ -258,10 +259,10 @@ def test_dialog_lifecycle_focus_and_server_validation(live_server):
         page_.fill("#dialog-slot textarea[name=reason]", "Duplicate record")
         page_.click("#dialog-slot button[type=submit]")
         page_.wait_for_selector("text=Deleted.")
-        assert page_.locator("dialog[open]").count() == 0
+        assert not page_.locator("dialog[open]").count()
         context.close()
-    assert failures == []
-    assert natives == []
+    assert not failures
+    assert not natives
 
 
 @pytest.mark.django_db(transaction=True)
@@ -285,7 +286,7 @@ def test_done_event_updates_the_page_without_a_reload(live_server):
         assert page_.evaluate("() => window.__marker") == "same-page"
         assert page_.evaluate("() => document.activeElement.id") == "open-bump"
         context.close()
-    assert failures == []
+    assert not failures
 
 
 @pytest.mark.django_db(transaction=True)
@@ -346,7 +347,7 @@ def test_confirmations_replace_native_dialogs(live_server):
         page_.wait_for_function(
             "() => !document.querySelector('dialog[data-dialog-js]')"
         )
-        assert page_.locator("#htmx-result").inner_text() == ""
+        assert not page_.locator("#htmx-result").inner_text()
         page_.click("#htmx-confirm")
         page_.click("dialog[data-dialog-js] [data-dialog-confirm]")
         page_.wait_for_selector("text=fragment loaded")
@@ -395,8 +396,8 @@ def test_confirmations_replace_native_dialogs(live_server):
         confirm.click()
         page_.wait_for_function("() => window.__answer === 'cleanup'")
         context.close()
-    assert failures == []
-    assert natives == []
+    assert not failures
+    assert not natives
 
 
 @pytest.mark.django_db(transaction=True)
@@ -438,8 +439,8 @@ def test_unsaved_changes_guard_uses_the_app_dialog(live_server):
         page_.click("#save-draft")
         page_.wait_for_selector("text=echoed")
         context.close()
-    assert failures == []
-    assert natives == []
+    assert not failures
+    assert not natives
 
 
 @pytest.mark.django_db(transaction=True)
@@ -488,7 +489,7 @@ def test_responsive_layout_dark_theme_and_reduced_motion(live_server, width):
             == "none"
         )
         context.close()
-    assert failures == []
+    assert not failures
 
 
 @pytest.mark.django_db(transaction=True)
@@ -668,7 +669,7 @@ def test_a_confirm_over_a_dialog_is_nested_safely(live_server):
 
         page_.keyboard.press("Escape")
         page_.wait_for_function("() => window.__nested === false")
-        assert page_.locator("dialog[data-dialog-js]").count() == 0
+        assert not page_.locator("dialog[data-dialog-js]").count()
         assert page_.locator("#dialog-slot dialog[open]").count() == 1
         assert inside_dialog(page_)
         assert (

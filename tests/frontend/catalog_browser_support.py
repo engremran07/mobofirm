@@ -77,7 +77,8 @@ def pick(page: Page, input_id: str, text: str, option: str) -> None:
     page.keyboard.type(text)
     results = page.locator(f"#{input_id}-results")
     page.wait_for_function(
-        "([id, wanted]) => [...document.querySelectorAll(`#${id}-results [role=option]`)]"
+        "([id, wanted]) => [...document.querySelectorAll("
+        "`#${id}-results [role=option]`)]"
         ".some(node => node.textContent.includes(wanted))",
         arg=[input_id, option],
         timeout=8_000,
@@ -86,9 +87,11 @@ def pick(page: Page, input_id: str, text: str, option: str) -> None:
 
 
 def option_titles(page: Page, input_id: str) -> list[str]:
+    """Return the visible option labels for a catalog combobox."""
     return page.locator(f"#{input_id}-results [role=option]").all_inner_texts()
 
 
 def open_page(page: Page, live_server, path: str) -> None:
+    """Open a local catalog URL and wait until the page is ready."""
     page.goto(f"{live_server.url}{path}", wait_until="load")
     ready(page)

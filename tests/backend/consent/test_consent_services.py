@@ -20,6 +20,7 @@ pytestmark = pytest.mark.django_db
 
 
 def request_with(cookie: str | None = None):
+    """Request with."""
     request = RequestFactory().get("/")
     if cookie is not None:
         request.COOKIES[services.cookie_name()] = cookie
@@ -27,11 +28,13 @@ def request_with(cookie: str | None = None):
 
 
 def cookie_for(*granted: str, version: int | None = None) -> str:
+    """Return cookie for."""
     version = version or services.active_policy().version
     return services.encode_cookie(version, granted, uuid.uuid4())
 
 
 def test_defaults_are_created_lazily_and_idempotently():
+    """Defaults are created lazily and idempotently."""
     ConsentPolicy.objects.all().delete()
     ConsentCategory.objects.all().delete()
     cache.clear()
@@ -44,6 +47,7 @@ def test_defaults_are_created_lazily_and_idempotently():
 
 
 def test_optional_categories_are_opt_in_and_necessary_is_always_allowed():
+    """Optional categories are opt in and necessary is always allowed."""
     request = request_with()
     assert services.has_consent(request, NECESSARY) is True
     assert services.has_consent(request, ANALYTICS) is False
@@ -53,6 +57,7 @@ def test_optional_categories_are_opt_in_and_necessary_is_always_allowed():
 
 
 def test_cookie_grants_only_what_it_lists():
+    """Cookie grants only what it lists."""
     request = request_with(cookie_for(ANALYTICS))
     assert services.has_consent(request, ANALYTICS) is True
     assert services.has_consent(request, ADVERTISING) is False
@@ -70,12 +75,14 @@ def test_cookie_grants_only_what_it_lists():
     ],
 )
 def test_malformed_cookies_count_as_no_decision(raw):
+    """Malformed cookies count as no decision."""
     request = request_with(raw)
     assert services.has_consent(request, ANALYTICS) is False
     assert services.needs_decision(request) is True
 
 
 def test_a_cookie_from_an_older_policy_version_asks_again():
+    """A cookie from an older policy version asks again."""
     old = cookie_for(ANALYTICS, ADVERTISING)
     new_policy = services.create_draft_policy()
     services.publish_policy(new_policy)
@@ -85,6 +92,7 @@ def test_a_cookie_from_an_older_policy_version_asks_again():
 
 
 def test_cookie_round_trip():
+    """Cookie round trip."""
     subject = uuid.uuid4()
     raw = services.encode_cookie(3, {"analytics", "advertising"}, subject)
     assert services.parse_cookie(raw) == (3, {"analytics", "advertising"}, subject)
@@ -96,6 +104,7 @@ def test_cookie_round_trip():
 
 
 def test_switching_the_app_off_denies_optional_categories():
+    """Switching the app off denies optional categories."""
     cookie = cookie_for(ANALYTICS)
     registry = AppRegistry.get_solo()
     registry.consent_enabled = False
@@ -107,6 +116,7 @@ def test_switching_the_app_off_denies_optional_categories():
 
 
 def test_only_one_policy_can_be_active():
+    """Only one policy can be active."""
     services.ensure_defaults()
     with pytest.raises(IntegrityError), transaction.atomic():
         ConsentPolicy.objects.create(
@@ -115,6 +125,7 @@ def test_only_one_policy_can_be_active():
 
 
 def test_publishing_switches_the_active_version_and_snapshots_categories():
+    """Publishing switches the active version and snapshots categories."""
     first = services.ensure_defaults()
     ConsentCategory.objects.filter(slug=ANALYTICS).update(name="Statistics")
     draft = services.create_draft_policy(banner_text="New text")
@@ -128,6 +139,7 @@ def test_publishing_switches_the_active_version_and_snapshots_categories():
 
 
 def test_decisions_are_anonymised_and_deduplicated():
+    """Decisions are anonymised and deduplicated."""
     request = RequestFactory().post(
         "/consent/save/", REMOTE_ADDR="203.0.113.7", HTTP_USER_AGENT="TestAgent/1.0"
     )
@@ -152,6 +164,7 @@ def test_decisions_are_anonymised_and_deduplicated():
 
 
 def test_custom_choice_ignores_unknown_and_required_slugs():
+    """Custom choice ignores unknown and required slugs."""
     from django.http import HttpResponse
 
     response = HttpResponse()
@@ -165,6 +178,7 @@ def test_custom_choice_ignores_unknown_and_required_slugs():
 
 
 def test_unknown_action_is_rejected():
+    """Unknown action is rejected."""
     from django.http import HttpResponse
 
     with pytest.raises(ValueError):
@@ -172,6 +186,7 @@ def test_unknown_action_is_rejected():
 
 
 def test_withdrawal_expires_tracking_cookies():
+    """Withdrawal expires tracking cookies."""
     from django.http import HttpResponse
 
     cookie = cookie_for(ANALYTICS)
@@ -187,6 +202,7 @@ def test_withdrawal_expires_tracking_cookies():
 
 
 def test_stats_count_the_latest_choice_per_visitor():
+    """Stats count the latest choice per visitor."""
     from django.http import HttpResponse
 
     first = HttpResponse()
@@ -204,6 +220,7 @@ def test_stats_count_the_latest_choice_per_visitor():
 
 
 def test_purge_removes_only_records_past_retention():
+    """Purge removes only records past retention."""
     policy = services.ensure_defaults()
     old = ConsentDecision.objects.create(
         subject=uuid.uuid4(), policy=policy, action="accept_all", source="banner"
@@ -220,6 +237,7 @@ def test_purge_removes_only_records_past_retention():
 
 
 def test_builtin_necessary_category_cannot_be_weakened():
+    """Builtin necessary category cannot be weakened."""
     services.ensure_defaults()
     necessary = ConsentCategory.objects.get(slug=NECESSARY)
     necessary.is_required = False

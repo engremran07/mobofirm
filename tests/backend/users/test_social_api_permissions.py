@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.db import DatabaseError
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from apps.users.models import CustomUser
 from apps.users.models_social import SocialPostingAccount, SocialProviderConfig
 
 PROVIDER_MODEL = "socialproviderconfig"
@@ -23,7 +23,8 @@ POSTING_MODEL = "socialpostingaccount"
 
 
 def staff_client(*codenames: str, superuser: bool = False) -> Client:
-    user = get_user_model().objects.create_user(
+    """Return staff client."""
+    user = CustomUser.objects.create_user(
         username=f"staff{len(codenames)}{superuser}",
         email=f"staff-{len(codenames)}-{superuser}@example.com",
         password="Pass-12345!",
@@ -32,11 +33,13 @@ def staff_client(*codenames: str, superuser: bool = False) -> Client:
     )
     user.user_permissions.set(Permission.objects.filter(codename__in=codenames))
     client = Client()
-    client.force_login(get_user_model().objects.get(pk=user.pk))
+    client.force_login(CustomUser.objects.get(pk=user.pk))
     return client
 
 
 class SocialApiPermissionTests(TestCase):
+    """Social API permission tests."""
+
     def setUp(self):
         self.provider = SocialProviderConfig.objects.create(provider="github")
         self.account = SocialPostingAccount.objects.create(
@@ -44,6 +47,7 @@ class SocialApiPermissionTests(TestCase):
         )
 
     def test_plain_staff_cannot_read_or_change_anything(self):
+        """Plain staff cannot read or change anything."""
         client = staff_client()
         urls = (
             ("get", reverse("users:social_providers_api")),
@@ -95,6 +99,7 @@ class SocialApiPermissionTests(TestCase):
         )
 
     def test_the_view_permission_allows_reading_but_not_writing(self):
+        """The view permission allows reading but not writing."""
         client = staff_client(f"view_{PROVIDER_MODEL}")
         detail = reverse("users:social_provider_detail_api", args=[self.provider.pk])
 
@@ -116,6 +121,7 @@ class SocialApiPermissionTests(TestCase):
         )
 
     def test_the_change_permission_allows_updating(self):
+        """The change permission allows updating."""
         client = staff_client(f"change_{PROVIDER_MODEL}")
         detail = reverse("users:social_provider_detail_api", args=[self.provider.pk])
 
@@ -130,6 +136,7 @@ class SocialApiPermissionTests(TestCase):
         self.assertEqual(self.provider.display_name, "Renamed")
 
     def test_deleting_needs_the_permission_and_a_superuser(self):
+        """Deleting needs the permission and a superuser."""
         detail = reverse("users:social_provider_detail_api", args=[self.provider.pk])
         with_perm = staff_client(f"delete_{PROVIDER_MODEL}")
 
@@ -143,6 +150,7 @@ class SocialApiPermissionTests(TestCase):
         )
 
     def test_a_server_failure_never_echoes_the_exception_text(self):
+        """A server failure never echoes the exception text."""
         client = staff_client(f"view_{PROVIDER_MODEL}")
 
         with patch.object(
@@ -157,6 +165,7 @@ class SocialApiPermissionTests(TestCase):
         self.assertNotIn("db.internal", response.content.decode())
 
     def test_anonymous_requests_are_turned_away(self):
+        """Anonymous requests are turned away."""
         response = Client().get(reverse("users:social_providers_api"))
 
         self.assertEqual(response.status_code, 302)

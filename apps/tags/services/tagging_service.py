@@ -7,7 +7,12 @@ from typing import Any
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
+from django.db.models import F
+from django.db.models.functions import Greatest
 from django.utils.text import slugify
+
+from apps.tags.models import Tag
+from apps.tags.models_tagged_item import TaggedItem
 
 
 class TaggingService:
@@ -32,11 +37,13 @@ class TaggingService:
 
     def __init__(self):
         """Initialize the service with required models"""
-        from apps.tags.models import Tag
-        from apps.tags.models_tagged_item import TaggedItem
+        self.tag_model = Tag
+        self.tagged_item_model = TaggedItem
 
-        self.Tag = Tag
-        self.TaggedItem = TaggedItem
+    @staticmethod
+    def _object_id(obj: Any) -> str:
+        """Store every Django primary key as the same string representation."""
+        return str(obj.pk)
 
     @transaction.atomic
     def tag_object(self, obj: Any, tag_name: str, created_by: Any | None = None):
@@ -55,7 +62,7 @@ class TaggingService:
             >>> service.tag_object(my_post, "django", created_by=request.user)
         """
         # Get or create the tag
-        tag, _ = self.Tag.objects.get_or_create(
+        tag, _ = self.tag_model.objects.get_or_create(
             name=tag_name.strip(), defaults={"slug": self._slugify_tag(tag_name)}
         )
 
@@ -63,18 +70,18 @@ class TaggingService:
         content_type = ContentType.objects.get_for_model(obj)
 
         # Create or get the tagging relationship
-        tagged_item, created = self.TaggedItem.objects.get_or_create(
+        tagged_item, created = self.tagged_item_model.objects.get_or_create(
             tag=tag,
             content_type=content_type,
-            object_id=obj.pk,
+            object_id=self._object_id(obj),
             defaults={"created_by": created_by},
         )
 
         # Update the tag's usage_count if a new TaggedItem was created
         if created:
-            from django.db.models import F
-
-            self.Tag.objects.filter(pk=tag.pk).update(usage_count=F("usage_count") + 1)
+            self.tag_model.objects.filter(pk=tag.pk).update(
+                usage_count=F("usage_count") + 1
+            )
             tag.refresh_from_db()
 
         return tagged_item
@@ -94,24 +101,21 @@ class TaggingService:
             >>> service.untag_object(my_post, "obsolete-tag")
         """
         try:
-            tag = self.Tag.objects.get(name=tag_name.strip())
+            tag = self.tag_model.objects.get(name=tag_name.strip())
             content_type = ContentType.objects.get_for_model(obj)
 
-            deleted_count, _ = self.TaggedItem.objects.filter(
-                tag=tag, content_type=content_type, object_id=obj.pk
+            deleted_count, _ = self.tagged_item_model.objects.filter(
+                tag=tag, content_type=content_type, object_id=self._object_id(obj)
             ).delete()
 
             # Update the tag's usage_count if items were deleted
             if deleted_count > 0:
-                from django.db.models import F
-                from django.db.models.functions import Greatest
-
-                self.Tag.objects.filter(pk=tag.pk).update(
+                self.tag_model.objects.filter(pk=tag.pk).update(
                     usage_count=Greatest(F("usage_count") - deleted_count, 0)
                 )
 
             return deleted_count > 0
-        except self.Tag.DoesNotExist:
+        except self.tag_model.DoesNotExist:
             return False
 
     def clear_all_tags(self, obj: Any) -> int:
@@ -125,8 +129,8 @@ class TaggingService:
             Number of tags removed
         """
         content_type = ContentType.objects.get_for_model(obj)
-        deleted_count, _ = self.TaggedItem.objects.filter(
-            content_type=content_type, object_id=obj.pk
+        deleted_count, _ = self.tagged_item_model.objects.filter(
+            content_type=content_type, object_id=self._object_id(obj)
         ).delete()
 
         return deleted_count
@@ -148,8 +152,9 @@ class TaggingService:
         """
         content_type = ContentType.objects.get_for_model(obj)
 
-        return self.Tag.objects.filter(
-            tagged_items__content_type=content_type, tagged_items__object_id=obj.pk
+        return self.tag_model.objects.filter(
+            tagged_items__content_type=content_type,
+            tagged_items__object_id=self._object_id(obj),
         ).distinct()
 
     def get_objects_for_tag(
@@ -173,11 +178,11 @@ class TaggingService:
             >>> objects = service.get_objects_for_tag("featured")
         """
         try:
-            tag = self.Tag.objects.get(name=tag_name.strip())
-        except self.Tag.DoesNotExist:
+            tag = self.tag_model.objects.get(name=tag_name.strip())
+        except self.tag_model.DoesNotExist:
             return []
 
-        tagged_items = self.TaggedItem.objects.filter(tag=tag).select_related(
+        tagged_items = self.tagged_item_model.objects.filter(tag=tag).select_related(
             "content_type"
         )
 
@@ -269,7 +274,7 @@ class TaggingService:
             >>> # Get 5 most popular tags for blog posts
             >>> popular_blog = service.get_popular_tags(5, Post)
         """
-        queryset = self.Tag.objects.annotate(
+        queryset = self.tag_model.objects.annotate(
             computed_usage_count=models.Count("tagged_items")
         )
 
@@ -295,16 +300,16 @@ class TaggingService:
             >>> related = service.get_related_tags("python", 5)
         """
         try:
-            tag = self.Tag.objects.get(name=tag_name.strip())
-        except self.Tag.DoesNotExist:
-            return self.Tag.objects.none()
+            tag = self.tag_model.objects.get(name=tag_name.strip())
+        except self.tag_model.DoesNotExist:
+            return self.tag_model.objects.none()
 
         # Get objects tagged with this tag
-        tagged_items = self.TaggedItem.objects.filter(tag=tag)
+        tagged_items = self.tagged_item_model.objects.filter(tag=tag)
 
         # Get other tags on those same objects
         related_tag_ids = (
-            self.TaggedItem.objects.filter(
+            self.tagged_item_model.objects.filter(
                 content_type__in=tagged_items.values("content_type"),
                 object_id__in=tagged_items.values("object_id"),
             )
@@ -315,7 +320,7 @@ class TaggingService:
             .values_list("tag", flat=True)
         )
 
-        return self.Tag.objects.filter(id__in=related_tag_ids)
+        return self.tag_model.objects.filter(id__in=related_tag_ids)
 
     def search_tags(self, query: str, limit: int = 10):
         """
@@ -328,7 +333,7 @@ class TaggingService:
         Returns:
             QuerySet of matching Tag objects
         """
-        return self.Tag.objects.filter(name__icontains=query.strip())[:limit]
+        return self.tag_model.objects.filter(name__icontains=query.strip())[:limit]
 
     @staticmethod
     def _slugify_tag(tag_name: str) -> str:
@@ -354,7 +359,7 @@ class TaggingService:
             ...     print(f"{item['tag']}: {item['weight']}")
         """
         # Build base queryset
-        queryset = self.Tag.objects.all()
+        queryset = self.tag_model.objects.all()
 
         # Apply model filter first, then annotate with distinct count
         if model_class:

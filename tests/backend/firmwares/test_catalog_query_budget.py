@@ -32,6 +32,8 @@ PAGES = {
 
 
 class Context:
+    """Context used by these tests."""
+
     slug = "budget-brand"
     chipset_slug = "budget-soc"
     model_slug = "budget-model-0"
@@ -68,6 +70,7 @@ def grow(count: int, start: int = 0) -> None:
 
 
 def query_count(url: str) -> int:
+    """Return query count."""
     client = Client()
     client.get(url)  # warm the shared caches (settings, content types)
     with CaptureQueriesContext(connection) as queries:
@@ -79,6 +82,7 @@ def query_count(url: str) -> int:
 @pytest.mark.django_db
 @pytest.mark.parametrize("page", sorted(PAGES))
 def test_the_query_count_does_not_grow_with_the_catalogue(page):
+    """The query count does not grow with the catalogue."""
     grow(3)
     Model.objects.update(chipset_ref=Chipset.objects.get(slug=Context.chipset_slug))
     url = PAGES[page](Context)

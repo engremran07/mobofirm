@@ -1,4 +1,5 @@
-"""No browser-native dialogs anywhere: every dialog is app-owned (docs/05-frontend/dialogs.md).
+"""No browser-native dialogs anywhere: every dialog is app-owned
+(docs/05-frontend/dialogs.md).
 
 The documented exception is one ``beforeunload`` listener per shell, because browsers
 do not allow custom UI when a tab closes or refreshes: the public site's is in
@@ -38,6 +39,7 @@ ONBEFOREUNLOAD = re.compile(r"onbeforeunload", re.IGNORECASE)
 
 
 def source_files(*suffixes: str) -> Iterator[Path]:
+    """Return source files."""
     for base in ("frontend/src", "templates", "apps"):
         for path in (ROOT / base).rglob("*"):
             if (
@@ -49,7 +51,9 @@ def source_files(*suffixes: str) -> Iterator[Path]:
 
 
 def violations_in(text: str, *, markup: bool, router: bool = False) -> list[str]:
-    """Every forbidden native-dialog pattern in ``text`` (``router``: it handles hx-confirm)."""
+    """Every forbidden native-dialog pattern in ``text`` (``router``: it handles
+    hx-confirm).
+    """
     found: list[str] = []
     if markup:
         scripts = " ".join(SCRIPT_BLOCK.findall(text))
@@ -74,6 +78,7 @@ def violations_in(text: str, *, markup: bool, router: bool = False) -> list[str]
 
 
 def scan() -> list[str]:
+    """Return scan."""
     offenders: list[str] = []
     for path in source_files(".js", ".mjs"):
         is_router = path.relative_to(ROOT) == HX_CONFIRM_ROUTER
@@ -91,11 +96,13 @@ def scan() -> list[str]:
 
 
 def test_no_native_dialogs_in_frontend_templates_or_apps():
+    """No native dialogs in frontend templates or apps."""
     offenders = scan()
     assert not offenders, "Native browser dialogs found:\n" + "\n".join(offenders)
 
 
 def test_one_documented_beforeunload_fallback_per_shell():
+    """One documented beforeunload fallback per shell."""
     listeners = sorted(
         path.relative_to(ROOT)
         for path in source_files(".js", ".mjs", ".html", ".htm", ".py")
@@ -105,6 +112,7 @@ def test_one_documented_beforeunload_fallback_per_shell():
 
 
 def test_the_scanner_catches_each_forbidden_pattern():
+    """The scanner catches each forbidden pattern."""
     assert violations_in("if (confirm('Sure?')) go();", markup=False)
     assert violations_in("window.alert('x')", markup=False)
     assert violations_in("const a = prompt ('x')", markup=False)
@@ -116,6 +124,7 @@ def test_the_scanner_catches_each_forbidden_pattern():
 
 
 def test_the_scanner_allows_the_app_dialog_api():
+    """The scanner allows the app dialog API."""
     assert not violations_in(
         "const ok = await Dialogs.confirm({ title: 'Sure?' });", markup=False
     )

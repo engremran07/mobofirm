@@ -33,6 +33,7 @@ from apps.core.admin_base import (
 )
 from apps.core.admin_filters import ChoicesDropdownFilter, RangeDateTimeFilter
 from apps.core.admin_forms import BaseDialogForm
+from apps.core.permissions import user_has_perm
 
 from . import ledger
 from .crawler import CrawlUnavailable, run_crawl
@@ -123,12 +124,18 @@ class SeoReadOnlyAdmin(NoAddModelAdmin):
     ) -> bool:
         return False
 
+    def has_delete_permission(
+        self, request: HttpRequest, obj: models.Model | None = None
+    ) -> bool:
+        return False
+
 
 @register(SEOModel)
 class SEOModelAdmin(ModelAdmin):
     list_display = ("content_type", "object_id", "locked", "is_generated", "updated_at")
     list_filter = ("locked", "is_generated", ("updated_at", RangeDateTimeFilter))
     search_fields = ("object_id",)
+    readonly_fields = ("created_by", "updated_by", "deleted_by")
 
 
 @register(Metadata)
@@ -352,7 +359,7 @@ class CrawlRunAdmin(SeoReadOnlyAdmin):
     def has_crawl_permission(
         self, request: HttpRequest, _obj: object | None = None
     ) -> bool:
-        return request.user.has_perm("seo.run_crawl")
+        return user_has_perm(request.user, "seo.run_crawl")
 
     @display(description=_("Status"), ordering="status", label=BADGE_SEO)
     def status_badge(self, obj: CrawlRun) -> str:
@@ -453,7 +460,7 @@ class IssueAdmin(SeoReadOnlyAdmin):
     def has_manage_permission(
         self, request: HttpRequest, _obj: object | None = None
     ) -> bool:
-        return request.user.has_perm("seo.change_issue")
+        return user_has_perm(request.user, "seo.change_issue")
 
     @display(description=_("Severity"), ordering="severity", label=BADGE_SEO)
     def severity_badge(self, obj: Issue) -> str:
@@ -584,12 +591,12 @@ class ChangeLedgerAdmin(SeoReadOnlyAdmin):
     def has_approve_permission(
         self, request: HttpRequest, _obj: object | None = None
     ) -> bool:
-        return request.user.has_perm("seo.approve_changeledger")
+        return user_has_perm(request.user, "seo.approve_changeledger")
 
     def has_rollback_permission(
         self, request: HttpRequest, _obj: object | None = None
     ) -> bool:
-        return request.user.has_perm("seo.rollback_changeledger")
+        return user_has_perm(request.user, "seo.rollback_changeledger")
 
     @display(description=_("Status"), ordering="status", label=BADGE_SEO)
     def status_badge(self, obj: ChangeLedger) -> str:
@@ -707,7 +714,7 @@ class SEOJobAdmin(SeoReadOnlyAdmin):
     def has_manage_permission(
         self, request: HttpRequest, _obj: object | None = None
     ) -> bool:
-        return request.user.has_perm("seo.change_seojob")
+        return user_has_perm(request.user, "seo.change_seojob")
 
     @display(description=_("Status"), ordering="status", label=BADGE_SEO)
     def status_badge(self, obj: SEOJob) -> str:

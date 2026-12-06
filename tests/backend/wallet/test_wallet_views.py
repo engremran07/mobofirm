@@ -26,6 +26,7 @@ PAGES = (
 
 
 def signed_in(user: Any) -> Client:
+    """Return signed in."""
     client = Client()
     client.force_login(user)
     return client
@@ -33,6 +34,7 @@ def signed_in(user: Any) -> Client:
 
 @pytest.mark.parametrize("name", PAGES)
 def test_pages_require_sign_in(client: Client, name: str) -> None:
+    """Pages require sign in."""
     response = client.get(reverse(name))
 
     assert response.status_code == 302
@@ -41,6 +43,7 @@ def test_pages_require_sign_in(client: Client, name: str) -> None:
 
 @pytest.mark.parametrize("name", PAGES)
 def test_signed_in_users_can_open_every_page(user: Any, name: str) -> None:
+    """Signed in users can open every page."""
     response = signed_in(user).get(reverse(name))
 
     assert response.status_code == 200
@@ -53,6 +56,7 @@ def test_signed_in_users_can_open_every_page(user: Any, name: str) -> None:
 
 
 def test_dashboard_shows_balance_and_recent_activity(user: Any) -> None:
+    """Dashboard shows balance and recent activity."""
     services.credit(user, 120, reason=LedgerReason.TOPUP, key="seed")
     services.lock_escrow(user, 20, key="hold:1")
 
@@ -64,6 +68,7 @@ def test_dashboard_shows_balance_and_recent_activity(user: Any) -> None:
 
 
 def test_ledger_only_shows_the_users_own_entries(user: Any, other: Any) -> None:
+    """Ledger only shows the users own entries."""
     services.credit(user, 11, reason=LedgerReason.TOPUP, key="mine")
     services.credit(other, 987, reason=LedgerReason.TOPUP, key="theirs")
 
@@ -74,6 +79,7 @@ def test_ledger_only_shows_the_users_own_entries(user: Any, other: Any) -> None:
 
 
 def test_ledger_filters_and_paginates(user: Any) -> None:
+    """Ledger filters and paginates."""
     for number in range(25):
         services.credit(user, 1, reason=LedgerReason.TOPUP, key=f"c:{number}")
     services.debit(user, 3, reason=LedgerReason.SPEND, key="d:1")
@@ -89,6 +95,7 @@ def test_ledger_filters_and_paginates(user: Any) -> None:
 
 
 def test_ledger_htmx_request_returns_only_the_results_partial(user: Any) -> None:
+    """Ledger HTMX request returns only the results partial."""
     services.credit(user, 5, reason=LedgerReason.TOPUP, key="x")
 
     response = signed_in(user).get(reverse("wallet:ledger"), HTTP_HX_REQUEST="true")
@@ -100,6 +107,7 @@ def test_ledger_htmx_request_returns_only_the_results_partial(user: Any) -> None
 def test_earn_page_lists_live_rules_and_hides_disabled_ones(
     user: Any, rule: Any
 ) -> None:
+    """Earn page lists live rules and hides disabled ones."""
     client = signed_in(user)
     assert b"Test contribution" in client.get(reverse("wallet:earn")).content
 
@@ -109,6 +117,7 @@ def test_earn_page_lists_live_rules_and_hides_disabled_ones(
 
 
 def test_registered_earn_methods_link_to_their_owner_routes(user: Any) -> None:
+    """Registered earn methods link to their owner routes."""
     services.sync_registry()
 
     response = signed_in(user).get(reverse("wallet:earn"))
@@ -120,6 +129,7 @@ def test_registered_earn_methods_link_to_their_owner_routes(user: Any) -> None:
 
 
 def test_spend_page_lists_enabled_prices(user: Any) -> None:
+    """Spend page lists enabled prices."""
     services.sync_registry()
 
     html = signed_in(user).get(reverse("wallet:spend")).content.decode()
@@ -128,6 +138,7 @@ def test_spend_page_lists_enabled_prices(user: Any) -> None:
 
 
 def test_spend_methods_link_to_their_owner_routes(user: Any) -> None:
+    """Spend methods link to their owner routes."""
     services.sync_registry()
 
     response = signed_in(user).get(reverse("wallet:spend"))
@@ -144,6 +155,7 @@ def test_spend_methods_link_to_their_owner_routes(user: Any) -> None:
 
 
 def test_topup_post_creates_a_request_and_redirects(user: Any) -> None:
+    """Topup post creates a request and redirects."""
     client = signed_in(user)
 
     response = client.post(reverse("wallet:topup"), {"credits": "100"})
@@ -154,6 +166,7 @@ def test_topup_post_creates_a_request_and_redirects(user: Any) -> None:
 
 
 def test_topup_validation_errors_stay_on_the_form(user: Any) -> None:
+    """Topup validation errors stay on the form."""
     response = signed_in(user).post(reverse("wallet:topup"), {"credits": "1"})
 
     assert response.status_code == 200
@@ -162,6 +175,7 @@ def test_topup_validation_errors_stay_on_the_form(user: Any) -> None:
 
 
 def test_unverified_users_cannot_request_topups(make_user: Any) -> None:
+    """Unverified users cannot request topups."""
     unverified = make_user("unverified", verified=False)
 
     response = signed_in(unverified).post(reverse("wallet:topup"), {"credits": "100"})
@@ -171,6 +185,7 @@ def test_unverified_users_cannot_request_topups(make_user: Any) -> None:
 
 
 def test_unverified_users_cannot_cancel_topups_either(user: Any) -> None:
+    """Unverified users cannot cancel topups either."""
     pending = services.request_topup(user, 100)
     user.email_verified_at = None
     user.save(update_fields=["email_verified_at"])
@@ -183,6 +198,7 @@ def test_unverified_users_cannot_cancel_topups_either(user: Any) -> None:
 
 
 def test_topup_post_needs_the_csrf_token(user: Any) -> None:
+    """Topup post needs the CSRF token."""
     client = Client(enforce_csrf_checks=True)
     client.force_login(user)
 
@@ -192,6 +208,7 @@ def test_topup_post_needs_the_csrf_token(user: Any) -> None:
 def test_cancelling_your_own_topup_works_and_someone_elses_is_a_404(
     user: Any, other: Any
 ) -> None:
+    """Cancelling your own topup works and someone elses is a 404."""
     mine = services.request_topup(user, 100)
     theirs = services.request_topup(other, 100)
     client = signed_in(user)
@@ -211,6 +228,7 @@ def test_cancelling_your_own_topup_works_and_someone_elses_is_a_404(
 def test_payout_page_requests_a_payout_and_reports_the_withdrawable_limit(
     user: Any,
 ) -> None:
+    """Payout page requests a payout and reports the withdrawable limit."""
     services.credit(user, 600, reason=LedgerReason.EARNING, key="sale")
     client = signed_in(user)
 
@@ -229,6 +247,7 @@ def test_payout_page_requests_a_payout_and_reports_the_withdrawable_limit(
 
 
 def test_balance_chip_renders_for_signed_in_users_only(user: Any) -> None:
+    """Balance chip renders for signed in users only."""
     services.credit(user, 42, reason=LedgerReason.TOPUP, key="chip")
     template = Template("{% load wallet_tags %}{% wallet_balance_chip %}")
     request = RequestFactory().get("/")
@@ -245,6 +264,7 @@ def test_balance_chip_renders_for_signed_in_users_only(user: Any) -> None:
 
 
 def test_pages_return_404_when_the_registry_flag_is_off(user: Any) -> None:
+    """Pages return 404 when the registry flag is off."""
     from apps.core.models import AppRegistry
 
     app_registry = AppRegistry.get_solo()

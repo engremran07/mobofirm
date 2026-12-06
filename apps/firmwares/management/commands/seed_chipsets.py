@@ -10,10 +10,9 @@ from apps.firmwares.seeding import seed_reference_chipsets
 
 class Command(BaseCommand):
     help = (
-        "Create every Snapdragon, Dimensity, Helio, Kompanio, Exynos, Tensor, Kirin, "
-        "Unisoc, Spreadtrum, RDA, Rockchip, Allwinner and Apple SoC that is missing. "
-        "Idempotent and additive; chipset articles are not published here, they are "
-        "created by the automation when a model or firmware attaches to a chipset."
+        "Load the curated phone/tablet chipset reference set. Idempotent and additive; "
+        "chipset articles are not published here, they are created by the automation "
+        "when a model or firmware attaches to a chipset."
     )
 
     def add_arguments(self, parser):

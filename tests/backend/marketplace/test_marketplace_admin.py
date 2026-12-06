@@ -1,22 +1,26 @@
+"""Tests for marketplace admin."""
+
 from __future__ import annotations
 
 from decimal import Decimal
 
 from django.apps import apps as django_apps
 from django.contrib import admin
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 
 from apps.marketplace.models import Listing, SellerProfile, SellerVerification
+from apps.users.models import CustomUser
 
 DIALOG = {"_form_submitted": "on"}
 
 
 class MarketplaceAdminActionTests(TestCase):
+    """Marketplace admin action tests."""
+
     def setUp(self) -> None:
-        user_model = get_user_model()
+        user_model = CustomUser
         self.staff = user_model.objects.create_superuser(
             username="market-admin", email="market-admin@example.test"
         )
@@ -36,14 +40,17 @@ class MarketplaceAdminActionTests(TestCase):
         self.client.force_login(self.staff)
 
     def verification_url(self, name: str) -> str:
+        """Return verification URL."""
         return reverse(
             f"admin:marketplace_sellerverification_{name}", args=[self.verification.pk]
         )
 
     def listing_url(self, name: str) -> str:
+        """Return listing URL."""
         return reverse(f"admin:marketplace_listing_{name}", args=[self.listing.pk])
 
     def test_approving_a_verification_verifies_the_seller(self) -> None:
+        """Approving a verification verifies the seller."""
         opened = self.client.get(self.verification_url("approve_verification"))
         done = self.client.post(
             self.verification_url("approve_verification"),
@@ -60,6 +67,7 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertTrue(self.seller.verified)
 
     def test_rejecting_a_verification_requires_a_reason(self) -> None:
+        """Rejecting a verification requires a reason."""
         missing = self.client.post(self.verification_url("reject_verification"), DIALOG)
         self.assertNotIn("HX-Redirect", missing.headers)
         self.verification.refresh_from_db()
@@ -76,6 +84,7 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertFalse(self.seller.verified)
 
     def test_a_reviewed_verification_cannot_be_reviewed_again(self) -> None:
+        """A reviewed verification cannot be reviewed again."""
         self.client.post(self.verification_url("approve_verification"), DIALOG)
 
         self.client.post(
@@ -86,6 +95,7 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertEqual(self.verification.status, SellerVerification.Status.APPROVED)
 
     def test_listing_dialogs_record_the_reviewer_and_reason(self) -> None:
+        """Listing dialogs record the reviewer and reason."""
         self.client.post(
             self.listing_url("approve_listing"), {**DIALOG, "reason": "Fine"}
         )
@@ -96,6 +106,7 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertEqual(self.listing.review_reason, "Fine")
 
     def test_rejecting_a_listing_requires_a_reason(self) -> None:
+        """Rejecting a listing requires a reason."""
         missing = self.client.post(self.listing_url("reject_listing"), DIALOG)
         self.assertNotIn("HX-Redirect", missing.headers)
 
@@ -108,6 +119,7 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertEqual(self.listing.review_reason, "Off topic")
 
     def test_bulk_actions_review_every_selected_row(self) -> None:
+        """Bulk actions review every selected row."""
         self.client.post(
             reverse("admin:marketplace_sellerverification_changelist"),
             {"action": "approve", "_selected_action": [self.verification.pk]},
@@ -123,7 +135,8 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertEqual(self.listing.status, Listing.Status.REJECTED)
 
     def test_staff_without_change_permission_cannot_review(self) -> None:
-        viewer = get_user_model().objects.create_user(
+        """Staff without change permission cannot review."""
+        viewer = CustomUser.objects.create_user(
             username="market-viewer", email="market-viewer@example.test", is_staff=True
         )
         viewer.user_permissions.add(
@@ -145,6 +158,7 @@ class MarketplaceAdminActionTests(TestCase):
         self.assertEqual(self.listing.status, Listing.Status.PENDING)
 
     def test_every_marketplace_changelist_and_add_form_render(self) -> None:
+        """Every marketplace changelist and add form render."""
         request = RequestFactory().get("/")
         request.user = self.staff
         for model in django_apps.get_app_config("marketplace").get_models():

@@ -24,6 +24,8 @@ import { registerRewardedAds } from "./modules/rewarded-ads.js";
 import { initializeShare } from "./modules/share.js";
 import { initializeTheme } from "./modules/theme.js";
 import { initializeToasts } from "./modules/toasts.js";
+import { initializePwa } from "./modules/pwa.js";
+import { initializePageLoadMetric } from "./modules/page-load-metric.js";
 import { initializeUi } from "./modules/ui.js";
 import { registerMobileNav } from "./modules/mobile-nav.js";
 import { htmx, sanitizeSwapTasks } from "./shared/htmx.js";
@@ -69,10 +71,15 @@ initializeCommerce();
 initializeContent();
 initializeShare();
 initializeRequestLinks();
+initializePwa();
+initializePageLoadMetric();
 // Catalogue helpers (filter chips, variant filter, upload stepper) are fetched only on
 // the pages that render them.
 if (document.querySelector("[data-catalog-filters],[data-variant-scope]")) {
   import("./modules/catalog-filters.js").then((m) => m.initializeCatalogFilters());
+}
+if (document.querySelector("[data-download-countdown]")) {
+  import("./modules/download-countdown.js").then((m) => m.initializeDownloadCountdown());
 }
 if (document.querySelector("[data-upload-wizard]")) {
   import("./modules/catalog-wizard.js").then((m) => m.initializeCatalogWizard());

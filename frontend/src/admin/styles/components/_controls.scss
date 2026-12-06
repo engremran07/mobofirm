@@ -9,27 +9,51 @@
   // ---- Menu (popover, role=menu) -------------------------------------------------------
   [data-ui-popover] > .dropdown-menu,
   [data-ui-panel].dropdown-menu { display: none; }
+
   [data-ui-panel][data-ui-open].dropdown-menu {
     display: block;
     animation: c-pop var(--mf-duration-fast) var(--mf-ease-out);
   }
   [data-ui-panel][data-ui-open][data-ui-fixed] { z-index: 1040; }
+
   .dropdown-item[data-active],
   .dropdown-item:hover { background: var(--mf-hover); }
-  .dropdown-item[data-selected] { color: var(--mf-accent-strong); background: var(--mf-accent-soft); }
-  .dropdown-item[data-disabled] { color: var(--mf-text-muted); pointer-events: none; }
-  .dropdown-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--mf-focus); }
+
+  .dropdown-item[data-selected] {
+    color: var(--mf-accent-strong);
+    background: var(--mf-accent-soft);
+  }
+
+  .dropdown-item[data-disabled] {
+    color: var(--mf-text-muted);
+    pointer-events: none;
+  }
+
+  .dropdown-item:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--mf-focus);
+  }
 
   // ---- Select (listbox over a native select) -------------------------------------------
-  .c-select { position: relative; display: inline-block; }
+  .c-select {
+    position: relative;
+    display: inline-block;
+  }
   .c-select > select { min-block-size: var(--mf-control-h-sm); }
   .c-select__btn { display: none; }
-  .c-select__value { min-inline-size: 7rem; text-align: start; white-space: nowrap; }
-  .c-select[data-empty] .c-select__value { color: var(--mf-text-muted); }
-  .c-select[data-open] .c-select__btn { border-color: var(--mf-accent); }
+
+  .c-select__value {
+    min-inline-size: 7rem;
+    text-align: start;
+    white-space: nowrap;
+  }
 
   // With scripting on, the button is the control and the native select is only the value holder.
   .js .c-select__btn { display: inline-flex; }
+
+  .c-select[data-empty] .c-select__value { color: var(--mf-text-muted); }
+  .c-select[data-open] .c-select__btn { border-color: var(--mf-accent); }
+
   .js .c-select > select {
     position: absolute;
     inline-size: 1px;
@@ -51,8 +75,19 @@
   }
 
   // ---- Switch ----------------------------------------------------------------------------
-  .c-switch { display: inline-flex; align-items: center; gap: var(--mf-space-3); cursor: pointer; }
-  .c-switch__input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+  .c-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mf-space-3);
+    cursor: pointer;
+  }
+
+  .c-switch__input {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    opacity: 0;
+  }
 
   .c-switch__track {
     position: relative;
@@ -78,13 +113,25 @@
   }
 
   .c-switch__input:checked + .c-switch__track,
-  .c-switch__input[data-checked] + .c-switch__track { background: var(--mf-accent-soft); border-color: var(--mf-accent); }
+  .c-switch__input[data-checked] + .c-switch__track {
+    background: var(--mf-accent-soft);
+    border-color: var(--mf-accent);
+  }
+
   .c-switch__input:checked + .c-switch__track .c-switch__thumb,
-  .c-switch__input[data-checked] + .c-switch__track .c-switch__thumb { background: var(--mf-accent-strong); transform: translate(1.0625rem, -50%); }
+  .c-switch__input[data-checked] + .c-switch__track .c-switch__thumb {
+    background: var(--mf-accent-strong);
+    transform: translate(1.0625rem, -50%);
+  }
+
   [dir="rtl"] .c-switch__input:checked + .c-switch__track .c-switch__thumb,
   [dir="rtl"] .c-switch__input[data-checked] + .c-switch__track .c-switch__thumb { transform: translate(-1.0625rem, -50%); }
   .c-switch__input[data-focus] + .c-switch__track { box-shadow: var(--mf-focus-ring); }
-  .c-switch__input[data-disabled] + .c-switch__track { opacity: 0.6; cursor: not-allowed; }
+
+  .c-switch__input[data-disabled] + .c-switch__track {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
   .c-switch__label { font-size: var(--mf-fs-sm); }
 
   // Self-contained switch: the checkbox itself (role=switch) drawn as a track and thumb, so a form field or a
@@ -116,18 +163,42 @@
     }
 
     &:checked,
-    &[data-checked] { background: var(--mf-accent-soft); border-color: var(--mf-accent); }
+    &[data-checked] {
+      background: var(--mf-accent-soft);
+      border-color: var(--mf-accent);
+    }
+
     &:checked::after,
-    &[data-checked]::after { background: var(--mf-accent-strong); transform: translate(1.0625rem, -50%); }
-    &:focus-visible { outline: none; box-shadow: var(--mf-focus-ring); }
-    &:disabled { opacity: 0.6; cursor: not-allowed; }
+    &[data-checked]::after {
+      background: var(--mf-accent-strong);
+      transform: translate(1.0625rem, -50%);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--mf-focus-ring);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
   }
 
   [dir="rtl"] .c-switch-input:checked::after,
   [dir="rtl"] .c-switch-input[data-checked]::after { transform: translate(-1.0625rem, -50%); }
 
-  .c-switch-row { display: flex; align-items: center; gap: var(--mf-space-3); }
-  .c-switch-row__label { margin: 0; font-size: var(--mf-fs-sm); cursor: pointer; }
+  .c-switch-row {
+    display: flex;
+    align-items: center;
+    gap: var(--mf-space-3);
+  }
+
+  .c-switch-row__label {
+    margin: 0;
+    font-size: var(--mf-fs-sm);
+    cursor: pointer;
+  }
 
   // ---- Radio group (segmented) -----------------------------------------------------------
   .c-radiogroup {
@@ -153,17 +224,49 @@
     cursor: pointer;
 
     &:hover { color: var(--mf-text); }
-    &[data-selected] { color: var(--mf-accent-strong); background: var(--mf-surface-raised); box-shadow: var(--mf-elev-1); }
-    &[data-disabled] { opacity: 0.55; cursor: not-allowed; }
-    &:focus-visible { outline: none; box-shadow: var(--mf-focus-ring); }
+
+    &[data-selected] {
+      color: var(--mf-accent-strong);
+      background: var(--mf-surface-raised);
+      box-shadow: var(--mf-elev-1);
+    }
+
+    &[data-disabled] {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--mf-focus-ring);
+    }
   }
 
   // Native radios behind the segments: hidden visually, still the value and the keyboard model.
-  .c-radiogroup__option { position: relative; display: inline-flex; }
-  .c-radiogroup__input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-  .c-radiogroup__input:checked + .c-radiogroup__item { color: var(--mf-accent-strong); background: var(--mf-surface-raised); box-shadow: var(--mf-elev-1); }
+  .c-radiogroup__option {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .c-radiogroup__input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .c-radiogroup__input:checked + .c-radiogroup__item {
+    color: var(--mf-accent-strong);
+    background: var(--mf-surface-raised);
+    box-shadow: var(--mf-elev-1);
+  }
   .c-radiogroup__input:focus-visible + .c-radiogroup__item { box-shadow: var(--mf-focus-ring); }
-  .c-radiogroup__input:disabled + .c-radiogroup__item { opacity: 0.55; cursor: not-allowed; }
+
+  .c-radiogroup__input:disabled + .c-radiogroup__item {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 
   // ---- Native dialog / offcanvas ----------------------------------------------------------
   .c-dialog-native {
@@ -190,8 +293,28 @@
   }
 
   .c-dialog-native--danger { border-color: var(--mf-danger); }
-  .c-dialog-native__head { display: flex; align-items: center; justify-content: space-between; gap: var(--mf-space-3); padding: var(--mf-space-4) var(--mf-space-5); border-block-end: 1px solid var(--mf-border-soft); }
-  .c-dialog-native__title { margin: 0; font-size: var(--mf-fs-lg); }
+
+  .c-dialog-native__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mf-space-3);
+    padding: var(--mf-space-4) var(--mf-space-5);
+    border-block-end: 1px solid var(--mf-border-soft);
+  }
+
+  .c-dialog-native__title {
+    margin: 0;
+    font-size: var(--mf-fs-lg);
+  }
   .c-dialog-native__body { padding: var(--mf-space-4) var(--mf-space-5); }
-  .c-dialog-native__foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--mf-space-2); padding: var(--mf-space-3) var(--mf-space-5) var(--mf-space-4); border-block-start: 1px solid var(--mf-border-soft); }
+
+  .c-dialog-native__foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--mf-space-2);
+    padding: var(--mf-space-3) var(--mf-space-5) var(--mf-space-4);
+    border-block-start: 1px solid var(--mf-border-soft);
+  }
 }

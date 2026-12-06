@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from django.conf import settings
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
@@ -43,8 +44,12 @@ from .models import (
     OtherFirmware,
     PendingFirmware,
     ReadbackFirmware,
+    TrustedTester,
     UnclassifiedFirmware,
     Variant,
+    VerificationCredit,
+    VerificationReport,
+    is_verified_file_size,
 )
 from .notifications import notify_users
 from .package_formats import device_format_error
@@ -106,6 +111,7 @@ SUBTYPE_CATEGORIES = {"engineering", "modified", "other"}
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 CHUNK_SIZE = 1024 * 1024
 MAX_NOTES_LENGTH = 2000
+MAX_ARCHIVE_PASSWORD_LENGTH = 256
 REVIEW_PERMISSION = "firmwares.change_pendingfirmware"
 
 
@@ -259,6 +265,10 @@ def handle_upload(
     release_info: dict[str, str] | None = None,
 ):
     """Stage an uploaded file, hash it, and create its pending record."""
+    if password is not None and (
+        not isinstance(password, str) or len(password) > MAX_ARCHIVE_PASSWORD_LENGTH
+    ):
+        raise FirmwareUploadError("Archive passwords must be 256 characters or fewer.")
     if package_format not in FirmwarePackageFormat.values:
         raise ValueError("Unsupported firmware package format.")
     _require_device_format(
@@ -294,7 +304,7 @@ def handle_upload(
                     )
                 digest.update(chunk)
                 handle.write(chunk)
-        if written == 0:
+        if not written:
             raise FirmwareUploadError("The uploaded file is empty.")
         password_token = (
             encrypt_password(password) if (is_password_protected and password) else ""
@@ -331,7 +341,7 @@ def submit_external_firmware(
     uploaded_variant=None,
     package_format: str = FirmwarePackageFormat.UNKNOWN,
     extra_info: str | None = None,
-    file_size: int | None = None,
+    file_size: int,
     file_hash: str = "",
     access_tier: str = AccessTier.FREE,
     proposed_price: Any = None,
@@ -354,8 +364,10 @@ def submit_external_firmware(
     clean_hash = (file_hash or "").strip().lower()
     if clean_hash and not SHA256_PATTERN.match(clean_hash):
         raise FirmwareUploadError("file_hash must be a SHA-256 hex digest.")
-    if file_size is not None and file_size < 0:
-        raise FirmwareUploadError("file_size must not be negative.")
+    if not is_verified_file_size(file_size):
+        raise FirmwareUploadError(
+            "Enter the verified firmware file size in bytes (greater than zero)."
+        )
     with transaction.atomic():
         existing = (
             PendingFirmware.objects.select_for_update()
@@ -367,6 +379,13 @@ def submit_external_firmware(
             .first()
         )
         if existing is not None:
+            if existing.file_size is None:
+                existing.file_size = file_size
+                existing.save(update_fields=["file_size"])
+            elif existing.file_size != file_size:
+                raise FirmwareUploadError(
+                    "This link is already pending with a different file size."
+                )
             return existing
         return PendingFirmware.objects.create(
             original_file_name=safe_name,
@@ -549,6 +568,14 @@ def approve_pending_firmware(
             raise ValidationError("This upload was approved but has no routed record.")
         if locked.admin_decision != "pending":
             raise ValidationError("This upload is no longer pending review.")
+        if locked.source_type == FirmwareSourceType.EXTERNAL and (
+            not isinstance(locked.file_size, int)
+            or isinstance(locked.file_size, bool)
+            or locked.file_size <= 0
+        ):
+            raise ValidationError(
+                {"file_size": "A verified positive file size is required to approve."}
+            )
 
         final_tier, final_price = _review_tier(
             locked, admin_user, access_tier, approved_price
@@ -643,7 +670,7 @@ def approve_pending_firmware(
             elif not final_path.is_file():
                 raise ValidationError("The staged firmware file is missing.")
             base_kwargs["stored_file_path"] = str(final_path)
-            if not base_kwargs["file_hash"] or base_kwargs["file_size"] is None:
+            if not base_kwargs["file_hash"] or not base_kwargs["file_size"]:
                 size, digest = _hash_file(final_path)
                 base_kwargs["file_size"], base_kwargs["file_hash"] = size, digest
 
@@ -654,6 +681,14 @@ def approve_pending_firmware(
         if final_category == "unclassified":
             extra["reason"] = (unclassified_reason or "unclassified")[:128]
         try:
+            if (
+                not isinstance(base_kwargs["file_size"], int)
+                or isinstance(base_kwargs["file_size"], bool)
+                or base_kwargs["file_size"] <= 0
+            ):
+                raise ValidationError(
+                    {"file_size": "A positive file size is required to approve."}
+                )
             with transaction.atomic():
                 record = model_class.objects.create(**base_kwargs, **extra)
             locked.admin_decision = "approved"
@@ -816,3 +851,166 @@ def moderate_and_route(
     if decision == "rejected":
         return reject_pending_firmware(pf, admin_user, notes=notes)
     raise ValidationError("Decision must be approved or rejected.")
+
+
+def submit_verification_report(
+    *,
+    firmware: BaseFirmware,
+    contributor,
+    verdict: str,
+    method: str,
+    details: str,
+) -> VerificationReport:
+    """Create one bounded member report for an active, staff-approved firmware."""
+    if not getattr(contributor, "is_authenticated", False):
+        raise PermissionDenied("Sign in before submitting firmware test feedback.")
+    if not getattr(contributor, "email_verified_at", None):
+        raise PermissionDenied("Verify your email before submitting test feedback.")
+    if not isinstance(firmware, BaseFirmware) or not (
+        firmware.is_active and firmware.is_verified
+    ):
+        raise FirmwareUploadError("Only public, staff-approved firmware can be tested.")
+    if firmware.uploader_id == contributor.pk:
+        raise FirmwareUploadError(
+            "You cannot earn rewards for testing your own upload."
+        )
+    if verdict not in VerificationReport.Verdict.values:
+        raise FirmwareUploadError("Choose a supported test outcome.")
+    if method not in VerificationReport.TestMethod.values:
+        raise FirmwareUploadError("Choose a supported test method.")
+    clean_details = details.strip()
+    if len(clean_details) < 10 or len(clean_details) > 2000:
+        raise FirmwareUploadError(
+            "Test feedback must be between 10 and 2,000 characters."
+        )
+
+    content_type = ContentType.objects.get_for_model(firmware, for_concrete_model=False)
+    tester = TrustedTester.objects.filter(user=contributor, is_active=True).first()
+    try:
+        with transaction.atomic():
+            return VerificationReport.objects.create(
+                firmware=(firmware if isinstance(firmware, OfficialFirmware) else None),
+                content_type=content_type,
+                object_id=firmware.pk,
+                contributor=contributor,
+                tester=tester,
+                verdict=verdict,
+                test_details={"method": method, "details": clean_details},
+            )
+    except IntegrityError as error:
+        if VerificationReport.objects.filter(
+            contributor=contributor,
+            content_type=content_type,
+            object_id=firmware.pk,
+            status=VerificationReport.Status.SUBMITTED,
+        ).exists():
+            raise FirmwareUploadError(
+                "You already have test feedback awaiting review for this firmware."
+            ) from error
+        raise
+
+
+def decide_verification_report(
+    report_id,
+    reviewer,
+    *,
+    decision: str,
+    notes: str = "",
+) -> VerificationReport:
+    """Publish or reject a member test report and award eligible rewards once."""
+    if not getattr(reviewer, "is_staff", False) or not reviewer.has_perm(
+        "firmwares.change_verificationreport"
+    ):
+        raise PermissionDenied("You may not review firmware test feedback.")
+    if decision not in {
+        VerificationReport.Status.PUBLISHED,
+        VerificationReport.Status.REJECTED,
+    }:
+        raise ValidationError("Choose publish or reject.")
+    clean_notes = _clean_notes(
+        notes, required=decision == VerificationReport.Status.REJECTED
+    )
+
+    with transaction.atomic():
+        report = (
+            VerificationReport.objects.select_for_update()
+            .select_related("firmware", "contributor", "tester__user", "content_type")
+            .get(pk=report_id)
+        )
+        if report.status == decision:
+            return report
+        if report.status != VerificationReport.Status.SUBMITTED:
+            raise ValidationError("Only submitted test feedback can be reviewed.")
+        target = report.firmware_target or report.firmware
+        if target is None or not (target.is_active and target.is_verified):
+            raise ValidationError(
+                "The firmware is no longer publicly available for review."
+            )
+
+        report.status = decision
+        report.reviewed_by = reviewer
+        report.reviewed_at = timezone.now()
+        report.review_notes = clean_notes
+        report.save(
+            update_fields=[
+                "status",
+                "reviewed_by",
+                "reviewed_at",
+                "review_notes",
+                "updated_at",
+            ]
+        )
+
+        if decision == VerificationReport.Status.PUBLISHED:
+            contributor = report.contributor
+            tester = report.tester
+            if contributor is None and tester is not None:
+                contributor = tester.user
+            if contributor is not None:
+                target_type = report.content_type or ContentType.objects.get_for_model(
+                    target, for_concrete_model=False
+                )
+                target_reference = (
+                    f"{target_type.app_label}.{target_type.model}:{target.pk}"
+                )
+                from apps.wallet.api import grant_reward
+
+                entry = grant_reward(
+                    contributor,
+                    "firmware.test_feedback_approved",
+                    key=(f"firmware.test_feedback:{contributor.pk}:{target_reference}"),
+                    reference=target_reference,
+                    context={
+                        "report_id": report.pk,
+                        "firmware_id": str(target.pk),
+                    },
+                )
+                if entry is not None:
+                    VerificationCredit.objects.get_or_create(
+                        user=contributor,
+                        content_type=target_type,
+                        object_id=target.pk,
+                        defaults={
+                            "firmware": (
+                                target if isinstance(target, OfficialFirmware) else None
+                            ),
+                            "report": report,
+                            "credits_earned": entry.amount,
+                        },
+                    )
+
+                from apps.core.events.bus import event_bus
+
+                event_bus.publish_on_commit(
+                    "gamification.award_xp",
+                    {
+                        "user_id": contributor.pk,
+                        "event_key": "firmware.test_feedback_reviewed",
+                        "key": (
+                            f"firmware.test_feedback_reviewed:{contributor.pk}:"
+                            f"{target_reference}"
+                        ),
+                        "reference": target_reference,
+                    },
+                )
+    return report

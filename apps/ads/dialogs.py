@@ -14,13 +14,15 @@ from apps.ads.services import placement_manager, scanner
 from apps.ads.zones import DEVICE_CHOICES, ZONE_BY_CODE
 from apps.core.admin_dialogs import StaffDialogView
 from apps.core.dialogs import ConfirmDialogForm, DialogError, DialogForm
+from apps.core.permissions import user_has_perm, user_is_staff
 
 MANAGE = "ads.change_adplacement"
 
 
 def can_manage_placements(request: HttpRequest) -> bool:
+    """Return whether the signed-in staff member can change ad placements."""
     user = request.user
-    return bool(user.is_staff and user.has_perm(MANAGE))
+    return bool(user_is_staff(user) and user_has_perm(user, MANAGE))
 
 
 class PlaceAdForm(DialogForm):
@@ -149,6 +151,7 @@ class RemovePlacementDialog(StaffDialogView):
         return can_manage_placements(request)
 
     def get_placement(self) -> AdPlacement:
+        """Return the active placement addressed by the dialog URL."""
         return get_object_or_404(AdPlacement, pk=self.kwargs["pk"], is_deleted=False)
 
     def get_context_data(self, form: DialogForm) -> dict[str, Any]:
@@ -189,10 +192,12 @@ class ReviewDiscoveriesDialog(StaffDialogView):
         self.dialog_title = f"{verb} {count} suggestion{'s' if count != 1 else ''}?"
 
     def ids(self) -> list[int]:
+        """Return sorted, unique integer discovery IDs from the query string."""
         raw = self.request.GET.getlist("id")
         return sorted({int(value) for value in raw if value.isdecimal()})
 
     def pending(self) -> list[ScanDiscovery]:
+        """Return only the selected discoveries that are still pending."""
         return list(
             ScanDiscovery.objects.filter(pk__in=self.ids(), status="pending")
             .select_related("scan_result")

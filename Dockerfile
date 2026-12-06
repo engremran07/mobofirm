@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- Stage 1: build the Vite frontend (static/build) -----------------------
-FROM node:22.12-bookworm-slim AS frontend
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS frontend
 WORKDIR /build
 COPY package.json package-lock.json vite.config.js ./
 RUN npm ci
@@ -9,7 +9,7 @@ COPY frontend ./frontend
 RUN npm run build
 
 # ---- Stage 2: resolve and install Python dependencies from pyproject.toml --
-FROM python:3.12-slim-bookworm AS python-deps
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS python-deps
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
@@ -29,7 +29,7 @@ PY
 RUN pip install -r requirements.txt
 
 # ---- Stage 3: runtime -------------------------------------------------------
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 # Build metadata surfaced by app/version.py (/health/ready/, admin, footer); the
 # release version itself always comes from pyproject.toml, never from build args.
 ARG APP_GIT_SHA=""

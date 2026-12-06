@@ -56,10 +56,12 @@ def _step(offset: int = 0) -> int:
 
 @pytest.fixture(name="member")
 def member_fixture(django_user_model):
+    """Provide member."""
     return _member(django_user_model)
 
 
 def test_a_code_is_accepted_once_even_through_a_stale_instance(member):
+    """A code is accepted once even through a stale instance."""
     device, secret = _enrol(member)
     stale = MFADevice.objects.get(pk=device.pk)
     code = TOTPService.generate_current_code(secret)
@@ -72,6 +74,7 @@ def test_a_code_is_accepted_once_even_through_a_stale_instance(member):
 
 
 def test_an_older_step_inside_the_window_is_rejected_after_a_newer_one(member):
+    """An older step inside the window is rejected after a newer one."""
     device, secret = _enrol(member)
     newer = TOTPService.generate_current_code(secret, at_time=_step(1))
     older = TOTPService.generate_current_code(secret, at_time=_step(-1))
@@ -81,6 +84,7 @@ def test_an_older_step_inside_the_window_is_rejected_after_a_newer_one(member):
 
 
 def test_a_later_step_is_accepted_after_an_earlier_one(member):
+    """A later step is accepted after an earlier one."""
     device, secret = _enrol(member)
 
     assert device.verify_code(TOTPService.generate_current_code(secret)) is True
@@ -91,6 +95,7 @@ def test_a_later_step_is_accepted_after_an_earlier_one(member):
 
 
 def test_the_storage_step_survives_in_the_database(member):
+    """The storage step survives in the database."""
     device, secret = _enrol(member)
     code = TOTPService.generate_current_code(secret)
     assert verify_mfa_code(member, code) is True
@@ -100,6 +105,7 @@ def test_the_storage_step_survives_in_the_database(member):
 
 
 def test_a_recovery_code_cannot_be_spent_twice_through_a_stale_instance(member):
+    """A recovery code cannot be spent twice through a stale instance."""
     device = MFADevice.objects.create(
         user=member, device_type="backup", name="Recovery codes"
     )
@@ -113,6 +119,7 @@ def test_a_recovery_code_cannot_be_spent_twice_through_a_stale_instance(member):
 
 
 def test_the_sign_in_challenge_rejects_a_replayed_code(member):
+    """The sign in challenge rejects a replayed code."""
     _, secret = _enrol(member)
     code = TOTPService.generate_current_code(secret)
     first, second = Client(), Client()
@@ -132,6 +139,7 @@ def test_the_sign_in_challenge_rejects_a_replayed_code(member):
 
 
 def test_api_sign_in_rejects_a_replayed_code(member):
+    """API sign in rejects a replayed code."""
     _, secret = _enrol(member)
     code = TOTPService.generate_current_code(secret)
     payload = {"identifier": member.email, "password": PASSWORD, "totp_code": code}
@@ -144,6 +152,7 @@ def test_api_sign_in_rejects_a_replayed_code(member):
 
 
 def test_the_enrolment_code_cannot_be_reused_to_sign_in(member):
+    """The enrolment code cannot be reused to sign in."""
     client = Client()
     client.force_login(member)
     client.get(reverse("users:mfa_setup"))
@@ -161,11 +170,13 @@ def test_the_enrolment_code_cannot_be_reused_to_sign_in(member):
 
 @pytest.fixture(name="staff_member")
 def staff_member_fixture(django_user_model, settings):
+    """Provide staff member."""
     settings.STAFF_MFA_REQUIRED = True
     return _member(django_user_model, is_staff=True)
 
 
 def test_staff_cannot_disable_their_authenticator(staff_member):
+    """Staff cannot disable their authenticator."""
     _, secret = _enrol(staff_member)
     client = Client()
     client.force_login(staff_member)
@@ -183,6 +194,7 @@ def test_staff_cannot_disable_their_authenticator(staff_member):
 
 
 def test_staff_api_sign_in_requires_an_enrolled_authenticator(staff_member):
+    """Staff API sign in requires an enrolled authenticator."""
     response = APIClient().post(
         reverse("users:api_login"),
         {"identifier": staff_member.email, "password": PASSWORD},
@@ -194,6 +206,7 @@ def test_staff_api_sign_in_requires_an_enrolled_authenticator(staff_member):
 
 
 def test_staff_api_sign_in_needs_the_code_and_then_succeeds(staff_member):
+    """Staff API sign in needs the code and then succeeds."""
     _, secret = _enrol(staff_member)
     credentials = {"identifier": staff_member.email, "password": PASSWORD}
 

@@ -6,6 +6,13 @@ from apps.firmwares.blog_automation import FirmwareBlogService
 from apps.firmwares.models import Brand, Chipset, Model
 
 
+def _post_label(post) -> str:
+    """Describe a synced post, or say why none exists (the blog app is off)."""
+    return (
+        f"post #{post.pk}" if post is not None else "no post (blog app not installed)"
+    )
+
+
 class Command(BaseCommand):
     help = (
         "Create or refresh the single automated blog post for every brand, model "
@@ -43,7 +50,7 @@ class Command(BaseCommand):
                 raise CommandError("No model matches the given slug.")
             for model in models:
                 post = FirmwareBlogService.sync_model_post(model)
-                self.stdout.write(f"model {model}: post #{post.pk}")
+                self.stdout.write(f"model {model}: {_post_label(post)}")
             return
 
         if options["chipset"]:
@@ -51,7 +58,7 @@ class Command(BaseCommand):
             if chipset is None:
                 raise CommandError("No chipset matches the given slug.")
             post = FirmwareBlogService.sync_chipset_post(chipset)
-            self.stdout.write(f"chipset {chipset}: post #{post.pk}")
+            self.stdout.write(f"chipset {chipset}: {_post_label(post)}")
             return
 
         if (

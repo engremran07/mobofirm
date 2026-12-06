@@ -10,7 +10,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.urls import reverse
@@ -21,12 +20,13 @@ from apps.blog.models import Post, PostStatus
 from apps.comments.models import Comment
 from apps.devices.models import Device, DeviceConfig, DeviceEvent
 from apps.tags.models import Tag
+from apps.users.models import CustomUser
 
 DIALOG = {"_form_submitted": "on"}
 
 
 def _user(username: str, *, staff: bool = False, perms: tuple[str, ...] = ()):
-    user = get_user_model().objects.create_user(
+    user = CustomUser.objects.create_user(
         username=username,
         email=f"{username}@example.test",
         is_staff=staff,
@@ -46,6 +46,7 @@ def _client(user, *, htmx: bool = True) -> Client:
 
 @pytest.fixture(name="superuser")
 def superuser_fixture(django_user_model):
+    """Provide superuser."""
     return django_user_model.objects.create_superuser(
         username="wf-super", email="wf-super@example.test"
     )
@@ -67,6 +68,7 @@ def _post(author, **extra) -> Post:
 # -- blog ---------------------------------------------------------------------------
 @pytest.mark.django_db
 def test_blog_action_opens_a_dialog_and_does_not_change_state_on_get(superuser):
+    """Blog action opens a dialog and does not change state on get."""
     post = _post(superuser)
 
     response = _client(superuser).get(_url("blog_post_publish", post.pk))
@@ -79,6 +81,7 @@ def test_blog_action_opens_a_dialog_and_does_not_change_state_on_get(superuser):
 
 @pytest.mark.django_db
 def test_blog_publish_posts_through_the_dialog_and_redirects_back(superuser):
+    """Blog publish posts through the dialog and redirects back."""
     post = _post(superuser)
 
     response = _client(superuser).post(_url("blog_post_publish", post.pk), DIALOG)
@@ -92,6 +95,7 @@ def test_blog_publish_posts_through_the_dialog_and_redirects_back(superuser):
 
 @pytest.mark.django_db
 def test_a_plain_browser_post_redirects_instead_of_sending_an_htmx_header(superuser):
+    """A plain browser post redirects instead of sending an HTMX header."""
     post = _post(superuser)
 
     response = _client(superuser, htmx=False).post(
@@ -107,6 +111,7 @@ def test_a_plain_browser_post_redirects_instead_of_sending_an_htmx_header(superu
 
 @pytest.mark.django_db
 def test_blog_request_review_and_archive_follow_the_workflow(superuser):
+    """Blog request review and archive follow the workflow."""
     post = _post(superuser)
     client = _client(superuser)
 
@@ -121,6 +126,7 @@ def test_blog_request_review_and_archive_follow_the_workflow(superuser):
 
 @pytest.mark.django_db
 def test_blog_schedule_requires_a_time_and_records_it(superuser):
+    """Blog schedule requires a time and records it."""
     post = _post(superuser)
     client = _client(superuser)
     url = _url("blog_post_schedule", post.pk)
@@ -147,6 +153,7 @@ def test_blog_schedule_requires_a_time_and_records_it(superuser):
 
 @pytest.mark.django_db
 def test_blog_actions_reject_staff_without_the_change_permission():
+    """Blog actions reject staff without the change permission."""
     viewer = _user("blog-viewer", staff=True, perms=("view_post",))
     post = _post(viewer)
 
@@ -159,6 +166,7 @@ def test_blog_actions_reject_staff_without_the_change_permission():
 
 @pytest.mark.django_db
 def test_blog_invalid_transition_reports_an_error_message(superuser):
+    """Blog invalid transition reports an error message."""
     post = _post(superuser, status=PostStatus.PUBLISHED)
     client = _client(superuser)
 
@@ -171,6 +179,7 @@ def test_blog_invalid_transition_reports_an_error_message(superuser):
 
 @pytest.mark.django_db
 def test_blog_actions_require_post_for_state_changes_with_csrf_enforced(superuser):
+    """Blog actions require post for state changes with CSRF enforced."""
     post = _post(superuser)
     client = Client(enforce_csrf_checks=True)
     client.force_login(superuser)
@@ -185,6 +194,7 @@ def test_blog_actions_require_post_for_state_changes_with_csrf_enforced(superuse
 # -- comments -------------------------------------------------------------------------
 @pytest.fixture(name="pending_comment")
 def pending_comment_fixture(superuser):
+    """Provide pending comment."""
     post = _post(superuser, status=PostStatus.PUBLISHED)
     return Comment.objects.create(
         post=post, user=superuser, body="Please moderate me", status="pending"
@@ -203,6 +213,7 @@ def pending_comment_fixture(superuser):
 def test_comment_decision_dialogs_record_status_and_note(
     superuser, pending_comment, action, expected
 ):
+    """Comment decision dialogs record status and note."""
     response = _client(superuser).post(
         _url(f"comments_comment_{action}", pending_comment.pk),
         {**DIALOG, "note": "Reviewed in admin"},
@@ -218,6 +229,7 @@ def test_comment_decision_dialogs_record_status_and_note(
 
 @pytest.mark.django_db
 def test_comment_moderation_needs_the_change_permission(pending_comment):
+    """Comment moderation needs the change permission."""
     viewer = _user("comment-viewer", staff=True, perms=("view_comment",))
 
     response = _client(viewer).post(
@@ -231,6 +243,7 @@ def test_comment_moderation_needs_the_change_permission(pending_comment):
 
 @pytest.mark.django_db
 def test_comment_bulk_soft_delete_stamps_who_and_when(superuser, pending_comment):
+    """Comment bulk soft delete stamps who and when."""
     _client(superuser).post(
         reverse("admin:comments_comment_changelist"),
         {
@@ -249,6 +262,7 @@ def test_comment_bulk_soft_delete_stamps_who_and_when(superuser, pending_comment
 # -- tags -----------------------------------------------------------------------------
 @pytest.mark.django_db
 def test_tag_detail_approve_and_reject(superuser):
+    """Tag detail approve and reject."""
     tag = Tag.objects.create(name="Suggested", is_suggested=True, is_curated=False)
     client = _client(superuser)
 
@@ -265,6 +279,7 @@ def test_tag_detail_approve_and_reject(superuser):
 
 @pytest.mark.django_db
 def test_tag_merge_moves_posts_and_retires_the_source(superuser):
+    """Tag merge moves posts and retires the source."""
     source = Tag.objects.create(name="Dupe tag")
     target = Tag.objects.create(name="Kept tag")
     post = _post(superuser)
@@ -284,6 +299,7 @@ def test_tag_merge_moves_posts_and_retires_the_source(superuser):
 @pytest.mark.django_db
 @pytest.mark.parametrize("target", ["", "does-not-exist"])
 def test_tag_merge_rejects_missing_or_unknown_targets(superuser, target):
+    """Tag merge rejects missing or unknown targets."""
     source = Tag.objects.create(name="Lonely tag")
 
     response = _client(superuser).post(
@@ -297,6 +313,7 @@ def test_tag_merge_rejects_missing_or_unknown_targets(superuser, target):
 
 @pytest.mark.django_db
 def test_tag_merge_rejects_merging_a_tag_into_itself(superuser):
+    """Tag merge rejects merging a tag into itself."""
     source = Tag.objects.create(name="Selfish tag")
 
     response = _client(superuser).post(
@@ -310,6 +327,7 @@ def test_tag_merge_rejects_merging_a_tag_into_itself(superuser):
 
 @pytest.mark.django_db
 def test_tag_actions_need_the_change_permission():
+    """Tag actions need the change permission."""
     viewer = _user("tag-viewer", staff=True, perms=("view_tag",))
     tag = Tag.objects.create(name="Guarded", is_suggested=True, is_curated=False)
 
@@ -323,6 +341,7 @@ def test_tag_actions_need_the_change_permission():
 # -- devices --------------------------------------------------------------------------
 @pytest.fixture(name="device")
 def device_fixture(superuser):
+    """Provide device."""
     return Device.objects.create(
         user=superuser, browser_key_hash="k" * 43, display_name="Test browser"
     )
@@ -330,6 +349,7 @@ def device_fixture(superuser):
 
 @pytest.mark.django_db
 def test_device_block_unblock_and_revoke_dialogs_write_audit_events(superuser, device):
+    """Device block unblock and revoke dialogs write audit events."""
     client = _client(superuser)
 
     client.post(_url("devices_device_block", device.pk), DIALOG)
@@ -351,6 +371,7 @@ def test_device_block_unblock_and_revoke_dialogs_write_audit_events(superuser, d
 
 @pytest.mark.django_db
 def test_device_actions_need_the_change_permission(device):
+    """Device actions need the change permission."""
     viewer = _user("device-viewer", staff=True, perms=("view_device",))
 
     response = _client(viewer).post(_url("devices_device_block", device.pk), DIALOG)
@@ -363,6 +384,7 @@ def test_device_actions_need_the_change_permission(device):
 @pytest.mark.django_db
 @pytest.mark.usefixtures("device")
 def test_device_config_changes_stay_superuser_only():
+    """Device config changes stay superuser only."""
     manager = _user(
         "config-manager",
         staff=True,
@@ -381,6 +403,7 @@ def test_device_config_changes_stay_superuser_only():
 
 @pytest.mark.usefixtures("device")
 def test_slot_resets_are_read_only_audit_records():
+    """Slot resets are read only audit records."""
     staff = _user(
         "reset-auditor",
         staff=True,
@@ -395,6 +418,7 @@ def test_slot_resets_are_read_only_audit_records():
 # -- ads ------------------------------------------------------------------------------
 @pytest.fixture(name="discovery")
 def discovery_fixture():
+    """Provide discovery."""
     scan = AutoAdsScanResult.objects.create(template_path="blog/post_detail.html")
     return ScanDiscovery.objects.create(
         scan_result=scan,
@@ -405,6 +429,7 @@ def discovery_fixture():
 
 @pytest.mark.django_db
 def test_scan_discovery_approval_creates_the_placement(superuser, discovery):
+    """Scan discovery approval creates the placement."""
     response = _client(superuser).post(
         _url("ads_scandiscovery_approve", discovery.pk), DIALOG
     )
@@ -418,6 +443,7 @@ def test_scan_discovery_approval_creates_the_placement(superuser, discovery):
 
 @pytest.mark.django_db
 def test_scan_discovery_rejection_and_double_review(superuser, discovery):
+    """Scan discovery rejection and double review."""
     client = _client(superuser)
 
     client.post(_url("ads_scandiscovery_reject", discovery.pk), DIALOG)
@@ -433,6 +459,7 @@ def test_scan_discovery_rejection_and_double_review(superuser, discovery):
 @pytest.mark.django_db
 @pytest.mark.usefixtures("discovery")
 def test_scan_discovery_status_cannot_be_edited_directly(superuser):
+    """Scan discovery status cannot be edited directly."""
     response = _client(superuser).get(reverse("admin:ads_scandiscovery_changelist"))
 
     assert response.status_code == 200

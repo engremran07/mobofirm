@@ -18,11 +18,26 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.contrib import admin
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.db import models
 from django.utils import timezone
 
+from apps.blog.models import Post
 from apps.core.utils.managers import default_manager
+from apps.firmwares.catalog import PUBLIC_FIRMWARE_TYPES
+from apps.firmwares.models import (
+    AutomatedBlogLink,
+    Brand,
+    CatalogUpdateProposal,
+    DownloadToken,
+    OfficialFirmware,
+)
+from apps.firmwares.shortener_models import FirmwareShortenerOverride
+from apps.shop.models import PackageTier
+from apps.site_settings.editor_models import EditorProfile
+from apps.users.models import CustomUser
+from apps.wallet.models import Wallet, WalletRepair
 
 _counter = itertools.count(1)
 
@@ -39,8 +54,6 @@ def _external_source() -> dict[str, Any]:
 
 
 def _package_tier() -> Any:
-    from apps.shop.models import PackageTier
-
     return build(PackageTier)
 
 
@@ -54,6 +67,9 @@ FIELD_OVERRIDES: dict[str, dict[str, Any]] = {
     "firmwares.modifiedfirmware": _external_source(),
     "firmwares.otherfirmware": _external_source(),
     "firmwares.unclassifiedfirmware": _external_source(),
+    "firmwares.devicedriver": {
+        "brand": lambda: build(django_apps.get_model("firmwares", "brand"))
+    },
     "seo.redirect": {"source": "/old-path", "target": "/new-path"},
     "shop.product": {"package_tier": _package_tier},
     "storage.firmwarestoragelocation": {"relative_path": "firmware/file.bin"},
@@ -66,44 +82,48 @@ def _token(field: models.Field[Any, Any]) -> str:
     return base[:max_length] if max_length else base
 
 
+def _integer(field: models.Field[Any, Any]) -> int:
+    # Unique integers (e.g. seeded level numbers) must not collide with seed rows.
+    return next(_counter) + 10_000 if field.unique else 1
+
+
+# Checked in order: subclasses (EmailField and URLField are CharFields, DateTimeField
+# is a DateField) come before their bases.
+_VALUE_FACTORIES: tuple[
+    tuple[type[models.Field[Any, Any]], Callable[[models.Field[Any, Any]], Any]], ...
+] = (
+    (models.EmailField, lambda _field: f"user{next(_counter)}@example.test"),
+    (models.URLField, lambda _field: f"https://example.test/{next(_counter)}"),
+    (models.GenericIPAddressField, lambda _field: "127.0.0.1"),
+    (models.UUIDField, lambda _field: uuid.uuid4()),
+    (models.CharField, _token),
+    (models.TextField, _token),
+    (models.BooleanField, lambda _field: False),
+    (models.DateTimeField, lambda _field: timezone.now()),
+    (models.DateField, lambda _field: datetime.date.today()),
+    (models.TimeField, lambda _field: datetime.time(12, 0)),
+    (models.DurationField, lambda _field: datetime.timedelta(seconds=1)),
+    (models.DecimalField, lambda _field: decimal.Decimal(1)),
+    (models.FloatField, lambda _field: 1.0),
+    (models.IntegerField, _integer),
+    (models.JSONField, lambda _field: {}),
+    (models.BinaryField, lambda _field: b"x"),
+    (
+        models.FileField,
+        lambda _field: ContentFile(b"x", name=f"file{next(_counter)}.txt"),
+    ),
+)
+
+
 def _value_for(field: models.Field[Any, Any], depth: int) -> Any:
+    """Return a valid value for one required column."""
     if field.choices:
         return next(iter(field.flatchoices))[0]
     if isinstance(field, models.ForeignKey):
         return build(field.remote_field.model, depth + 1)
-    if isinstance(field, models.EmailField):
-        return f"user{next(_counter)}@example.test"
-    if isinstance(field, models.URLField):
-        return f"https://example.test/{next(_counter)}"
-    if isinstance(field, models.GenericIPAddressField):
-        return "127.0.0.1"
-    if isinstance(field, models.UUIDField):
-        return uuid.uuid4()
-    if isinstance(field, models.CharField | models.TextField):
-        return _token(field)
-    if isinstance(field, models.BooleanField):
-        return False
-    if isinstance(field, models.DateTimeField):
-        return timezone.now()
-    if isinstance(field, models.DateField):
-        return datetime.date.today()
-    if isinstance(field, models.TimeField):
-        return datetime.time(12, 0)
-    if isinstance(field, models.DurationField):
-        return datetime.timedelta(seconds=1)
-    if isinstance(field, models.DecimalField):
-        return decimal.Decimal(1)
-    if isinstance(field, models.FloatField):
-        return 1.0
-    if isinstance(field, models.IntegerField):
-        # Unique integers (e.g. seeded level numbers) must not collide with seed rows.
-        return next(_counter) + 10_000 if field.unique else 1
-    if isinstance(field, models.JSONField):
-        return {}
-    if isinstance(field, models.BinaryField):
-        return b"x"
-    if isinstance(field, models.FileField):
-        return ContentFile(b"x", name=f"file{next(_counter)}.txt")
+    for field_type, make in _VALUE_FACTORIES:
+        if isinstance(field, field_type):
+            return make(field)
     raise CannotBuild(f"no generic value for {type(field).__name__} {field.name}")
 
 
@@ -145,7 +165,10 @@ def build(model: type[models.Model], depth: int = 0) -> models.Model:
 
 
 def registered_admins() -> dict[type[models.Model], Any]:
-    """Every model registered on the admin site mapped to its ModelAdmin (public API)."""
+    """Every model registered on the admin site mapped to its ModelAdmin.
+
+    Uses the public admin API (``get_model_admin``/``is_registered``).
+    """
     return {
         model: admin.site.get_model_admin(model)
         for model in django_apps.get_models()
@@ -159,9 +182,6 @@ def _automated_blog_link() -> models.Model:
     Creating the brand already makes the automation own its post (one per brand), so the
     existing link is the row to use; a manual link would violate the unique brand key.
     """
-    from apps.blog.models import Post
-    from apps.firmwares.models import AutomatedBlogLink, Brand
-
     brand = build(Brand)
     assert isinstance(brand, Brand)
     existing = AutomatedBlogLink.objects.filter(
@@ -178,10 +198,6 @@ def _automated_blog_link() -> models.Model:
 
 def _firmware_shortener_override() -> models.Model:
     """The override names a real firmware by type and id, which ``clean`` verifies."""
-    from apps.firmwares.catalog import PUBLIC_FIRMWARE_TYPES
-    from apps.firmwares.models import OfficialFirmware
-    from apps.firmwares.shortener_models import FirmwareShortenerOverride
-
     firmware = build(OfficialFirmware)
     assert isinstance(firmware, OfficialFirmware)
     firmware_type = next(
@@ -197,8 +213,6 @@ def _editor_profile() -> models.Model:
 
     Reuse the seeded row when migrations ran; seed once when they did not.
     """
-    from apps.site_settings.editor_models import EditorProfile
-
     row = EditorProfile.objects.order_by("pk").first()
     if row is None:
         EditorProfile.seed()
@@ -209,10 +223,6 @@ def _editor_profile() -> models.Model:
 
 def _download_token() -> models.Model:
     """Build a token attached to a real firmware target for GenericForeignKey reads."""
-    from django.contrib.contenttypes.models import ContentType
-
-    from apps.firmwares.models import DownloadToken, OfficialFirmware
-
     firmware = build(OfficialFirmware)
     assert isinstance(firmware, OfficialFirmware)
     return DownloadToken.objects.create(
@@ -224,9 +234,6 @@ def _download_token() -> models.Model:
 
 def _catalog_update_proposal() -> models.Model:
     """Build the exactly-one-target proposal constraint with a real brand target."""
-    from apps.firmwares.models import Brand, CatalogUpdateProposal
-    from apps.users.models import CustomUser
-
     brand = build(Brand)
     assert isinstance(brand, Brand)
     submitted_by = build(django_apps.get_model("users", "customuser"))
@@ -242,8 +249,6 @@ def _catalog_update_proposal() -> models.Model:
 
 def _wallet_repair() -> models.Model:
     """Build an append-only repair row that satisfies its changed-balance constraint."""
-    from apps.wallet.models import Wallet, WalletRepair
-
     wallet = build(Wallet)
     assert isinstance(wallet, Wallet)
     return WalletRepair.objects.create(

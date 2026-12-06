@@ -1,26 +1,56 @@
-{% load ad_tags %}{# Swapped into #firmware-table-content by HTMX and included by the full page. Context: firmwares (page), brands, chipsets, selected_*, firmware_types, package_formats, search_* (list_search_context). #}
+{% load ad_tags %}
+{# Swapped into #firmware-table-content by HTMX and included by the full page. Context: firmwares (page), brands, chipsets, selected_*, firmware_types, package_formats, search_* (list_search_context). #}
 {% include "components/search_feedback.html" with noun="firmware file" noun_plural="firmware files" %}
 <div class="cat-active" data-active-filters>
-  <p class="cat-active__count" role="status">{{ firmwares.paginator.count }} firmware file{{ firmwares.paginator.count|pluralize }}</p>
-  {% if search_query %}<span class="chip-ui is-active">Search: {{ search_query }}<button type="button" class="chip-ui__remove" data-filter-clear="q" data-filter-form="firmware-filters" aria-label="Remove search filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
-  {% if selected_brand %}<span class="chip-ui is-active">Brand: {% for brand in brands %}{% if brand.slug == selected_brand %}{{ brand.name }}{% endif %}{% endfor %}<button type="button" class="chip-ui__remove" data-filter-clear="brand" data-filter-form="firmware-filters" aria-label="Remove brand filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
-  {% if selected_type and selected_type != "all" %}<span class="chip-ui is-active">Type: {% for value, label in firmware_types %}{% if value == selected_type %}{{ label }}{% endif %}{% endfor %}<button type="button" class="chip-ui__remove" data-filter-clear="type" data-filter-form="firmware-filters" aria-label="Remove type filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
-  {% if selected_package_format %}<span class="chip-ui is-active">Format: {% for value, label in package_formats %}{% if value == selected_package_format %}{{ label }}{% endif %}{% endfor %}<button type="button" class="chip-ui__remove" data-filter-clear="package_format" data-filter-form="firmware-filters" aria-label="Remove format filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
-  {% if selected_chipset %}<span class="chip-ui is-active">Chipset: {% for chipset in chipsets %}{% if chipset.slug == selected_chipset %}{{ chipset.display_name }}{% endif %}{% endfor %}<button type="button" class="chip-ui__remove" data-filter-clear="chipset" data-filter-form="firmware-filters" aria-label="Remove chipset filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
-  {% if search_query or selected_brand or selected_chipset or selected_package_format or selected_type != "all" and selected_type %}<a class="btn btn-ghost btn-sm" href="{% url 'firmwares:browse' %}" data-filter-reset data-filter-form="firmware-filters">Clear all</a>{% endif %}
+    <p class="cat-active__count"
+       role="status">{{ firmwares.paginator.count }} firmware file{{ firmwares.paginator.count|pluralize }}</p>
+    {% if search_query %}<span class="chip-ui is-active">Search: {{ search_query }}<button type="button"
+                                                                                           class="chip-ui__remove"
+                                                                                           data-filter-clear="q"
+                                                                                           data-filter-form="firmware-filters"
+                                                                                           aria-label="Remove search filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
+    {% if selected_brand %}<span class="chip-ui is-active">Brand: {% for brand in brands %}{% if brand.slug == selected_brand %}{{ brand.name }}{% endif %}{% endfor %}<button type="button"
+                                                                                                                                                                               class="chip-ui__remove"
+                                                                                                                                                                               data-filter-clear="brand"
+                                                                                                                                                                               data-filter-form="firmware-filters"
+                                                                                                                                                                               aria-label="Remove brand filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
+    {% if selected_type and selected_type != "all" %}<span class="chip-ui is-active">Type: {% for value, label in firmware_types %}{% if value == selected_type %}{{ label }}{% endif %}{% endfor %}<button type="button"
+                                                                                                                                                                                                            class="chip-ui__remove"
+                                                                                                                                                                                                            data-filter-clear="type"
+                                                                                                                                                                                                            data-filter-form="firmware-filters"
+                                                                                                                                                                                                            aria-label="Remove type filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
+    {% if selected_package_format %}<span class="chip-ui is-active">Format: {% for value, label in package_formats %}{% if value == selected_package_format %}{{ label }}{% endif %}{% endfor %}<button type="button"
+                                                                                                                                                                                                        class="chip-ui__remove"
+                                                                                                                                                                                                        data-filter-clear="package_format"
+                                                                                                                                                                                                        data-filter-form="firmware-filters"
+                                                                                                                                                                                                        aria-label="Remove format filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
+    {% if selected_chipset %}<span class="chip-ui is-active">Chipset: {% for chipset in chipsets %}{% if chipset.slug == selected_chipset %}{{ chipset.display_name }}{% endif %}{% endfor %}<button type="button"
+                                                                                                                                                                                                     class="chip-ui__remove"
+                                                                                                                                                                                                     data-filter-clear="chipset"
+                                                                                                                                                                                                     data-filter-form="firmware-filters"
+                                                                                                                                                                                                     aria-label="Remove chipset filter"><i data-lucide="x" aria-hidden="true"></i></button></span>{% endif %}
+    {% if search_query or selected_brand or selected_chipset or selected_package_format or selected_type != "all" and selected_type %}<a class="btn btn-ghost btn-sm"
+                                                                                                                                         href="{% url 'firmwares:browse' %}"
+                                                                                                                                         data-filter-reset
+                                                                                                                                         data-filter-form="firmware-filters">Clear all</a>{% endif %}
 </div>
 {% if firmwares %}
-  <h2 class="visually-hidden">Firmware results</h2>
-  <div class="card-grid" data-reveal-list>
-    {% for firmware in firmwares %}{% include "firmwares/includes/firmware_card.html" with firmware=firmware show_device=True %}{% ad_tile forloop.counter firmwares|length layout="card" tile="card-ui--firmware fw-card" page="firmwares/browse.html" %}{% endfor %}
-  </div>
-  {% include "components/pagination.html" with page_obj=firmwares label="Firmware result pages" hx_target="#firmware-table-content" %}
+    <h2 class="visually-hidden">Firmware results</h2>
+    <div class="card-grid" data-reveal-list>
+        {% for firmware in firmwares %}
+            {% include "firmwares/includes/firmware_card.html" with firmware=firmware show_device=True %}
+            {% ad_tile forloop.counter firmwares|length layout="card" tile="card-ui--firmware fw-card" page="firmwares/browse.html" %}
+        {% endfor %}
+    </div>
+    {% include "components/pagination.html" with page_obj=firmwares label="Firmware result pages" hx_target="#firmware-table-content" %}
 {% else %}
-  <div class="empty-ui empty-state" role="status">
-    <span class="empty-ui__icon"><i data-lucide="file-search" aria-hidden="true"></i></span>
-    <p class="empty-ui__title">No approved firmware matches these filters.</p>
-    <p class="mb-0">Try a broader search, remove a filter or request the file you need.</p>
-  </div>
-  {% include "components/request_cta.html" with kind="firmware" query=search_query heading="Looking for a file that is not listed?" %}
-  {% if search_query %}{% include "components/request_cta.html" with kind="model" query=search_query heading="Is the device itself missing?" %}{% endif %}
+    <div class="empty-ui empty-state" role="status">
+        <span class="empty-ui__icon"><i data-lucide="file-search" aria-hidden="true"></i></span>
+        <p class="empty-ui__title">No approved firmware matches these filters.</p>
+        <p class="mb-0">Try a broader search, remove a filter or request the file you need.</p>
+    </div>
+    {% include "components/request_cta.html" with kind="firmware" query=search_query heading="Looking for a file that is not listed?" %}
+    {% if search_query %}
+        {% include "components/request_cta.html" with kind="model" query=search_query heading="Is the device itself missing?" %}
+    {% endif %}
 {% endif %}

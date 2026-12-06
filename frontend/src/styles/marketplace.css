@@ -89,7 +89,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .mkt-link-row {
     grid-template-columns: 10rem minmax(0, 1fr);
   }

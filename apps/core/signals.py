@@ -44,6 +44,7 @@ def ensure_singletons() -> None:
 
 @receiver(post_migrate)
 def seed_singletons(**kwargs):  # pragma: no cover - signal hook
+    """Create missing singleton settings rows after migrations complete."""
     ensure_singletons()
 
 

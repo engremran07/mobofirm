@@ -1,3 +1,5 @@
+"""Tests for resolver."""
+
 from __future__ import annotations
 
 import json
@@ -18,6 +20,7 @@ from tests.backend.seo.seo_helpers import SITE, Catalog, make_catalog
 
 
 def head_of(response):
+    """Return head of."""
     return parse_html(response.content.decode())
 
 
@@ -32,6 +35,7 @@ class SingleHeadContractTests(TestCase):
         cls.data = make_catalog()
 
     def assert_single_head(self, path, *, canonical, indexable=True):
+        """Assert single head."""
         response = self.client.get(path)
         self.assertEqual(response.status_code, 200, path)
         head = head_of(response)
@@ -45,6 +49,7 @@ class SingleHeadContractTests(TestCase):
         return head
 
     def test_home_has_site_nodes_and_absolute_canonical(self):
+        """Home has site nodes and absolute canonical."""
         head = self.assert_single_head("/", canonical=f"{SITE}/")
 
         self.assertIn("Organization", head.jsonld_types)
@@ -55,9 +60,11 @@ class SingleHeadContractTests(TestCase):
         self.assertIn("search_term_string", html)
 
     def test_library_hub_duplicate_canonicalises_to_home(self):
+        """Library hub duplicate canonicalises to home."""
         self.assert_single_head(reverse("firmwares:library_hub"), canonical=f"{SITE}/")
 
     def test_catalogue_pages(self):
+        """Catalogue pages."""
         brand_path = reverse("firmwares:brand_detail", args=["nova"])
         model_path = reverse("firmwares:model_detail", args=["nova", "atlas-one"])
         chipset_path = reverse("firmwares:chipset_detail", args=["mediatek-helio-g100"])
@@ -80,6 +87,7 @@ class SingleHeadContractTests(TestCase):
                 self.assert_single_head(path, canonical=f"{SITE}{path}")
 
     def test_model_page_describes_only_real_facts(self):
+        """Model page describes only real facts."""
         path = reverse("firmwares:model_detail", args=["nova", "atlas-one"])
         head = head_of(self.client.get(path))
 
@@ -89,6 +97,7 @@ class SingleHeadContractTests(TestCase):
         self.assertIn("BreadcrumbList", head.jsonld_types)
 
     def test_firmware_page_uses_only_stored_facts_and_no_software_schema(self):
+        """Firmware page uses only stored facts and no software schema."""
         path = reverse(
             "firmwares:firmware_detail", args=["official", self.data.firmware.pk]
         )
@@ -101,6 +110,7 @@ class SingleHeadContractTests(TestCase):
         self.assertNotIn("sha", head.descriptions[0].lower())
 
     def test_firmware_type_aliases_share_one_canonical(self):
+        """Firmware type aliases share one canonical."""
         alias = reverse(
             "firmwares:firmware_detail",
             args=["officialfirmware", self.data.firmware.pk],
@@ -114,12 +124,14 @@ class SingleHeadContractTests(TestCase):
         self.assertEqual(head.canonicals, [f"{SITE}{canonical}"])
 
     def test_flashing_tool_uses_software_application_schema(self):
+        """Flashing tool uses software application schema."""
         path = reverse("firmwares:flashing_tool_detail", args=["flasher"])
         head = head_of(self.client.get(path))
 
         self.assertIn("SoftwareApplication", head.jsonld_types)
 
     def test_blog_pages(self):
+        """Blog pages."""
         post_path = self.data.post.get_absolute_url()
         publish_at = self.data.post.publish_at
         assert publish_at is not None
@@ -140,6 +152,7 @@ class SingleHeadContractTests(TestCase):
                 self.assertTrue(head.canonicals[0].startswith(SITE), path)
 
     def test_blog_post_article_schema_never_invents_dates(self):
+        """Blog post article schema never invents dates."""
         response = self.client.get(self.data.post.get_absolute_url())
         html = response.content.decode()
         blocks = [
@@ -155,6 +168,7 @@ class SingleHeadContractTests(TestCase):
         self.assertEqual(article["url"], f"{SITE}{post.get_absolute_url()}")
 
     def test_tag_and_static_pages(self):
+        """Tag and static pages."""
         for path in (
             reverse("tags:list"),
             reverse("tags:detail", args=["flashing"]),
@@ -165,6 +179,7 @@ class SingleHeadContractTests(TestCase):
                 self.assert_single_head(path, canonical=f"{SITE}{path}")
 
     def test_search_pages_are_noindex(self):
+        """Search pages are noindex."""
         for path in (
             f"{reverse('firmwares:universal_search')}?q=atlas",
             f"{reverse('blog:blog_search')}?q=atlas",
@@ -178,6 +193,7 @@ class SingleHeadContractTests(TestCase):
                 self.assertEqual(head.jsonld_types, [])
 
     def test_parameterised_variants_are_noindex_and_canonicalise_to_the_base(self):
+        """Parameterised variants are noindex and canonicalise to the base."""
         browse = reverse("firmwares:browse")
         head = head_of(self.client.get(f"{browse}?q=atlas&utm_source=ad"))
 
@@ -185,6 +201,7 @@ class SingleHeadContractTests(TestCase):
         self.assertEqual(head.canonicals, [f"{SITE}{browse}"])
 
     def test_pagination_keeps_page_two_indexable_with_its_own_canonical(self):
+        """Pagination keeps page two indexable with its own canonical."""
         resolved = resolve_path(f"{reverse('blog:post_list')}?page=2")
 
         assert resolved is not None
@@ -197,6 +214,7 @@ class SingleHeadContractTests(TestCase):
         self.assertEqual(first.canonical, f"{SITE}{reverse('blog:post_list')}")
 
     def test_tracking_parameters_never_change_the_canonical(self):
+        """Tracking parameters never change the canonical."""
         resolved = resolve_path("/firmwares/brands/?utm_source=x&gclid=1")
 
         assert resolved is not None
@@ -204,6 +222,7 @@ class SingleHeadContractTests(TestCase):
         self.assertEqual(resolved.canonical, f"{SITE}/firmwares/brands/")
 
     def test_private_download_and_unmapped_routes_are_noindex_with_reasons(self):
+        """Private download and unmapped routes are noindex with reasons."""
         file_id = self.data.firmware.pk
         cases = {
             f"/firmwares/file/official/{file_id}/download/": "private",
@@ -222,6 +241,7 @@ class SingleHeadContractTests(TestCase):
                 self.assertTrue(resolved.noindex_reason)
 
     def test_routes_without_a_provider_default_to_noindex(self):
+        """Routes without a provider default to noindex."""
         unmapped = [
             path
             for name, path in iter_static_routes()
@@ -235,6 +255,7 @@ class SingleHeadContractTests(TestCase):
                     self.assertFalse(resolved.indexable)
 
     def test_missing_pages_render_a_single_noindex_head(self):
+        """Missing pages render a single noindex head."""
         not_found = self.client.get("/definitely-missing/")
         head = head_of(not_found)
         self.assertEqual(not_found.status_code, 404)
@@ -244,6 +265,8 @@ class SingleHeadContractTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class ThinPagePolicyTests(TestCase):
+    """Thin page policy tests."""
+
     data: ClassVar[Catalog]
 
     @classmethod
@@ -251,6 +274,7 @@ class ThinPagePolicyTests(TestCase):
         cls.data = make_catalog()
 
     def test_model_without_public_firmware_is_noindex(self):
+        """Model without public firmware is noindex."""
         self.data.firmware.is_verified = False
         self.data.firmware.save()
 
@@ -264,6 +288,7 @@ class ThinPagePolicyTests(TestCase):
         self.assertEqual(resolved.schema, ())
 
     def test_threshold_is_configurable_in_the_single_settings_row(self):
+        """Threshold is configurable in the single settings row."""
         row = SEOSettings.get_solo()
         row.min_firmware_for_model_index = 2
         row.save()
@@ -276,6 +301,7 @@ class ThinPagePolicyTests(TestCase):
         self.assertFalse(resolved.indexable)
 
     def test_brand_chipset_and_tag_pages_follow_the_same_policy(self):
+        """Brand chipset and tag pages follow the same policy."""
         self.data.model.is_active = False
         self.data.model.save()
         self.data.post.noindex = True
@@ -292,6 +318,7 @@ class ThinPagePolicyTests(TestCase):
                 self.assertFalse(resolved.indexable)
 
     def test_noindex_blog_post_stays_out(self):
+        """Noindex blog post stays out."""
         self.data.post.noindex = True
         self.data.post.save()
 
@@ -303,6 +330,8 @@ class ThinPagePolicyTests(TestCase):
 
 @override_settings(SITE_URL=SITE)
 class OverridePrecedenceTests(TestCase):
+    """Override precedence tests."""
+
     data: ClassVar[Catalog]
     path: ClassVar[str]
 
@@ -312,6 +341,7 @@ class OverridePrecedenceTests(TestCase):
         cls.path = reverse("firmwares:model_detail", args=["nova", "atlas-one"])
 
     def override(self, **fields):
+        """Return override."""
         seo = SEOModel.objects.create(
             content_type=ContentType.objects.get_for_model(type(self.data.model)),
             object_id=str(self.data.model.pk),
@@ -319,6 +349,7 @@ class OverridePrecedenceTests(TestCase):
         return Metadata.objects.create(seo=seo, **fields)
 
     def test_admin_override_wins_and_records_its_provenance(self):
+        """Admin override wins and records its provenance."""
         self.override(
             meta_title="Custom Atlas title",
             meta_description="Custom description.",
@@ -335,6 +366,7 @@ class OverridePrecedenceTests(TestCase):
         self.assertEqual(resolved.provenance["canonical"], "override")
 
     def test_object_data_and_defaults_report_their_origin(self):
+        """Object data and defaults report their origin."""
         resolved = resolve_path(self.path)
 
         assert resolved is not None
@@ -342,6 +374,7 @@ class OverridePrecedenceTests(TestCase):
         self.assertEqual(resolved.provenance["robots"], "default")
 
     def test_override_cannot_force_index_on_a_policy_noindex_page(self):
+        """Override cannot force index on a policy noindex page."""
         self.override(robots_directives="index, follow", noindex=False)
         self.data.firmware.is_verified = False
         self.data.firmware.save()
@@ -353,6 +386,7 @@ class OverridePrecedenceTests(TestCase):
         self.assertEqual(resolved.provenance["robots"], "policy")
 
     def test_override_noindex_is_honoured(self):
+        """Override noindex is honoured."""
         self.override(noindex=True)
 
         resolved = resolve_path(self.path)
@@ -362,6 +396,7 @@ class OverridePrecedenceTests(TestCase):
         self.assertEqual(resolved.noindex_reason, "administrator override")
 
     def test_invalid_robots_override_is_ignored(self):
+        """Invalid robots override is ignored."""
         self.override(robots_directives="index, <script>")
 
         resolved = resolve_path(self.path)
@@ -370,6 +405,7 @@ class OverridePrecedenceTests(TestCase):
         self.assertNotIn("script", resolved.robots)
 
     def test_blog_object_canonical_is_honoured(self):
+        """Blog object canonical is honoured."""
         self.data.post.canonical_url = "https://elsewhere.example/original/"
         self.data.post.save()
 
@@ -381,7 +417,10 @@ class OverridePrecedenceTests(TestCase):
 
 
 class SchemaSafetyTests(TestCase):
+    """Schema safety tests."""
+
     def test_json_ld_cannot_break_out_of_its_script_element(self):
+        """JSON ld cannot break out of its script element."""
         payload = to_json_ld({"name": "</script><script>alert(1)</script> & <b>"})
 
         self.assertNotIn("</script>", payload)
@@ -394,6 +433,7 @@ class SchemaSafetyTests(TestCase):
     def test_missing_site_url_falls_back_to_the_request_origin_with_a_visible_audit(
         self,
     ):
+        """Missing site URL falls back to the request origin with a visible audit."""
         response = self.client.get("/")
         head = head_of(response)
 
@@ -401,8 +441,11 @@ class SchemaSafetyTests(TestCase):
 
 
 class SeoDisabledTests(TestCase):
+    """SEO disabled tests."""
+
     @override_settings(SITE_URL=SITE)
     def test_disabling_schema_removes_json_ld_but_keeps_metadata(self):
+        """Disabling schema removes JSON ld but keeps metadata."""
         row = SEOSettings.get_solo()
         row.auto_schema_enabled = False
         row.save()
@@ -418,6 +461,7 @@ class SeoDisabledTests(TestCase):
 )
 @pytest.mark.django_db
 def test_head_markup_contains_no_inline_script_or_style(client, path, settings):
+    """Head markup contains no inline script or style."""
     settings.SITE_URL = SITE
     html = client.get(path).content.decode()
     head = html.split("</head>")[0]

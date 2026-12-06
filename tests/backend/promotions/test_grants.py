@@ -29,6 +29,7 @@ def free_quota() -> int:
 def test_a_claim_adds_bonus_files_and_explains_where_they_come_from(
     make_promotion: Any, user: Any
 ) -> None:
+    """A claim adds bonus files and explains where they come from."""
     before = effective_entitlements(user)
     promotion = make_promotion(name="Launch bonus", bonus_files=10, trial_days=30)
 
@@ -43,6 +44,7 @@ def test_a_claim_adds_bonus_files_and_explains_where_they_come_from(
 def test_claiming_twice_is_idempotent(
     make_promotion: Any, user: Any, django_capture_on_commit_callbacks: Any
 ) -> None:
+    """Claiming twice is idempotent."""
     promotion = make_promotion()
 
     with django_capture_on_commit_callbacks(execute=True):
@@ -64,6 +66,7 @@ def test_claiming_twice_is_idempotent(
 def test_bonus_device_slots_raise_the_device_limit(
     make_promotion: Any, user: Any
 ) -> None:
+    """Bonus device slots raise the device limit."""
     before = effective_entitlements(user).device_limit
     claim(user, make_promotion(PromotionKind.BONUS_DEVICES, bonus_devices=2))
 
@@ -73,6 +76,7 @@ def test_bonus_device_slots_raise_the_device_limit(
 def test_bonus_size_adds_gigabytes_to_a_size_limited_package(
     make_promotion: Any, user: Any
 ) -> None:
+    """Bonus size adds gigabytes to a size limited package."""
     PackageTier.objects.create(
         name="Free",
         slug="free",
@@ -91,6 +95,7 @@ def test_bonus_size_adds_gigabytes_to_a_size_limited_package(
 
 
 def test_an_expired_grant_stops_adding_quota(make_promotion: Any, user: Any) -> None:
+    """An expired grant stops adding quota."""
     promotion = make_promotion(bonus_files=10)
     grant = claim(user, promotion)
     boosted = effective_entitlements(user).download_quota
@@ -105,6 +110,7 @@ def test_an_expired_grant_stops_adding_quota(make_promotion: Any, user: Any) -> 
 def test_a_disabled_promotions_app_contributes_nothing(
     make_promotion: Any, user: Any
 ) -> None:
+    """A disabled promotions app contributes nothing."""
     before = effective_entitlements(user).download_quota
     claim(user, make_promotion())
     registry = AppRegistry.get_solo()
@@ -119,6 +125,7 @@ def test_a_disabled_promotions_app_contributes_nothing(
 def test_the_total_cap_closes_the_offer_for_later_claimants(
     make_promotion: Any, make_user: Any
 ) -> None:
+    """The total cap closes the offer for later claimants."""
     promotion = make_promotion(max_claims_total=1)
     first, second = make_user("first"), make_user("second")
 
@@ -135,6 +142,7 @@ def test_the_total_cap_closes_the_offer_for_later_claimants(
 def test_the_credit_budget_caps_bonus_payouts(
     make_promotion: Any, make_user: Any
 ) -> None:
+    """The credit budget caps bonus payouts."""
     promotion = make_promotion(
         PromotionKind.CREDITS_BONUS, bonus_credits=25, budget_credits=30
     )
@@ -152,6 +160,7 @@ def test_the_credit_budget_caps_bonus_payouts(
 def test_a_credits_bonus_goes_through_the_wallet_once(
     make_promotion: Any, user: Any
 ) -> None:
+    """A credits bonus goes through the wallet once."""
     promotion = make_promotion(PromotionKind.CREDITS_BONUS, bonus_credits=25)
 
     claim(user, promotion)
@@ -165,6 +174,7 @@ def test_a_credits_bonus_goes_through_the_wallet_once(
 def test_a_frozen_wallet_refuses_the_credits_bonus_and_keeps_no_grant(
     make_promotion: Any, user: Any
 ) -> None:
+    """A frozen wallet refuses the credits bonus and keeps no grant."""
     from apps.wallet.models import Wallet
     from apps.wallet.services import get_wallet
 
@@ -190,6 +200,7 @@ def test_a_frozen_wallet_refuses_the_credits_bonus_and_keeps_no_grant(
 def test_audiences_exclude_other_accounts(
     make_promotion: Any, user: Any, audience: str, expected: str
 ) -> None:
+    """Audiences exclude other accounts."""
     promotion = make_promotion(audience=audience)
 
     check = claim_check(user, promotion)
@@ -203,6 +214,7 @@ def test_new_users_and_package_holders_and_sellers_can_claim(
     premium: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """New users and package holders and sellers can claim."""
     fresh = make_user("fresh", days_old=2)
     holder = make_user("holder")
     seller = make_user("seller")
@@ -217,6 +229,7 @@ def test_new_users_and_package_holders_and_sellers_can_claim(
 
 
 def test_unverified_accounts_cannot_claim(make_promotion: Any, make_user: Any) -> None:
+    """Unverified accounts cannot claim."""
     promotion = make_promotion()
 
     check = claim_check(make_user("unverified", verified=False), promotion)
@@ -227,6 +240,7 @@ def test_unverified_accounts_cannot_claim(make_promotion: Any, make_user: Any) -
 def test_anonymous_visitors_and_inactive_promotions_cannot_claim(
     make_promotion: Any, user: Any
 ) -> None:
+    """Anonymous visitors and inactive promotions cannot claim."""
     from django.contrib.auth.models import AnonymousUser
 
     running = make_promotion()
@@ -241,6 +255,7 @@ def test_anonymous_visitors_and_inactive_promotions_cannot_claim(
 def test_a_free_package_grant_activates_the_package_and_says_so(
     make_promotion: Any, user: Any, premium: Any
 ) -> None:
+    """A free package grant activates the package and says so."""
     promotion = make_promotion(
         PromotionKind.FREE_TIER_GRANT,
         name="Free Gold week",
@@ -267,6 +282,7 @@ def test_a_free_package_grant_activates_the_package_and_says_so(
 def test_a_package_grant_never_replaces_a_different_package(
     make_promotion: Any, user: Any, premium: Any
 ) -> None:
+    """A package grant never replaces a different package."""
     other = PackageTier.objects.create(
         name="Silver", slug="silver", price=Decimal("5.00"), duration_days=30
     )
@@ -286,6 +302,7 @@ def test_a_package_grant_never_replaces_a_different_package(
 def test_ending_a_package_promotion_early_cancels_the_granted_package(
     make_promotion: Any, user: Any, premium: Any
 ) -> None:
+    """Ending a package promotion early cancels the granted package."""
     promotion = make_promotion(
         PromotionKind.FREE_TIER_GRANT,
         target_package=premium,
@@ -304,6 +321,7 @@ def test_ending_a_package_promotion_early_cancels_the_granted_package(
 def test_grants_are_per_user_and_never_leak(
     make_promotion: Any, user: Any, other: Any
 ) -> None:
+    """Grants are per user and never leak."""
     claim(user, make_promotion(bonus_files=10))
 
     assert effective_entitlements(other).download_quota == free_quota()

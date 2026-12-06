@@ -22,6 +22,7 @@ LINK = "https://mobofirm.example/go/abc2345/"
 
 
 def firmware(**extra) -> Content:
+    """Return firmware."""
     base = {
         "kind": "firmware",
         "object_ref": "official:1",
@@ -39,6 +40,7 @@ def firmware(**extra) -> Content:
 
 
 def post(**extra) -> Content:
+    """Post."""
     base = {
         "kind": "blog",
         "object_ref": "post:1",
@@ -52,6 +54,7 @@ def post(**extra) -> Content:
 
 
 def adapter_for(kind: str) -> channels.Adapter:
+    """Return adapter for."""
     found = channels.get_adapter(kind)
     assert found is not None, kind
     return found
@@ -66,6 +69,7 @@ def write(
     hashtag_cap: int = 0,
     evergreen: bool = False,
 ) -> composer.Draft:
+    """Write."""
     return composer.compose(
         item,
         adapter_for(kind),
@@ -79,6 +83,7 @@ def write(
 
 
 def test_hashtags_are_sanitised_bounded_and_unique():
+    """Hashtags are sanitised bounded and unique."""
     assert composer.to_hashtag("Galaxy S23 Ultra") == "GalaxyS23Ultra"
     assert composer.to_hashtag("Helio G100 (6nm)") == "HelioG100"
     assert composer.to_hashtag("2024") == "" and composer.to_hashtag("  ") == ""
@@ -90,12 +95,14 @@ def test_hashtags_are_sanitised_bounded_and_unique():
 
 
 def test_trending_launches_get_extra_tags_and_a_new_release_tag():
+    """Trending launches get extra tags and a new release tag."""
     plain = composer.build_hashtags(firmware(), 2)
     boosted = composer.build_hashtags(firmware(), 2, trending=True)
     assert len(boosted) == 4 and "#NewRelease" in boosted and "#NewRelease" not in plain
 
 
 def test_every_hook_leads_with_the_hook_then_a_detail_then_the_link():
+    """Every hook leads with the hook then a detail then the link."""
     for hook in (HOOK_QUESTION, HOOK_BENEFIT, HOOK_URGENCY, HOOK_HOWTO):
         draft = write(firmware(), hook=hook)
         lines = draft.text.split("\n")
@@ -119,6 +126,7 @@ def test_the_copy_is_honest_about_freshness_and_price():
 
 
 def test_howto_mentions_a_guide_only_when_one_exists():
+    """Howto mentions a guide only when one exists."""
     with_guide = write(firmware(has_guide=True), hook=HOOK_HOWTO).text
     without = write(firmware(), hook=HOOK_HOWTO).text
     assert "step-by-step guide" in with_guide
@@ -126,11 +134,13 @@ def test_howto_mentions_a_guide_only_when_one_exists():
 
 
 def test_gated_firmware_is_a_teaser_without_download_language():
+    """Gated firmware is a teaser without download language."""
     text = write(firmware(gated=True), hook=HOOK_BENEFIT).text.lower()
     assert "featured file" in text and "download" not in text
 
 
 def test_gated_blog_posts_only_show_a_short_teaser():
+    """Gated blog posts only show a short teaser."""
     long_summary = "Secret details. " * 40
     draft = write(post(gated=True, summary=long_summary[:140]), hook=HOOK_BENEFIT)
     assert "Featured article: preview" in draft.text
@@ -138,6 +148,7 @@ def test_gated_blog_posts_only_show_a_short_teaser():
 
 
 def test_emoji_policy_none_minimal_expressive():
+    """Emoji policy none minimal expressive."""
     none = write(firmware(), emoji=EMOJI_NONE).text
     minimal = write(firmware(), emoji=EMOJI_MINIMAL).text
     expressive = write(firmware(), emoji=EMOJI_EXPRESSIVE).text
@@ -149,6 +160,7 @@ def test_emoji_policy_none_minimal_expressive():
 
 
 def test_blog_hooks_use_topic_and_title():
+    """Blog hooks use topic and title."""
     assert "Ever wondered about MediaTek?" in write(post(), hook=HOOK_QUESTION).text
     assert (
         write(post(), hook=HOOK_HOWTO)
@@ -160,6 +172,7 @@ def test_blog_hooks_use_topic_and_title():
 
 @pytest.mark.parametrize("kind", sorted(channels.adapters()))
 def test_posts_fit_every_platform_and_keep_the_link(kind):
+    """Posts fit every platform and keep the link."""
     adapter = adapter_for(kind)
     item = firmware(
         title="Acme " * 60,
@@ -174,6 +187,7 @@ def test_posts_fit_every_platform_and_keep_the_link(kind):
 
 
 def test_hashtag_cap_overrides_the_platform_default_but_never_adds_to_zero_platforms():
+    """Hashtag cap overrides the platform default but never adds to zero platforms."""
     capped = write(firmware(), kind="instagram", hashtag_cap=1)
     assert len(capped.hashtags) == 1
     assert write(firmware(), kind="slack").hashtags == ()
@@ -181,6 +195,7 @@ def test_hashtag_cap_overrides_the_platform_default_but_never_adds_to_zero_platf
 
 
 def test_x_counts_links_as_23_so_longer_copy_still_fits():
+    """X counts links as 23 so longer copy still fits."""
     draft = write(firmware(), kind="x", hook=HOOK_BENEFIT)
     assert visible_length(draft.text, 23) <= 280
     assert visible_length(draft.text, 23) == len(draft.text) - (len(LINK) - 23)

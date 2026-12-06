@@ -105,16 +105,21 @@ class ContributionForm(RichTextFormMixin, forms.ModelForm):
         if self.instance.pk:
             allowed = allowed | self.instance.tags.all()
         tags_field = self.fields["tags"]
-        assert isinstance(tags_field, forms.ModelMultipleChoiceField)
+        if not isinstance(tags_field, forms.ModelMultipleChoiceField):
+            raise TypeError(
+                "ContributionForm.tags must be a model multiple-choice field."
+            )
         tags_field.queryset = allowed.distinct().order_by("name")
         tags_field.required = False
         self.fields["category"].required = True
         category_field = self.fields["category"]
-        assert isinstance(category_field, forms.ModelChoiceField)
+        if not isinstance(category_field, forms.ModelChoiceField):
+            raise TypeError("ContributionForm.category must be a model choice field.")
         category_field.empty_label = "Choose a category"
         self.seller = user is not None and is_approved_seller(user)
         access_field = self.fields["access"]
-        assert isinstance(access_field, forms.ChoiceField)
+        if not isinstance(access_field, forms.ChoiceField):
+            raise TypeError("ContributionForm.access must be a choice field.")
         access_field.choices = [
             (value, label)
             for value, label in PostAccess.choices
@@ -219,7 +224,8 @@ class _PostUpdateFieldsForm(RichTextFormMixin, forms.Form):
             values.update(initial)
         super().__init__(*args, initial=values, **kwargs)
         tags_field = self.fields["tags"]
-        assert isinstance(tags_field, forms.ModelMultipleChoiceField)
+        if not isinstance(tags_field, forms.ModelMultipleChoiceField):
+            raise TypeError("Post update tags must be a model multiple-choice field.")
         tags_field.queryset = (
             (public_tags() | post.tags.all()).distinct().order_by("name")
         )
@@ -358,7 +364,8 @@ class PostForm(RichTextFormMixin, forms.ModelForm):
         if self.instance.pk:
             allowed = allowed | self.instance.tags.all()
         tags_field = self.fields["tags"]
-        assert isinstance(tags_field, forms.ModelMultipleChoiceField)
+        if not isinstance(tags_field, forms.ModelMultipleChoiceField):
+            raise TypeError("PostForm.tags must be a model multiple-choice field.")
         tags_field.queryset = allowed.distinct().order_by("name")
         self.premium_allowed = can_set_premium_access(user)
         choices = [
@@ -367,7 +374,8 @@ class PostForm(RichTextFormMixin, forms.ModelForm):
             if self.premium_allowed or value == PostAccess.FREE
         ]
         access_field = self.fields["access"]
-        assert isinstance(access_field, forms.ChoiceField)
+        if not isinstance(access_field, forms.ChoiceField):
+            raise TypeError("PostForm.access must be a choice field.")
         if require_access:
             # A guide solution must state its access explicitly: no silent default.
             access_field.choices = [("", "Choose who can read it"), *choices]

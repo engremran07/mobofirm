@@ -1,3 +1,5 @@
+"""User profile, social activity, and notification API serializers and views."""
+
 from __future__ import annotations
 
 import datetime
@@ -10,6 +12,9 @@ from django.utils import timezone
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.authentication import SessionAuthentication
 
+from apps.core.drf_typing import ModelSerializerMeta
+from apps.core.permissions import user_has_perm
+
 from .api_authentication import ExpiringTokenAuthentication
 from .models import Notification
 from .profile_models import ActivityFeed, Following, Profile
@@ -19,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 class ProfileSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = Profile
         fields = (
             "id",
@@ -60,9 +65,8 @@ class ProfileViewSet(viewsets.ModelViewSet):
         profiles = Profile.objects.select_related("user")
         # Staff may read every profile with the model permission, but only ever
         # change their own: ``is_staff`` alone is not write access to other people.
-        if (
-            self.request.method in permissions.SAFE_METHODS
-            and self.request.user.has_perm("users.view_profile")
+        if self.request.method in permissions.SAFE_METHODS and user_has_perm(
+            self.request.user, "users.view_profile"
         ):
             return profiles
         return profiles.filter(user=current_user(self.request))
@@ -72,7 +76,7 @@ class ProfileViewSet(viewsets.ModelViewSet):
 
 
 class FollowingSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = Following
         fields = ("id", "follower", "following", "created_at")
         read_only_fields = ("id", "follower", "created_at")
@@ -102,7 +106,7 @@ class FollowingViewSet(viewsets.ModelViewSet):
 
 
 class ActivityFeedSerializer(serializers.ModelSerializer):
-    class Meta:
+    class Meta(ModelSerializerMeta):
         model = ActivityFeed
         fields = ("id", "action_type", "object_id", "metadata", "created_at")
         read_only_fields = fields
@@ -145,7 +149,7 @@ def notification_stats(request: HttpRequest) -> JsonResponse:
     """
     Quick notification statistics for admin dashboard widget.
     """
-    if not request.user.has_perm("users.view_notification"):
+    if not user_has_perm(request.user, "users.view_notification"):
         return JsonResponse({"error": "Unauthorized"}, status=403)
 
     from apps.users.models import CustomUser, PushSubscription

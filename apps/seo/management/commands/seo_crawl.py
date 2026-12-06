@@ -1,3 +1,5 @@
+"""Run an outbound-safe site crawl and report its SEO health."""
+
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand, CommandError

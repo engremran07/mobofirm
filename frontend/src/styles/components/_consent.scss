@@ -18,7 +18,6 @@
   background: var(--mf-glass-bg-strong);
   box-shadow: var(--mf-elev-4);
   color: var(--mf-text);
-  -webkit-backdrop-filter: blur(var(--mf-glass-blur)) saturate(1.4);
   backdrop-filter: blur(var(--mf-glass-blur)) saturate(1.4);
 
   @include motion {

@@ -1,3 +1,5 @@
+"""Tests for auth surface."""
+
 from __future__ import annotations
 
 import re
@@ -5,17 +7,19 @@ from unittest.mock import patch
 
 from allauth.account.models import EmailAddress
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.forms import ChoiceField
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from apps.users.forms import TellUsAboutYouForm
+from apps.users.models import CustomUser
 
 
 class AuthSurfaceTests(TestCase):
+    """Auth surface tests."""
+
     def setUp(self):
-        self.user = get_user_model().objects.create_user(
+        self.user = CustomUser.objects.create_user(
             username="surface_user",
             email="surface-user@example.com",
             password="A-valid-password-983!",
@@ -29,6 +33,7 @@ class AuthSurfaceTests(TestCase):
         )
 
     def test_account_profile_compatibility_url_redirects_to_user_profile(self):
+        """Account profile compatibility URL redirects to user profile."""
         response = self.client.get("/accounts/profile/")
 
         self.assertRedirects(
@@ -38,12 +43,14 @@ class AuthSurfaceTests(TestCase):
         )
 
     def test_login_page_has_forgot_password_and_csrf_form(self):
+        """Login page has forgot password and CSRF form."""
         response = self.client.get(reverse("users:account_login"))
 
         self.assertContains(response, reverse("account_reset_password"))
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
 
     def test_authenticated_header_has_post_logout_form_with_csrf(self):
+        """Authenticated header has post logout form with CSRF."""
         self.client.force_login(self.user)
 
         response = self.client.get(reverse("home"))
@@ -65,6 +72,7 @@ class AuthSurfaceTests(TestCase):
             self.assertContains(response, f'href="{reverse(route_name)}"')
 
     def test_profile_write_redirects_after_saving(self):
+        """Profile write redirects after saving."""
         self.client.force_login(self.user)
 
         response = self.client.post(
@@ -89,6 +97,7 @@ class AuthSurfaceTests(TestCase):
         self.assertEqual(self.user.country, "US")
 
     def test_logout_uses_a_valid_csrf_protected_post(self):
+        """Logout uses a valid CSRF protected post."""
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.user)
         page = csrf_client.get(reverse("home"))
@@ -111,6 +120,7 @@ class AuthSurfaceTests(TestCase):
         self.assertNotIn("_auth_user_id", csrf_client.session)
 
     def test_country_fields_have_searchable_complete_choices(self):
+        """Country fields have searchable complete choices."""
         form = TellUsAboutYouForm(user=self.user)
         country_field = form.fields["country"]
         phone_field = form.fields["phone_country_code"]
@@ -131,6 +141,7 @@ class AuthSurfaceTests(TestCase):
 
     @override_settings(COUNTRY_HEADER="CF-IPCountry", TRUSTED_PROXY_COUNT=1)
     def test_profile_completion_suggests_detected_country_without_saving_it(self):
+        """Profile completion suggests detected country without saving it."""
         self.client.force_login(self.user)
 
         with patch("requests.get") as network:
@@ -147,6 +158,7 @@ class AuthSurfaceTests(TestCase):
         self.assertEqual(self.user.phone_country_code, "")
 
     def test_csrf_middleware_rejects_bad_tokens_with_app_owned_page(self):
+        """CSRF middleware rejects bad tokens with app owned page."""
         self.assertTrue(
             any(
                 middleware == "django.middleware.csrf.CsrfViewMiddleware"
@@ -172,10 +184,11 @@ class AuthSurfaceTests(TestCase):
         self.assertTemplateUsed(response, "errors/csrf_failure.html")
         self.assertContains(response, "This form is out of date", status_code=403)
         self.assertFalse(
-            get_user_model().objects.filter(email="csrf-blocked@example.com").exists()
+            CustomUser.objects.filter(email="csrf-blocked@example.com").exists()
         )
 
     def test_csrf_token_from_login_form_is_accepted(self):
+        """CSRF token from login form is accepted."""
         csrf_client = Client(enforce_csrf_checks=True)
         form_response = csrf_client.get(reverse("users:account_login"))
         token = re.search(

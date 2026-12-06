@@ -1,0 +1,29 @@
+{% load i18n public_assets static %}
+{% get_current_language as LANGUAGE_CODE %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}" data-bs-theme="light">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <meta name="theme-color" content="{{ theme_color }}">
+        <title>You're offline - Mobofirm</title>
+        <link rel="icon" href="{% static 'core/pwa/icon-192.png' %}">
+        <link rel="stylesheet"
+              href="{% public_asset 'frontend/src/styles/tokens.scss' %}">
+        {% public_asset_stylesheets 'frontend/src/site.js' %}
+    </head>
+    <body>
+        <main class="site-container py-5">
+            <section class="card-ui p-4 p-md-5" aria-labelledby="offline-title">
+                <p class="section-eyebrow">Connection unavailable</p>
+                <h1 id="offline-title">You're offline</h1>
+                <p>
+                    Mobofirm couldn't reach this page. Reconnect and try again; private
+                    pages and downloads are never available offline.
+                </p>
+                <a class="btn btn-primary" href="/">Return to Mobofirm</a>
+            </section>
+        </main>
+    </body>
+</html>

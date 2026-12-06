@@ -24,6 +24,7 @@ export function registerUploadForm(Alpine) {
       const tier = form.querySelector('[name="access_tier"]');
       this.tier = tier ? tier.value : "free";
       this.syncPrice();
+      this.syncFileSize();
     },
     get fileHidden() {
       return this.source !== "file";
@@ -46,6 +47,14 @@ export function registerUploadForm(Alpine) {
       price.required = paid;
       price.setAttribute("aria-required", paid ? "true" : "false");
       if (!paid) price.dispatchEvent(new CustomEvent("mf:revalidate", { bubbles: true }));
+    },
+    syncFileSize() {
+      const size = this.$root.querySelector('[name="file_size"]');
+      if (!(size instanceof HTMLInputElement)) return;
+      const required = this.source === "url";
+      size.required = required;
+      size.setAttribute("aria-required", required ? "true" : "false");
+      if (!required) size.dispatchEvent(new CustomEvent("mf:revalidate", { bubbles: true }));
     },
     // A new brand or model changes which variants apply: ask the server to
     // re-render the variant field (HTMX listens for this event on the region).
@@ -76,7 +85,10 @@ export function registerUploadForm(Alpine) {
     onChange(event) {
       const field = event.target;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) return;
-      if (field.name === "source") this.source = field.value;
+      if (field.name === "source") {
+        this.source = field.value;
+        this.syncFileSize();
+      }
       if (field.name === "is_password_protected") this.protectedArchive = field.checked;
       if (field.name === "access_tier") {
         this.tier = field.value;
