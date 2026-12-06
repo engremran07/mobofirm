@@ -9,7 +9,7 @@ COPY frontend ./frontend
 RUN npm run build
 
 # ---- Stage 2: resolve and install Python dependencies from pyproject.toml --
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS python-deps
+FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS python-deps
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
@@ -29,7 +29,7 @@ PY
 RUN pip install -r requirements.txt
 
 # ---- Stage 3: runtime -------------------------------------------------------
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
+FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS runtime
 # Build metadata surfaced by app/version.py (/health/ready/, admin, footer); the
 # release version itself always comes from pyproject.toml, never from build args.
 ARG APP_GIT_SHA=""
